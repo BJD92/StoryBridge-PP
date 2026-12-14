@@ -55,6 +55,8 @@ After an adventure is created, the Studio settings collapse and the active adven
 
 For the automatic return to player codes, apply the current `supabase/ai.sql` to existing projects and publish the updated website. Reload any already-open Player and Studio pages after updating.
 
+**Clean-up.** The Studio deletes an adventure's illustrations when it ends. Optionally apply [`supabase/purge-ended-adventures.sql`](supabase/purge-ended-adventures.sql) to delete finished adventures (story, choices, notes) an hour after they end, and run `scripts/purge-story-images.ps1` (add `-Delete`) once to empty the `story-art` bucket of existing images. Deletions cannot be undone.
+
 For staged discussion, apply the current `supabase/ai.sql`, then reapply `supabase/finish-adventure.sql` and `supabase/teamwork-challenges.sql` when no adventure is active. Deploy the updated `story-ai` Edge Function and publish the matching host, player and shared scripts and pages together. Reload open pages before starting a new adventure.
 
 ## Set up AI generation

@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge Studio - Game Master Portal</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=clean1">
+  <link rel="stylesheet" href="styles.css?v=collapse1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=away1" defer></script>
-  <script src="js/host.js?v=clean1" defer></script>
+  <script src="js/host.js?v=collapse1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -71,8 +71,8 @@
         <ul class="active-session-list" id="active-session-list"></ul>
       </section>
       <div class="studio-workspace" id="studio-workspace">
-        <div class="panel studio-form studio-settings" id="studio-settings">
-          <div class="studio-settings-head"><span>Game Master Studio</span><small>Adventure settings</small></div>
+        <details class="panel studio-form studio-settings" id="studio-settings" open>
+          <summary><span>Game Master Studio</span><small>Adventure settings</small></summary>
           <form id="adventure-form">
             <div class="field">
               <label class="field-label" for="story-audience">Story audience<small>Choose Children for mixed-age groups</small></label>
@@ -169,7 +169,7 @@
               <button class="button button-outline" id="update-session" type="button" title="Restart the story, clear discussion notes, and choose new challenge chapters." disabled>Update Story</button>
             </div>
           </form>
-        </div>
+        </details>
         <p class="form-message" id="studio-message" role="status" aria-live="polite"></p>
         <div class="studio-layout hidden" id="active-adventure">
         <section class="panel studio-form">

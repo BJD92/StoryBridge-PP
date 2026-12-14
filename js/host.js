@@ -1229,6 +1229,7 @@
     }
     updateParticipantFields();
     $("active-adventure").classList.remove("hidden");
+    if (!$("studio-workspace").classList.contains("has-session")) $("studio-settings").open = false;
     $("studio-workspace").classList.add("has-session");
     $("studio").classList.add("session-active");
     $("update-session").disabled = false;
@@ -1913,6 +1914,7 @@
     timerAtZeroSync = false;
     $("active-adventure").classList.add("hidden");
     $("studio-workspace").classList.remove("has-session");
+    $("studio-settings").open = true;
     $("studio").classList.remove("session-active");
     $("update-session").disabled = true;
     $("new-session").disabled = false;

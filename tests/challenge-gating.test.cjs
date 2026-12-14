@@ -74,6 +74,31 @@ test("choices are shown (locked) once discussion is complete, before they can be
   assert.equal(storyBridge.choicesVisible(story({ ended: true })), false);
 });
 
+test("players cannot choose while the Game Master is away", () => {
+  const away = story({challenge: null, remaining_seconds: 0, host_away: true});
+  assert.equal(storyBridge.canChoose(away), false);
+  assert.match(storyBridge.choiceGateMessage(away), /stepped away/);
+  assert.equal(storyBridge.canChoose(story({challenge: null, remaining_seconds: 0})), true);
+});
+
+test("estimated adventure length follows the chapter and challenge counts", () => {
+  assert.equal(storyBridge.estimatedSeconds(10, 0), 1200);
+  assert.equal(storyBridge.estimatedSeconds(10, 3), 1380);
+  assert.equal(storyBridge.estimatedSeconds(10, 9), 1740);
+  assert.equal(storyBridge.estimatedSeconds(1, 5), 120);
+});
+
+test("the choice timer uses the per-chapter unlock point set when discussion finishes", () => {
+  const solved = overrides => story(Object.assign({challenge_solved: true, chapter_count: 10, remaining_seconds: 1500}, overrides));
+  assert.equal(storyBridge.secondsUntilNextChoice(solved({discussion_complete: false})), 180);
+  assert.equal(storyBridge.secondsUntilNextChoice(solved({discussion_complete: false, challenge: null})), 120);
+  assert.equal(storyBridge.secondsUntilNextChoice(solved({choice_unlock_remaining: 1320})), 180);
+  assert.equal(storyBridge.secondsUntilNextChoice(solved({choice_unlock_remaining: 1320, remaining_seconds: 1340})), 20);
+  assert.equal(storyBridge.secondsUntilNextChoice(solved({choice_unlock_remaining: 1320, remaining_seconds: 1300})), 0);
+  assert.equal(storyBridge.canChoose(solved({choice_unlock_remaining: 1320})), false);
+  assert.equal(storyBridge.canChoose(solved({choice_unlock_remaining: 1320, remaining_seconds: 1320})), true);
+});
+
 test("the host stage tracker names each step and flags when the next one is ready", () => {
   const stage = overrides => storyBridge.adventureStage(story(overrides), {turnName: "Mia"});
   const discuss = stage({discussion_complete: false});

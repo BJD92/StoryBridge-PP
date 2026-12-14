@@ -563,10 +563,11 @@
       $("duration-total").textContent = "";
       return;
     }
-    var minutes = count * 3;
+    var challenges = Number($("challenge-count-input").value);
+    var minutes = Math.round(window.StoryBridge.estimatedSeconds(count, challenges) / 60);
     $("challenge-count-input").max = String(count - 1);
-    $("duration-title").textContent = "A " + minutes + "-minute Adventure";
-    $("duration-detail").textContent = count + " story moments, each with three active minutes. Challenges pause the timer.";
+    $("duration-title").textContent = "About " + minutes + " minutes";
+    $("duration-detail").textContent = count + " chapters, " + (Number.isFinite(challenges) ? Math.max(0, Math.min(count - 1, challenges)) : 0) + " with a challenge. Each timer starts after the discussion: 3 minutes with a challenge, 2 without.";
     $("duration-total").textContent = "~" + minutes + " min";
   }
 
@@ -613,7 +614,7 @@
       started: false,
       paused: true,
       image_safety_paused: false,
-      remaining_seconds: count * 180,
+      remaining_seconds: window.StoryBridge.estimatedSeconds(count, getChallengeCount(count)),
       choice_override: false,
       timer_updated_at: null,
       ended: false,
@@ -1008,7 +1009,7 @@
       currentSession.remaining_seconds <= 0 ? "Timer finished" :
       waitingForReady ? "Waiting for everyone" :
       currentSession.paused ? (currentSession.started ? "Resume timer" : "Start timer") :
-      window.StoryBridge.hasPendingChallenge(currentSession) ? "Pause after challenge" : "Pause timer";
+      "Pause timer";
     $("toggle-timer").disabled = Boolean(currentSession.ended || currentSession.remaining_seconds <= 0 || timerAtZeroSync || imageResumeBusy ||
       waitingForReady || (currentSession.character_setup && !currentSession.generated_story));
     $("start-early").classList.toggle("hidden", !waitingForReady || currentSession.ended);
@@ -1228,13 +1229,13 @@
       story.remaining_seconds <= 0 ? "Waiting for players to finish" :
       story.image_safety_paused ? "Paused: picture blocked by safety check" :
       story.started ? (story.paused ? "Adventure paused" :
-        window.StoryBridge.hasPendingChallenge(story) ? "Timer paused for challenge" : "Adventure in progress") : "Ready to begin") + turnLabel;
+        "Adventure in progress") : "Ready to begin") + turnLabel;
     $("parent-clock").textContent = window.StoryBridge.formatTime(story.remaining_seconds);
     $("toggle-timer").textContent = story.ended ?
       (story.ended_by_parent ? "Adventure ended" : "Adventure complete") :
       story.remaining_seconds <= 0 ? "Timer finished" :
       story.paused ? (story.started ? "Resume timer" : "Start timer") :
-      window.StoryBridge.hasPendingChallenge(story) ? "Pause after challenge" : "Pause timer";
+      "Pause timer";
     $("toggle-timer").disabled = Boolean(story.ended || story.remaining_seconds <= 0 || timerAtZeroSync || imageResumeBusy ||
       (story.character_setup && !story.generated_story));
     $("update-session").disabled = Boolean(story.ended_by_parent || (story.character_setup && !story.generated_story));
@@ -1324,8 +1325,7 @@
 
   function tickLocalTimer() {
     stopLocalTimer();
-    if (!currentSession || currentSession.paused || currentSession.ended ||
-        window.StoryBridge.hasPendingChallenge(currentSession)) return;
+    if (!currentSession || currentSession.paused || currentSession.ended || !currentSession.discussion_complete) return;
     localTimer = window.setInterval(function () {
       if (!currentSession) {
         stopLocalTimer();
@@ -1425,8 +1425,8 @@
         progressVersion !== discussionProgressVersion) return false;
     var previousSession = currentSession;
     var timerModeChanged = result.data.paused !== previousSession.paused ||
-      result.data.started !== previousSession.started;
-    var challengeHoldChanged = window.StoryBridge.hasPendingChallenge(result.data) !==
+      result.data.started !== previousSession.started ||
+      result.data.discussion_complete !== previousSession.discussion_complete;    var challengeHoldChanged = window.StoryBridge.hasPendingChallenge(result.data) !==
       window.StoryBridge.hasPendingChallenge(previousSession);
     var sessionEnded = result.data.ended !== previousSession.ended;
     var localRemaining = previousSession.remaining_seconds;
@@ -2127,6 +2127,11 @@
   $("discussion-note").addEventListener("input", queueDiscussionNote);
   $("complete-discussion").addEventListener("click", completeDiscussion);
   $("retry-discussion-note").addEventListener("click", flushDiscussionNotes);
+  function sendHeartbeat() {
+    if (!client || !currentSession || currentSession.ended) return;
+    client.rpc("parent_heartbeat", { p_session_id: currentSession.id }).then(function () {}, function () {});
+  }
+  window.setInterval(sendHeartbeat, 20000);
   window.addEventListener("beforeunload", function (event) {
     if (!discussionDrafts.size && !discussionSavePromise) return;
     event.preventDefault();
@@ -2155,7 +2160,7 @@
     $("player-mode").focus();
   });
   $("chapter-count-input").addEventListener("input", updateDuration);
-  $("challenge-count-input").addEventListener("input", previewDraft);
+  $("challenge-count-input").addEventListener("input", function () { updateDuration(); previewDraft(); });
   $("challenge-source").addEventListener("change", previewDraft);
   $("teamwork-challenges").addEventListener("change", previewDraft);
   $("personalized-ending").addEventListener("change", previewDraft);

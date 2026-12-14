@@ -448,18 +448,15 @@
         "Your adventure is ready. Start the timer when your group is ready." :
         "Your story is waiting. Tap below to start the adventure timer and begin together.";
       $("child-start").textContent = adultAudience ? "Start the Adventure" : "✨  Start the Adventure  ✨";
-      $("start-note").textContent = window.StoryBridge.hasPendingChallenge(story) ?
-        "The timer starts after the challenge is solved or skipped" :
-        adultAudience ? "The timer begins when you start" : "The timer begins when you tap";
+      $("start-note").textContent = adultAudience ? "The timer begins when you start" : "The timer begins when you tap";
     }
     $("child-start").disabled = Boolean(story.ended || busy || timerAtZeroSync ||
       (waitingForGroup && story.participant_ready));
     $("timer-display").textContent = window.StoryBridge.formatTime(story.remaining_seconds);
     $("timer-caption").textContent = story.ended ? "ended" : !story.started ? "to play" :
       story.remaining_seconds <= 0 ? "time's up" :
-      story.paused ? "paused" : window.StoryBridge.hasPendingChallenge(story) ? "paused for challenge" : "left";
-    $("timer-dot").style.background = story.paused || !story.started ||
-      window.StoryBridge.hasPendingChallenge(story) ? "#d7ad55" : "#62a77b";
+      story.paused ? "paused" : "left";
+    $("timer-dot").style.background = story.paused || !story.started ? "#d7ad55" : "#62a77b";
     $("chapter-count").textContent = "CHAPTER " + (chapter + 1) + " OF " + count;
     $("child-progress").style.width = ((chapter + 1) / count * 100) + "%";
     document.querySelector(".quest-progress .track").setAttribute("aria-valuenow", chapter + 1);
@@ -482,7 +479,7 @@
     $("child-pause").textContent = story.ended ?
       (story.ended_by_parent ? "Ended by Game Master" : "✓  Complete") :
       story.paused ? (story.started ? "▶  Resume" : "▶  Start") :
-      window.StoryBridge.hasPendingChallenge(story) ? "Ⅱ  Pause after challenge" : "Ⅱ  Pause";
+      "Ⅱ  Pause";
     $("child-pause").disabled = Boolean(story.ended || story.remaining_seconds <= 0 || busy || timerAtZeroSync);
     $("child-choice-area").replaceChildren();
     $("ending-area").replaceChildren();
@@ -594,7 +591,8 @@
         return true;
       }
 
-      var timerModeChanged = incoming.paused !== story.paused || incoming.started !== story.started;
+      var timerModeChanged = incoming.paused !== story.paused || incoming.started !== story.started ||
+        incoming.discussion_complete !== story.discussion_complete;
       var challengeHoldChanged = window.StoryBridge.hasPendingChallenge(incoming) !==
         window.StoryBridge.hasPendingChallenge(story);
       var storyChanged = incoming.chapter !== story.chapter || incoming.ended !== story.ended ||
@@ -608,7 +606,7 @@
         incoming.image_safety_paused !== story.image_safety_paused ||
         incoming.chapter_count !== story.chapter_count ||
         incoming.audience !== story.audience ||
-        incoming.is_my_turn !== story.is_my_turn ||
+        incoming.is_my_turn !== story.is_my_turn || incoming.host_away !== story.host_away ||
         incoming.active_turn_slot !== story.active_turn_slot ||
         incoming.hero !== story.hero || incoming.hero_gender !== story.hero_gender ||
         incoming.concept !== story.concept ||
@@ -680,11 +678,10 @@
 
   function startLocalTimer() {
     stopLocalTimer();
-    if (!story || !story.started || story.paused || story.ended ||
-        window.StoryBridge.hasPendingChallenge(story)) return;
+    if (!story || !story.started || story.paused || story.ended || !story.discussion_complete) return;
     timer = window.setInterval(function () {
       if (document.hidden) return;
-      if (!story || story.paused || story.ended || window.StoryBridge.hasPendingChallenge(story)) {
+      if (!story || story.paused || story.ended || !story.discussion_complete) {
         stopLocalTimer();
         return;
       }

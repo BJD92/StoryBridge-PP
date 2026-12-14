@@ -9,8 +9,8 @@
   <link rel="stylesheet" href="styles.css?v=stage1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=stage1" defer></script>
-  <script src="js/host.js?v=stage1" defer></script>
+  <script src="js/common.js?v=away1" defer></script>
+  <script src="js/host.js?v=away1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -128,7 +128,7 @@
             </div>
             <div class="field-grid">
               <div class="field">
-                <label class="field-label" for="chapter-count-input">Number of chapters<small>Three minutes each. Updating keeps the original count.</small></label>
+                <label class="field-label" for="chapter-count-input">Number of chapters<small>Timer per chapter: 3 min with a challenge, 2 min without. Updating keeps the original count.</small></label>
                 <input id="chapter-count-input" type="number" min="1" step="1" value="10" required>
               </div>
               <div class="field">
@@ -158,7 +158,7 @@
                 <option value="yes">Personalised ending</option>
               </select>
             </div>
-            <div class="duration-card"><div><strong id="duration-title">A 30-minute Adventure</strong><small id="duration-detail">10 story moments, each with three active minutes.</small></div><b id="duration-total">~30 min</b></div>
+            <div class="duration-card"><div><strong id="duration-title">About 30 minutes</strong><small id="duration-detail">Estimated from your chapters and challenges.</small></div><b id="duration-total">~30 min</b></div>
             <div class="form-actions">
               <button class="button button-primary" id="create-session" type="submit">✦ &nbsp;Create Linked Adventure</button>
               <button class="button button-outline" id="update-session" type="button" title="Restart the story, clear discussion notes, and choose new challenge chapters." disabled>Update Story</button>
@@ -216,7 +216,7 @@
             <div class="form-actions">
               <button class="button button-primary" id="toggle-timer" type="button">Start timer</button>
               <button class="button button-outline hidden" id="start-early" type="button">Start early</button>
-              <button class="button button-outline" id="unlock-choice" type="button" title="Unlock this choice once; the next choice will be due after another three active minutes." disabled>Unlock Next Choice</button>
+              <button class="button button-outline" id="unlock-choice" type="button" title="Unlock this choice once; the next chapter starts its own timer." disabled>Unlock Next Choice</button>
               <button class="button button-outline" id="new-session" type="button" title="End the current adventure on every player's screen and prepare a new one.">New session</button>
             </div>
             <div class="share-card">

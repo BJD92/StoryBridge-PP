@@ -103,11 +103,22 @@
     var count = chapterCount(story);
     var chapter = Math.max(0, Math.min(count - 1, Number(story.chapter) || 0));
     if (chapter >= count - 1) return 0;
+    var unlockAt = Number(story.choice_unlock_remaining);
+    if (story.choice_unlock_remaining != null && Number.isFinite(unlockAt) && Number(story.remaining_seconds) >= 0) {
+      return Math.max(0, Number(story.remaining_seconds) - unlockAt);
+    }
+    if (!story.discussion_complete) return story.challenge != null ? 180 : 120;
     var totalSeconds = count * secondsPerChapter;
     var remaining = Number(story.remaining_seconds);
     if (!Number.isFinite(remaining)) remaining = totalSeconds;
     var elapsed = totalSeconds - Math.max(0, Math.min(totalSeconds, remaining));
     return Math.max(0, (chapter + 1) * secondsPerChapter - elapsed);
+  }
+
+  function estimatedSeconds(chapters, challenges) {
+    var count = Math.max(1, Number(chapters) || 1);
+    var withChallenge = Math.max(0, Math.min(count - 1, Number(challenges) || 0));
+    return (count - 1 - withChallenge) * 120 + withChallenge * 180 + 120;
   }
 
   function activeTurnSlot(story) {
@@ -118,7 +129,7 @@
   }
 
   function canChooseAtCurrentTime(story) {
-    return Boolean(story && story.started && !story.ended && !story.image_safety_paused &&
+    return Boolean(story && story.started && !story.ended && !story.image_safety_paused && !story.host_away &&
       Number(story.chapter) < chapterCount(story) - 1 &&
       story.discussion_complete === true &&
       !hasPendingChallenge(story) &&
@@ -146,7 +157,8 @@
     if (!story || story.ended) return "";
     var count = chapterCount(story);
     var chapter = Math.max(0, Math.min(count - 1, Number(story.chapter) || 0));
-    if (!story.started) return "Start the timer to begin this three-minute story moment.";
+    if (!story.started) return "Start the timer to begin this story moment.";
+    if (story.host_away) return "Your Game Master has stepped away. Choices unlock when they come back.";
     if (!story.discussion_complete) return "Discuss this story moment together. Your Game Master will continue when you're ready.";
     if (chapter === count - 1) return "Enjoy this final story moment. Players can finish when they are ready.";
     if (story.is_my_turn === false) {
@@ -158,7 +170,7 @@
     var remaining = secondsUntilNextChoice(story);
     if (remaining > 0) {
       if (story.paused) return "The timer is paused. Resume it to continue this moment; your next choice unlocks in " + formatTime(remaining) + ".";
-      return "Take your time with this activity. Your next choice unlocks in " + formatTime(remaining) + ".";
+      return "Your next choice unlocks in " + formatTime(remaining) + ".";
     }
     return "Ready for the next choice? Choose how the adventure continues.";
   }
@@ -403,12 +415,12 @@
       var preparing = story.challenge.status && story.challenge.status !== "ready";
       return make("challenge", preparing ? "Preparing the challenge" : "Players are solving the challenge",
         preparing ? "The challenge will appear for players in a moment." :
-          "Choices stay locked until it is solved. You can generate a replacement or skip it.", { tone: "wait" });
+          "The timer is running (" + formatTime(secondsUntilNextChoice(story)) + " left). Choices unlock once it is solved and the timer ends. You can replace or skip the challenge.", { tone: "wait" });
     }
     var remaining = secondsUntilNextChoice(story);
     if (remaining > 0) {
       return make("timer", "Choices unlock in " + formatTime(remaining),
-        (story.challenge ? "The challenge is solved. " : "") + (story.paused ? "The timer is paused; resume it to keep counting. " : "") +
+        (story.challenge ? "The challenge is solved; waiting for the timer. " : "") + (story.paused ? "The timer is paused; resume it to keep counting. " : "") +
         "You can use Unlock Next Choice to skip the wait.", { tone: "wait", notify: Boolean(story.challenge) });
     }
     return make("choose", turnName + " can choose now", "The choices are unlocked. Waiting for " + turnName + " to pick what happens next.",
@@ -455,6 +467,7 @@
     makeToken: makeToken,
     normalizeJoinCode: normalizeJoinCode,
     secondsUntilNextChoice: secondsUntilNextChoice,
+    estimatedSeconds: estimatedSeconds,
     sceneText: sceneText,
     scenes: scenes,
     showChapterImage: showChapterImage,

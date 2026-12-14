@@ -478,9 +478,8 @@
       story.paused ? "paused" : "left";
     $("timer-dot").style.background = story.paused || !story.started ? "#d7ad55" : "#62a77b";
     $("chapter-count").textContent = "CHAPTER " + (chapter + 1) + " OF " + count;
-    $("child-progress").style.width = ((chapter + 1) / count * 100) + "%";
-    document.querySelector(".quest-progress .track").setAttribute("aria-valuenow", chapter + 1);
-    document.querySelector(".quest-progress .track").setAttribute("aria-valuemax", count);
+    renderQuestMap(chapter, count, scene.emoji);
+    renderRecap(chapter);
     window.StoryBridge.showChapterImage($("child-image"), story, chapter);
     $("child-scene-label").textContent = (adultAudience ? "◆  " : "🌙  ") + scene.place;
     $("child-emoji").textContent = scene.emoji;
@@ -860,9 +859,85 @@
     render();
   }
 
-  var diceOverlay = null;
+  function renderQuestMap(chapter, count, emoji) {
+    var map = $("quest-map");
+    map.setAttribute("aria-valuemax", count);
+    map.setAttribute("aria-valuenow", chapter + 1);
+    map.setAttribute("aria-valuetext", "Chapter " + (chapter + 1) + " of " + count);
+    var key = count + ":" + chapter + ":" + emoji;
+    if (map.dataset.key === key) return;
+    map.dataset.key = key;
+    var stones = [];
+    for (var i = 0; i < count; i += 1) {
+      var stone = document.createElement("li");
+      stone.className = "quest-stone" + (i < chapter ? " done" : i === chapter ? " current" : "");
+      stone.setAttribute("aria-hidden", "true");
+      stone.textContent = i === chapter ? emoji : i < chapter ? "✓" : i === count - 1 ? "⭐" : "";
+      stones.push(stone);
+    }
+    map.replaceChildren.apply(map, stones);
+  }
 
-  function showDiceOverlay() {
+  function recapSentence(text) {
+    var clean = String(text || "").replace(/\s+/g, " ").trim();
+    var match = /^.*?[.!?](?=\s|$)/.exec(clean);
+    var sentence = match ? match[0] : clean;
+    return sentence.length > 160 ? sentence.slice(0, 157).trim() + "…" : sentence;
+  }
+
+  function renderRecap(chapter) {
+    var list = $("recap-list");
+    var items = [];
+    for (var i = 0; i < chapter; i += 1) {
+      var generated = window.StoryBridge.generatedChapter(story, i);
+      var text = generated && typeof generated.scene === "string" ? recapSentence(generated.scene) : "";
+      if (!text) continue;
+      var item = document.createElement("li");
+      var title = document.createElement("strong");
+      title.textContent = window.StoryBridge.chapterTitle(story, i);
+      item.append(title, document.createTextNode(" " + text));
+      items.push(item);
+    }
+    list.replaceChildren.apply(list, items);
+    $("recap-toggle").classList.toggle("hidden", !items.length);
+    if (!items.length) setRecapOpen(false);
+  }
+
+  function setRecapOpen(open) {
+    $("recap-panel").classList.toggle("hidden", !open);
+    $("recap-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function applyTextSize() {
+    var size = "normal";
+    try { size = window.localStorage.getItem("storybridge.text-size") || "normal"; } catch (error) { size = "normal"; }
+    if (size !== "large" && size !== "xlarge") size = "normal";
+    if (document.body) {
+      document.body.classList.toggle("text-large", size === "large");
+      document.body.classList.toggle("text-xlarge", size === "xlarge");
+    }
+    $("text-size").classList.toggle("size-large", size === "large");
+    $("text-size").classList.toggle("size-xlarge", size === "xlarge");
+    return size;
+  }
+
+  function cycleTextSize() {
+    var next = { normal: "large", large: "xlarge", xlarge: "normal" }[applyTextSize()];
+    try { window.localStorage.setItem("storybridge.text-size", next); } catch (error) { /* size still applies this visit */ }
+    applyTextSize();
+    window.StoryBridge.toast(next === "normal" ? "Normal text size" : next === "large" ? "Bigger text" : "Biggest text");
+  }
+
+  var diceOverlay = null;
+  var waitTimer = null;
+  var waitMessages = [
+    "Writing the next part of your story…",
+    "Painting a brand new picture…",
+    "The characters are packing for the next adventure…",
+    "Sprinkling in a little magic…"
+  ];
+
+  function showDiceOverlay(emoji) {
     hideDiceOverlay();
     var overlay = document.createElement("div");
     overlay.className = "dice-overlay";
@@ -873,14 +948,21 @@
     var die = document.createElement("div");
     die.className = "dice-overlay-die rolling";
     die.setAttribute("aria-hidden", "true");
-    die.textContent = "🎲";
+    die.textContent = emoji || "🎲";
     var text = document.createElement("p");
     text.className = "dice-overlay-text";
-    text.textContent = "Rolling the dice…";
+    text.textContent = emoji ? waitMessages[0] : "Rolling the dice…";
     card.append(die, text);
     overlay.appendChild(card);
     document.body.appendChild(overlay);
     diceOverlay = overlay;
+    if (emoji) {
+      var step = 0;
+      waitTimer = window.setInterval(function () {
+        step += 1;
+        text.textContent = waitMessages[step % waitMessages.length];
+      }, 3000);
+    }
   }
 
   function revealDiceOverlay(note) {
@@ -898,6 +980,8 @@
   }
 
   function hideDiceOverlay() {
+    if (waitTimer) window.clearInterval(waitTimer);
+    waitTimer = null;
     if (diceOverlay && diceOverlay.parentNode) diceOverlay.parentNode.removeChild(diceOverlay);
     diceOverlay = null;
   }
@@ -915,8 +999,8 @@
       window.StoryBridge.toast("This choice is not ready yet. Keep enjoying the story activity.");
       return;
     }
-    var overlayShown = index < 0;
-    if (overlayShown) showDiceOverlay();
+    var isRoll = index < 0;
+    showDiceOverlay(isRoll ? "" : window.StoryBridge.sceneForChapter(story, Number(story.chapter) || 0).emoji);
     var result;
     var requestError;
     var requestConnection = connection;
@@ -954,11 +1038,9 @@
       }
       return;
     }
-    var landed = overlayShown ? window.StoryBridge.diceRollNote(result.data) : null;
-    if (overlayShown) {
-      if (landed && Number(result.data.chapter) > previousChapter) await revealDiceOverlay(landed);
-      hideDiceOverlay();
-    }
+    var landed = isRoll ? window.StoryBridge.diceRollNote(result.data) : null;
+    if (landed && Number(result.data.chapter) > previousChapter) await revealDiceOverlay(landed);
+    hideDiceOverlay();
     busy = false;
     story = applyParticipantTurn(result.data);
     render();
@@ -1021,6 +1103,14 @@
   }
 
   $("read-aloud").addEventListener("click", readAloud);
+  $("text-size").addEventListener("click", cycleTextSize);
+  $("recap-toggle").addEventListener("click", function () {
+    setRecapOpen($("recap-panel").classList.contains("hidden"));
+  });
+  $("read-recap").addEventListener("click", function () {
+    speak("The story so far. " + Array.from($("recap-list").children, function (item) { return item.textContent; }).join(" "));
+  });
+  applyTextSize();
   $("read-activity").addEventListener("click", readActivityAloud);
   $("read-choices").addEventListener("click", readChoicesAloud);
   $("read-challenge").addEventListener("click", readChallengeAloud);
@@ -1091,7 +1181,7 @@
     client = window.StoryBridge.getClient();
     if (!token || !/^[a-f0-9]{64}$/i.test(token)) {
       showMessage("Ready for an adventure?", "Ask your Game Master for your private player code.");
-      document.querySelector(".timer").classList.add("hidden");
+      $("timer-pill").classList.add("hidden");
       $("join-form").classList.remove("hidden");
       var savedToken = window.localStorage.getItem("storybridge.last-joined-token") || "";
       $("resume-adventure").classList.toggle("hidden", !/^[a-f0-9]{64}$/.test(savedToken));

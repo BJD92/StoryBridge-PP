@@ -623,3 +623,28 @@ body#parent-page:has(#studio.hidden) .page-main { flex: 1 0 auto; min-height: au
 .choice.dice-random { font-weight: 800; }
 @media (max-width: 640px) { .dice-legend { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .dice-roll-button .dice-face, .dice-roll-button.rolling .dice-face { animation: none !important; } }
+
+/* Friendlier player extras */
+.topbar-tools { display: flex; align-items: center; gap: 8px; }
+.text-size-button { min-width: 44px; min-height: 40px; padding: 0 10px; border-radius: 12px; border: 1px solid #70639e; background: #29234f; color: #fff0a5; font: 800 15px/1 Georgia, serif; cursor: pointer; }
+.text-size-button.size-large { font-size: 19px; }
+.text-size-button.size-xlarge { font-size: 23px; }
+body.text-large .child-narrative { font-size: 21px; }
+body.text-large .activity-card p, body.text-large .child-choice, body.text-large .recap-panel li { font-size: 17px; }
+body.text-xlarge .child-narrative { font-size: 25px; }
+body.text-xlarge .activity-card p, body.text-xlarge .child-choice, body.text-xlarge .recap-panel li { font-size: 20px; }
+.quest-map { flex: 1; display: flex; align-items: center; gap: 0; margin: 0; padding: 0; list-style: none; }
+.quest-stone { flex: 1 1 0; min-width: 14px; max-width: 46px; height: 22px; position: relative; display: grid; place-items: center; font-size: 12px; color: #12102e; }
+.quest-stone::before { content: ""; position: absolute; left: -50%; right: 50%; top: 50%; height: 4px; transform: translateY(-50%); background: #322e5c; border-radius: 4px; }
+.quest-stone:first-child::before { display: none; }
+.quest-stone.done::before, .quest-stone.current::before { background: linear-gradient(90deg, #41e2cf, #ffd166); }
+.quest-stone span, .quest-stone { z-index: 1; }
+.quest-stone { background: radial-gradient(circle at center, #322e5c 0 7px, transparent 8px); }
+.quest-stone.done { background: radial-gradient(circle at center, #41e2cf 0 8px, transparent 9px); font-weight: 900; }
+.quest-stone.current { height: 34px; font-size: 24px; background: none; filter: drop-shadow(0 0 6px #ffd166); animation: stone-bob 1.6s ease-in-out infinite; }
+@keyframes stone-bob { 50% { transform: translateY(-3px); } }
+.recap-panel { margin-top: 14px; padding: 14px 16px; border-radius: 17px; background: #29234f; border: 2px solid #655b98; color: #f0edff; }
+.recap-panel h2 { margin: 0; font-size: 18px; }
+.recap-panel ol { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 9px; font-size: 14px; line-height: 1.55; }
+.recap-panel li strong { color: #ffd37a; }
+.dice-overlay-die:not(.landed) { font-size: inherit; }

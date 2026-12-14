@@ -467,6 +467,7 @@
     diceRollNote: diceRollNote,
     adventureStage: adventureStage,
     chapterTitle: chapterTitle,
+    generatedChapter: generatedChapter,
     choices: choices,
     defaultConcept: defaultConcept,
     discussionNote: discussionNote,

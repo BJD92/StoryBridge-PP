@@ -1623,6 +1623,9 @@
     var hostRoll = window.StoryBridge.diceRollNote(currentSession);
     setMessage("studio-message", (hostRoll && Number(currentSession.chapter) > previousChapter ?
       "🎲 Rolled a " + hostRoll.face + ": " + hostRoll.text + ". " : "") + "The next story moment and illustration are ready.", true);
+        }
+
+        async function createSession(event) {
     event.preventDefault();
     if (endingSession || characterBusy) {
       setMessage("studio-message", "Wait for character setup to finish first.");

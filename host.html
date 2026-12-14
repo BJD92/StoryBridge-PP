@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge Studio - Game Master Portal</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=stage1">
+  <link rel="stylesheet" href="styles.css?v=resume1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=away1" defer></script>
-  <script src="js/host.js?v=away1" defer></script>
+  <script src="js/host.js?v=resume1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -65,6 +65,11 @@
           <p class="lead">Set the scene, guide the adventure, and share a private code or link with each player.</p>
         </div>
       </div>
+      <section class="panel active-sessions hidden" id="active-sessions" aria-labelledby="active-sessions-title">
+        <h2 id="active-sessions-title">Your active adventures</h2>
+        <p class="tiny-note">Pick up an adventure you started earlier. Players can only continue while the Studio is open for it.</p>
+        <ul class="active-session-list" id="active-session-list"></ul>
+      </section>
       <div class="studio-workspace" id="studio-workspace">
         <details class="panel studio-form studio-settings" id="studio-settings" open>
           <summary><span>Game Master Studio</span><small>Adventure settings</small></summary>

@@ -139,6 +139,13 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .session-summary strong { margin-left: auto; color: var(--green-dark); font-size: 14px; }
 .live-dot, .timer-dot { width: 8px; height: 8px; border-radius: 50%; background: #d7ad55; box-shadow: 0 0 0 3px #d7ad5526; flex: 0 0 8px; }
 .share-card { margin-top: 17px; background: #f6f7f0; border: 1px solid #e6e9df; border-radius: 14px; padding: 14px; }
+.active-sessions { padding: 16px 18px; margin-bottom: 16px; }
+.active-sessions h2 { margin: 0 0 4px; font-size: 16px; }
+.active-session-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.active-session-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: #f6f7f0; }
+.active-session-item small, .active-session-item span { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+.active-session-actions { display: flex; gap: 8px; }
+.dark-theme .active-session-item { background: rgba(255, 255, 255, 0.06); }
 .share-card strong { font-size: 12px; }
 .share-card p { color: var(--muted); font-size: 10px; line-height: 1.5; margin: 5px 0 10px; }
 .share-row { display: flex; gap: 8px; }

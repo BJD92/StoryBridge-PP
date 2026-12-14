@@ -800,7 +800,8 @@
   }
 
   function participantNameForSlot(slot) {
-    var participant = childParticipants.find(function (item) { return item.slot === slot; });
+    var participant = childParticipants.find(function (item) { return item.slot === slot; }) ||
+      participantStatuses.find(function (item) { return item.slot === slot; });
     return participant ? participant.label : "Player " + (slot + 1);
   }
 
@@ -1638,7 +1639,9 @@
       });
       readinessError = "";
       childToken = childParticipants[0].token;
+      saveSessionTokens(sessionId);
       showSession(participantSetup.data);
+      loadActiveSessions();
       $("studio-settings").open = false;
       stopLocalTimer();
       setMessage("studio-message", values.character_setup ?
@@ -1881,6 +1884,7 @@
     }
     endingSession = false;
     var cleanupNote = await cleanupEndedImages(endedSession);
+    if (sessionId) forgetSessionTokens(sessionId);
     childToken = "";
     childParticipants = [];
     participantStatuses = [];
@@ -1903,6 +1907,7 @@
     $("new-session").disabled = false;
     $("create-session").disabled = false;
     $("create-session").textContent = "✦  Create Linked Adventure";
+    loadActiveSessions();
     setMessage("studio-message", (sessionId ?
       "The adventure has ended. Players will return to the code page when connected. Create a new session when you're ready." :
       "Create a new session when you're ready.") + cleanupNote, !cleanupNote);
@@ -2038,8 +2043,146 @@
     setAuthMode(authMode === "sign-in" ? "sign-up" : "sign-in");
   }
 
-  async function init() {
+  function sessionTokenKey(id) { return "storybridge.host-tokens." + id; }
+
+  function saveSessionTokens(id) {
     try {
+      window.localStorage.setItem(sessionTokenKey(id), JSON.stringify(childParticipants.map(function (p) {
+        return { label: p.label, gender: p.gender, token: p.token, slot: p.slot };
+      })));
+    } catch (error) { /* storage unavailable: resuming will be read-only */ }
+  }
+
+  function loadSessionTokens(id) {
+    try {
+      var list = JSON.parse(window.localStorage.getItem(sessionTokenKey(id)) || "[]");
+      return Array.isArray(list) && list.every(function (p) {
+        return p && typeof p.token === "string" && /^[a-fA-F0-9]{64}$/.test(p.token) && Number.isSafeInteger(p.slot);
+      }) ? list : [];
+    } catch (error) { return []; }
+  }
+
+  function forgetSessionTokens(id) {
+    try { window.localStorage.removeItem(sessionTokenKey(id)); } catch (error) { /* ignore */ }
+  }
+
+  function sessionStatusText(row) {
+    if (row.waiting_characters) return "Waiting for characters";
+    if (!row.started) return "Not started";
+    return row.paused ? "Paused" : "In progress";
+  }
+
+  function renderActiveSessions(rows) {
+    var panel = $("active-sessions");
+    var list = $("active-session-list");
+    list.replaceChildren();
+    panel.classList.toggle("hidden", !rows.length);
+    rows.forEach(function (row) {
+      var item = document.createElement("li");
+      item.className = "active-session-item";
+      var info = document.createElement("div");
+      var title = document.createElement("strong");
+      var players = Number(row.participant_count) > 1 ? row.hero + " + " + (Number(row.participant_count) - 1) + " more" : row.hero;
+      title.textContent = players;
+      var concept = document.createElement("small");
+      concept.textContent = String(row.concept || "").slice(0, 90);
+      var meta = document.createElement("span");
+      var updated = new Date(row.updated_at);
+      meta.textContent = "Chapter " + (Number(row.chapter) + 1) + " of " + window.StoryBridge.chapterCount(row) + " · " +
+        sessionStatusText(Object.assign({ waiting_characters: row.character_setup && !row.has_story }, row)) +
+        (Number.isFinite(updated.getTime()) ? " · " + updated.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
+      info.append(title, concept, meta);
+      var actions = document.createElement("div");
+      actions.className = "active-session-actions";
+      var isCurrent = Boolean(currentSession && currentSession.id === row.id);
+      var open = document.createElement("button");
+      open.type = "button";
+      open.className = "button " + (isCurrent ? "button-outline" : "button-primary");
+      open.textContent = isCurrent ? "Open now" : "Open";
+      open.disabled = isCurrent;
+      open.addEventListener("click", function () { openActiveSession(row.id); });
+      var end = document.createElement("button");
+      end.type = "button";
+      end.className = "button button-outline";
+      end.textContent = "End";
+      end.addEventListener("click", function () { endActiveSession(row.id); });
+      actions.append(open, end);
+      item.append(info, actions);
+      list.appendChild(item);
+    });
+  }
+
+  async function loadActiveSessions() {
+    try {
+      if (!client || !user) return;
+      var result = await client.from("adventure_sessions")
+        .select("id,hero,concept,chapter,chapter_count,started,paused,participant_count,character_setup,updated_at,generated_story")
+        .eq("ended", false).order("updated_at", { ascending: false }).limit(10);
+      if (result.error || !Array.isArray(result.data)) return;
+      renderActiveSessions(result.data.map(function (row) {
+        var copy = Object.assign({}, row);
+        copy.has_story = Boolean(row.generated_story);
+        delete copy.generated_story;
+        return copy;
+      }));
+    } catch (error) { /* the list is a convenience; ignore failures */ }
+  }
+
+  async function openActiveSession(id) {
+    if (endingSession || updatingStory || choiceBusy || (currentSession && currentSession.id === id)) return;
+    setMessage("studio-message", "Opening the adventure...");
+    try {
+      if (currentSession && !await flushDiscussionNotes()) throw new Error("Save the discussion notes before switching adventures.");
+      var rowResult = await client.from("adventure_sessions").select("*").eq("id", id).maybeSingle();
+      if (rowResult.error) throw rowResult.error;
+      if (!rowResult.data || rowResult.data.ended) throw new Error("That adventure has already ended.");
+      var saved = loadSessionTokens(id);
+      var people = await client.from("adventure_participants")
+        .select("slot,label,last_seen_at,ready_at,connection_expires_at,gender,character_name,character_strength,character_item")
+        .eq("session_id", id).order("slot");
+      if (people.error) throw people.error;
+      stopLocalTimer();
+      childParticipants = saved.length ? saved : [];
+      childToken = saved.length ? saved[0].token : "";
+      participantStatuses = people.data || [];
+      readinessError = "";
+      $("participant-links").replaceChildren();
+      delete $("participant-links").dataset.sessionId;
+      discussionSaveNotice = "";
+      choiceBusy = false;
+      timerAtZeroSync = false;
+      showSession(rowResult.data);
+      $("studio-settings").open = false;
+      tickLocalTimer();
+      sendHeartbeat();
+      await refreshParticipantReadiness(id);
+      setMessage("studio-message", saved.length ? "" :
+        "Opened. Preview choices and new player codes are only available in the browser that created this adventure.", !saved.length);
+      loadActiveSessions();
+    } catch (error) {
+      setMessage("studio-message", "Couldn't open the adventure: " + (error.message || "Connection failed."));
+    }
+  }
+
+  async function endActiveSession(id) {
+    if (currentSession && currentSession.id === id) {
+      if (window.confirm("End this adventure on every player's screen?")) await startNewSession();
+      return;
+    }
+    if (!window.confirm("End this adventure on every player's screen?")) return;
+    try {
+      var rowResult = await client.from("adventure_sessions").select("*").eq("id", id).maybeSingle();
+      var ended = await client.rpc("parent_end_adventure", { p_session_id: id });
+      if (ended.error) throw ended.error;
+      forgetSessionTokens(id);
+      if (rowResult.data) await cleanupEndedImages(rowResult.data);
+    } catch (error) {
+      setMessage("studio-message", "Couldn't end that adventure: " + (error.message || "Connection failed."));
+    }
+    loadActiveSessions();
+  }
+
+  async function init() {    try {
       client = window.StoryBridge.getClient();
       $("sign-in").disabled = false;
       $("auth-switch").disabled = false;
@@ -2049,6 +2192,7 @@
       if (result.data.session) {
         user = result.data.session.user;
         setAuthenticated(true);
+        loadActiveSessions();
       }
       client.auth.onAuthStateChange(function (_event, session) {
         user = session ? session.user : null;
@@ -2059,9 +2203,11 @@
           playersConfirmed = false;
           updateParticipantFields();
           stopLocalTimer();
+          $("active-sessions").classList.add("hidden");
         } else if (pollTimer === null) {
           pollTimer = window.setInterval(pollSession, 3000);
         }
+        if (user) loadActiveSessions();
       });
       if (user && pollTimer === null) pollTimer = window.setInterval(pollSession, 3000);
     } catch (error) {

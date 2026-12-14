@@ -671,18 +671,31 @@
   var cleanedSessionIds = new Set();
 
   // Best-effort: deletes a finished adventure's illustrations from storage. The story text is kept.
-  async function cleanupEndedImages(session) {
-    if (!session || !session.id || cleanedSessionIds.has(session.id)) return "";
-    var paths = imagePaths(session.generated_story);
-    if (!paths.length) return "";
-    cleanedSessionIds.add(session.id);
+  // The database erases an ended adventure's story and choices itself and queues its illustrations;
+  // this asks the Edge Function to delete the queued files from storage.
+  async function sweepEndedImages() {
     try {
-      await removeImages(paths, session.id);
+      var result = await client.functions.invoke("story-ai", { body: { action: "cleanup_pending" } });
+      if (result.error) throw new Error(await window.StoryBridge.edgeErrorMessage(result.error));
       return "";
     } catch (error) {
-      cleanedSessionIds.delete(session.id);
       return " Some illustrations couldn't be removed from storage: " + (error.message || "Connection failed.");
     }
+  }
+
+  async function cleanupEndedImages(session) {
+    var note = "";
+    var paths = session && session.id && !cleanedSessionIds.has(session.id) ? imagePaths(session.generated_story) : [];
+    if (paths.length) {
+      cleanedSessionIds.add(session.id);
+      try {
+        await removeImages(paths, session.id);
+      } catch (error) {
+        cleanedSessionIds.delete(session.id);
+        note = " Some illustrations couldn't be removed from storage: " + (error.message || "Connection failed.");
+      }
+    }
+    return (await sweepEndedImages()) || note;
   }
 
   function previewDraft() {
@@ -2110,9 +2123,15 @@
     });
   }
 
+  var imageSweepDone = false;
+
   async function loadActiveSessions() {
     try {
       if (!client || !user) return;
+      if (!imageSweepDone) {
+        imageSweepDone = true;
+        sweepEndedImages();
+      }
       var result = await client.from("adventure_sessions")
         .select("id,hero,concept,chapter,chapter_count,started,paused,participant_count,character_setup,updated_at,generated_story")
         .eq("ended", false).order("updated_at", { ascending: false }).limit(10);

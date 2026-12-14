@@ -1642,7 +1642,6 @@
       saveSessionTokens(sessionId);
       showSession(participantSetup.data);
       loadActiveSessions();
-      $("studio-settings").open = false;
       stopLocalTimer();
       setMessage("studio-message", values.character_setup ?
         "Share each player's private code or link so they can create a character." :
@@ -1902,7 +1901,6 @@
     $("active-adventure").classList.add("hidden");
     $("studio-workspace").classList.remove("has-session");
     $("studio").classList.remove("session-active");
-    $("studio-settings").open = true;
     $("update-session").disabled = true;
     $("new-session").disabled = false;
     $("create-session").disabled = false;
@@ -2152,7 +2150,6 @@
       choiceBusy = false;
       timerAtZeroSync = false;
       showSession(rowResult.data);
-      $("studio-settings").open = false;
       tickLocalTimer();
       sendHeartbeat();
       await refreshParticipantReadiness(id);

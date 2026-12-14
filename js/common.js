@@ -169,8 +169,9 @@
     if (story.choice_override) return "Your Game Master unlocked this choice. Choose how the adventure continues.";
     var remaining = secondsUntilNextChoice(story);
     if (remaining > 0) {
-      if (story.paused) return "The timer is paused. Resume it to continue this moment; your next choice unlocks in " + formatTime(remaining) + ".";
-      return "Your next choice unlocks in " + formatTime(remaining) + ".";
+      if (story.paused) return "The timer is paused. Resume it to continue this moment; the choices unlock in " + formatTime(remaining) + ".";
+      return "Discuss the choices with the table before they unlock (" + formatTime(remaining) +
+        " left). Your Game Master can unlock them early if the conversation finishes sooner.";
     }
     return "Ready for the next choice? " + (isDiceChapter(story) ? "Roll the dice to see what happens next." : "Choose how the adventure continues.");
   }

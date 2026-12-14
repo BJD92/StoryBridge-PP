@@ -265,6 +265,21 @@
     });
   }
 
+  function renderDiceResult() {
+    var box = $("dice-result");
+    var note = story && !story.ended ? window.StoryBridge.diceRollNote(story) : null;
+    box.classList.toggle("hidden", !note);
+    box.textContent = "";
+    if (!note) return;
+    var badge = document.createElement("span");
+    badge.className = "dice-result-number";
+    badge.setAttribute("aria-hidden", "true");
+    badge.textContent = String(note.face);
+    var text = document.createElement("span");
+    text.textContent = "The dice landed on " + note.face + ": " + note.text;
+    box.append(badge, text);
+  }
+
   function renderChallenge() {
     var section = $("child-challenge");
     var challenge = story.challenge;
@@ -472,6 +487,7 @@
     $("child-chapter-label").textContent = characterPending ? "GET READY" : window.StoryBridge.chapterName(story, chapter).toUpperCase();
     $("child-title").textContent = characterPending ? "Your adventure begins here" : window.StoryBridge.chapterTitle(story, chapter);
     $("child-narrative").textContent = window.StoryBridge.sceneText(story);
+    renderDiceResult();
     $("child-activity").textContent = window.StoryBridge.chapterActivity(story);
     $("child-activity-card").classList.toggle("hidden", Boolean(story.discussion_complete));
     renderChallenge();
@@ -555,7 +571,7 @@
         var face = document.createElement("span");
         face.className = "dice-legend-face";
         face.setAttribute("aria-hidden", "true");
-        face.textContent = DICE_FACES[index];
+        face.textContent = String(index + 1);
         var text = document.createElement("span");
         text.textContent = choice;
         item.append(face, text);

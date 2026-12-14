@@ -245,7 +245,7 @@
       "Your next story moment and its illustration are being created. It may take a little while." :
       timerAtZeroSync ? "Checking the adventure timer..." :
       story.image_safety_paused ?
-        "The image service's safety check rejected an illustration. The timer is paused. Ask your Game Master for help, then resume and try a different choice." :
+        "Oops! The AI safety check couldn't paint a picture for that idea, so the timer is paused. Ask your Game Master to reword the story a little, then resume and try again." :
       window.StoryBridge.choiceGateMessage(story);
     var canChoose = window.StoryBridge.canChoose(story);
     $("child-choice-area").classList.toggle("hidden",

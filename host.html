@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge Studio - Game Master Portal</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=scroll1">
+  <link rel="stylesheet" href="styles.css?v=live1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=discussion-flow1" defer></script>
-  <script src="js/host.js?v=dob1" defer></script>
+  <script src="js/common.js?v=live2" defer></script>
+  <script src="js/host.js?v=live1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -194,6 +194,10 @@
             <section class="player-readiness hidden" id="player-readiness" aria-live="polite">
               <div class="player-readiness-heading"><strong>Player check-in</strong><span id="readiness-summary"></span></div>
               <div class="player-readiness-list" id="readiness-list"></div>
+            </section>
+            <section class="player-readiness" id="activity-feed" aria-labelledby="activity-title">
+              <div class="player-readiness-heading"><strong id="activity-title">Live activity</strong><span>Updates every few seconds</span></div>
+              <ol class="activity-list" id="activity-list" aria-live="polite"></ol>
             </section>
             <div class="session-summary"><span class="live-dot"></span><span id="session-status">Waiting to start</span><strong id="parent-clock">30:00</strong></div>
             <div class="form-actions">

@@ -122,7 +122,7 @@ test("a rejected story-related fallback stops without further image requests", a
   await assert.rejects(
     mock.image({title: "A path", scene: "A forest"}, [{name: "Alice", gender: "girl"}],
       "A quest", "owner", "session", 1, "generation", "children"),
-    /safety check rejected this illustration.*story-related replacement was also rejected.*restarts the adventure/i
+    /safety check blocked the picture.*story-related replacement was also rejected.*rewording the storyline.*restarts the adventure/i
   );
   assert.equal(mock.calls.length, 5);
 });

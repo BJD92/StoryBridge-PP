@@ -54,6 +54,44 @@ test("the player sees the safety pause and explicitly resumes it", async () => {
   assert.equal(mock.element("child-choice-guidance").textContent, "Normal guidance");
 });
 
+test("the host live activity feed reports check-ins, ready taps, choices and safety blocks", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
+  const marker = '  $("auth-form").addEventListener("submit", authenticate);';
+  const node = () => ({replaceChildren() {}, appendChild() {}, append() {}, classList: {toggle() {}, add() {}, remove() {}}});
+  const context = {
+    window: {StoryBridge: {
+      chapterChoices: () => ["Follow the fox", "Cross the brook"],
+      activeTurnSlot: () => 1,
+      hasPendingChallenge: () => false
+    }},
+    document: {getElementById: node, createElement: node}
+  };
+  const script = source.slice(0, source.indexOf(marker)) + `
+    window.testHost = {
+      reset: resetActivity,
+      session: trackSessionChanges,
+      people: trackParticipantChanges,
+      log: function () { return JSON.stringify(activityEntries.map(function (entry) { return entry.text; })); }
+    };
+  }());`;
+  vm.runInNewContext(script, context);
+  const host = context.window.testHost;
+  const log = () => JSON.parse(host.log());
+  host.reset("s1");
+  host.people([], [{slot: 0, label: "Mia"}]);
+  assert.deepEqual(log(), []);
+  host.people([{slot: 0, label: "Mia"}], [{slot: 0, label: "Mia", last_seen_at: "t", ready_at: "t"}]);
+  assert.deepEqual(log(), ["Mia pressed Ready.", "Mia joined the adventure."]);
+  const before = {id: "s1", chapter: 0, started: true, paused: false, participant_count: 2};
+  host.session(before, {...before, chapter: 1, last_choice_index: 1});
+  assert.match(log()[0], /Player 2 chose “Cross the brook”\. Chapter 2 is ready\./);
+  host.session(before, {...before, paused: true, image_safety_paused: true});
+  assert.match(log()[0], /safety check blocked a picture/);
+  const count = log().length;
+  host.session(before, {...before});
+  assert.equal(log().length, count);
+});
+
 test("the host resumes a safety pause with the dedicated RPC once", async () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const marker = '  $("auth-form").addEventListener("submit", authenticate);';

@@ -113,6 +113,12 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .player-readiness-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
 .player-readiness-heading strong { font-size: 11px; }
 .player-readiness-heading span { color: var(--muted); font-size: 9px; text-align: right; }
+.activity-list { margin: 0; padding: 0; list-style: none; max-height: 150px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; font-size: 11px; }
+.activity-list li { display: flex; gap: 8px; padding: 4px 0; border-top: 1px solid #ffffff1f; line-height: 1.35; }
+.activity-list li:first-child { border-top: 0; color: #fff; font-weight: 700; }
+.activity-list time { flex: 0 0 auto; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.activity-list span { min-width: 0; overflow-wrap: anywhere; }
+.activity-list .activity-empty { color: var(--muted); font-weight: 400; }
 .player-readiness-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 4px 10px; max-height: 120px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .readiness-row { display: flex; justify-content: space-between; gap: 8px; min-width: 0; font-size: 9px; line-height: 1.4; }
 .readiness-name { overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }

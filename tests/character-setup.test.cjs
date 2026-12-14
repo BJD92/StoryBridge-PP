@@ -73,7 +73,7 @@ function harness(options = {}) {
   };
   const context = {
     window: {StoryBridge: {edgeErrorMessage: async error => error.message}},
-    document: {getElementById: element, createElement: () => ({textContent: "", value: ""})},
+    document: {getElementById: element, createElement: () => ({textContent: "", value: "", appendChild() {}})},
     console
   };
   const marker = '  $("auth-form").addEventListener("submit", authenticate);';

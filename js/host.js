@@ -792,7 +792,7 @@
       "AI is creating the next story moment and illustration..." :
       timerAtZeroSync ? "Checking the adventure timer..." :
       story.image_safety_paused ?
-        "The image service's safety check rejected an illustration. The timer is paused. Resume it and try a different choice, or use Update Story to change the concept and restart." :
+        "The AI safety check blocked the picture for the next story moment, so the timer is paused. This can happen when an idea is too close to a copyrighted character, brand or story, or isn't suitable for the audience. Try rewording the storyline: resume and choose differently, or use Update Story to change the concept and restart." :
       turnMessage;
     $("preview-choices").classList.toggle("hidden",
       !window.StoryBridge.canChooseForSlot(story, window.StoryBridge.activeTurnSlot(story)));
@@ -987,6 +987,91 @@
       (currentSession.character_setup && !currentSession.generated_story));
   }
 
+  var activitySessionId = "";
+  var activityParticipantsKnown = false;
+  var activityEntries = [];
+
+  function resetActivity(sessionId) {
+    activitySessionId = sessionId;
+    activityParticipantsKnown = false;
+    activityEntries = [];
+    renderActivity();
+  }
+
+  function recordActivity(text) {
+    activityEntries.unshift({ text: text, time: new Date() });
+    if (activityEntries.length > 40) activityEntries.length = 40;
+    renderActivity();
+  }
+
+  function renderActivity() {
+    var list = $("activity-list");
+    if (!list) return;
+    list.replaceChildren();
+    if (!activityEntries.length) {
+      var empty = document.createElement("li");
+      empty.className = "activity-empty";
+      empty.textContent = "Waiting for players. Check-ins, ready taps, choices and challenge results will appear here.";
+      list.appendChild(empty);
+      return;
+    }
+    activityEntries.forEach(function (entry) {
+      var item = document.createElement("li");
+      var time = document.createElement("time");
+      time.textContent = entry.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      var text = document.createElement("span");
+      text.textContent = entry.text;
+      item.appendChild(time);
+      item.appendChild(text);
+      list.appendChild(item);
+    });
+  }
+
+  function trackSessionChanges(previous, next) {
+    if (!previous || !next || previous.id !== next.id) return;
+    if (!previous.started && next.started) recordActivity("The adventure timer started.");
+    else if (next.started && !next.ended && previous.paused !== next.paused && !next.image_safety_paused) {
+      recordActivity(next.paused ? "The timer was paused." : "The timer was resumed.");
+    }
+    if (!previous.image_safety_paused && next.image_safety_paused) {
+      recordActivity("The AI safety check blocked a picture, so the timer is paused. Try rewording the story.");
+    }
+    if (!previous.discussion_complete && next.discussion_complete && Number(previous.chapter) === Number(next.chapter)) {
+      recordActivity("The discussion is complete. Players can now choose" +
+        (window.StoryBridge.hasPendingChallenge(next) ? " after the challenge." : "."));
+    }
+    if (!previous.challenge_solved && next.challenge_solved && Number(previous.chapter) === Number(next.chapter)) {
+      recordActivity("The chapter challenge was solved.");
+    }
+    if (Number(next.chapter) > Number(previous.chapter) && Number.isInteger(next.last_choice_index)) {
+      var options = window.StoryBridge.chapterChoices(previous);
+      var chosen = options && options[next.last_choice_index];
+      var who = Number(previous.participant_count) > 1 ?
+        participantNameForSlot(window.StoryBridge.activeTurnSlot(previous)) : "The player";
+      recordActivity(who + " chose" + (chosen ? " “" + chosen + "”" : " an option") + ". Chapter " +
+        (Number(next.chapter) + 1) + " is ready.");
+    }
+    if (!previous.ended && next.ended) recordActivity("The adventure has finished.");
+  }
+
+  function trackParticipantChanges(previous, next) {
+    if (!activityParticipantsKnown) {
+      activityParticipantsKnown = true;
+      return;
+    }
+    next.forEach(function (participant) {
+      var before = previous.find(function (item) { return item.slot === participant.slot; });
+      if (!before) return;
+      var name = participant.label || "Player " + (participant.slot + 1);
+      if (!before.last_seen_at && participant.last_seen_at) recordActivity(name + " joined the adventure.");
+      if (!before.ready_at && participant.ready_at) recordActivity(name + " pressed Ready.");
+      if (before.ready_at && !participant.ready_at) recordActivity(name + " is no longer ready.");
+      if (!before.character_name && participant.character_name) {
+        recordActivity(name + " saved their character, " + participant.character_name + ".");
+      }
+    });
+  }
+
   async function refreshParticipantReadiness(sessionId) {
     if (!currentSession || currentSession.id !== sessionId) return;
     var result;
@@ -1008,7 +1093,9 @@
       return;
     }
     if (!currentSession || currentSession.id !== sessionId) return;
+    var previousStatuses = participantStatuses;
     participantStatuses = result.data || [];
+    trackParticipantChanges(previousStatuses, participantStatuses);
     readinessError = "";
     renderParticipantReadiness();
     renderCharacterReview();
@@ -1016,6 +1103,7 @@
   }
 
   function showSession(story) {
+    if (activitySessionId !== story.id) resetActivity(story.id);
     if (!currentSession || currentSession.id !== story.id) {
       characterGenerationFailed = false;
       characterStatus = "";
@@ -1043,7 +1131,7 @@
       (story.ended_by_parent ? "Ended by Game Master" : "Adventure complete") :
       story.character_setup && !story.generated_story ? "Waiting for characters" :
       story.remaining_seconds <= 0 ? "Waiting for players to finish" :
-      story.image_safety_paused ? "Paused: illustration safety check" :
+      story.image_safety_paused ? "Paused: picture blocked by safety check" :
       story.started ? (story.paused ? "Adventure paused" :
         window.StoryBridge.hasPendingChallenge(story) ? "Timer paused for challenge" : "Adventure in progress") : "Ready to begin") + turnLabel;
     $("parent-clock").textContent = window.StoryBridge.formatTime(story.remaining_seconds);
@@ -1249,6 +1337,7 @@
     if (notesVersion !== discussionWriteVersion) {
       result.data.discussion_notes = previousSession.discussion_notes;
     }
+    trackSessionChanges(previousSession, result.data);
     currentSession = result.data;
     if (!timerModeChanged && !challengeHoldChanged && !currentSession.paused && !currentSession.ended) {
       currentSession.remaining_seconds = Math.min(localRemaining, currentSession.remaining_seconds);

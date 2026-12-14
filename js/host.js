@@ -811,11 +811,17 @@
       story.image_safety_paused ?
         "The AI safety check blocked the picture for the next story moment, so the timer is paused. This can happen when an idea is too close to a copyrighted character, brand or story, or isn't suitable for the audience. Try rewording the storyline: resume and choose differently, or use Update Story to change the concept and restart." :
       turnMessage;
-    $("preview-choices").classList.toggle("hidden",
-      !window.StoryBridge.canChooseForSlot(story, window.StoryBridge.activeTurnSlot(story)));
-    $("preview-choices").querySelectorAll("button").forEach(function (button) {
-      button.disabled = choiceBusy || timerAtZeroSync || !previewOwnsTurn;
+    $("preview-choices").classList.toggle("hidden", !window.StoryBridge.choicesVisible(story));
+    $("preview-choices").querySelectorAll("button").forEach(function (button, index) {
+      var locked = choiceBusy || timerAtZeroSync || !previewOwnsTurn;
+      button.disabled = locked;
+      button.classList.toggle("locked", locked);
+      button.textContent = (locked ? "🔒  " : index === 0 ? "✦  " : "➜  ") + chapterChoiceText(story, index);
     });
+  }
+
+  function chapterChoiceText(story, index) {
+    return window.StoryBridge.chapterChoices(story)[index] || "";
   }
 
   function renderParticipantLinks(sessionId) {

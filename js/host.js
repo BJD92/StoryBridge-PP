@@ -24,7 +24,7 @@
   var timerAtZeroSync = false;
   var imageResumeBusy = false;
   var maximumChapterCount = Math.floor(Number.MAX_SAFE_INTEGER / 180);
-  var maximumParticipants = 20;
+  var maximumParticipants = 10;
   var participantValues = [{ name: "", gender: "girl" }];
   var playersConfirmed = false;
   var discussionDrafts = new Map();
@@ -513,8 +513,11 @@
 
   function getParticipants() {
     var count = $("player-mode").value === "single" ? 1 : Number($("child-count-input").value);
-    if (!Number.isSafeInteger(count) || count < 1 || count > maximumParticipants) {
-      throw new Error("Choose a whole number of players between 1 and " + maximumParticipants + ".");
+    var multiplayer = $("player-mode").value !== "single";
+    if (!Number.isSafeInteger(count) || count < (multiplayer ? 2 : 1) || count > maximumParticipants) {
+      throw new Error(multiplayer ?
+        "Multiplayer needs a whole number of players from 2 to " + maximumParticipants + "." :
+        "Choose a whole number of players between 1 and " + maximumParticipants + ".");
     }
     var participants = [];
     var normalizedNames = new Set();

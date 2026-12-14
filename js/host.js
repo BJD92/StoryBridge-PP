@@ -2200,6 +2200,41 @@
     loadActiveSessions();
   }
 
+  var IDLE_LIMIT_MS = 15 * 60 * 1000;
+  var activityKey = "storybridge.host-last-active";
+  var timeoutNoticeKey = "storybridge.host-timed-out";
+  var lastActivityWrite = 0;
+
+  function readLastActivity() {
+    try { return Number(window.localStorage.getItem(activityKey)) || 0; } catch (error) { return 0; }
+  }
+
+  function touchSignIn(force) {
+    var now = Date.now();
+    if (!force && now - lastActivityWrite < 15000) return;
+    lastActivityWrite = now;
+    try { window.localStorage.setItem(activityKey, String(now)); } catch (error) { /* storage unavailable */ }
+  }
+
+  function sessionTimedOut() {
+    var last = readLastActivity();
+    return Boolean(last && Date.now() - last > IDLE_LIMIT_MS);
+  }
+
+  async function expireSignIn() {
+    if (signingOut) return;
+    signingOut = true;
+    try {
+      if (currentSession) await flushDiscussionNotes();
+      await client.auth.signOut();
+    } catch (error) { /* sign-in is cleared locally below */ }
+    try {
+      window.localStorage.removeItem(activityKey);
+      window.localStorage.setItem(timeoutNoticeKey, "1");
+    } catch (error) { /* storage unavailable */ }
+    window.location.reload();
+  }
+
   async function init() {    try {
       client = window.StoryBridge.getClient();
       $("sign-in").disabled = false;
@@ -2207,7 +2242,18 @@
       $("auth-script-status").classList.add("hidden");
       var result = await client.auth.getSession();
       if (result.error) throw result.error;
+      try {
+        if (window.localStorage.getItem(timeoutNoticeKey)) {
+          window.localStorage.removeItem(timeoutNoticeKey);
+          setMessage("auth-message", "You were signed out after 15 minutes of inactivity. Please sign in again.");
+        }
+      } catch (error) { /* storage unavailable */ }
+      if (result.data.session && sessionTimedOut()) {
+        await expireSignIn();
+        return;
+      }
       if (result.data.session) {
+        touchSignIn(true);
         user = result.data.session.user;
         setAuthenticated(true);
         loadActiveSessions();
@@ -2225,9 +2271,16 @@
         } else if (pollTimer === null) {
           pollTimer = window.setInterval(pollSession, 3000);
         }
-        if (user) loadActiveSessions();
+        if (user) { touchSignIn(true); loadActiveSessions(); }
       });
       if (user && pollTimer === null) pollTimer = window.setInterval(pollSession, 3000);
+      ["pointerdown", "keydown", "touchstart"].forEach(function (name) {
+        document.addEventListener(name, function () { if (user) touchSignIn(false); }, { passive: true });
+      });
+      window.setInterval(function () { if (user && sessionTimedOut()) expireSignIn(); }, 30000);
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden && user && sessionTimedOut()) expireSignIn();
+      });
     } catch (error) {
       setMessage("auth-message", error.message);
     }

@@ -602,6 +602,15 @@ body#parent-page:has(#studio.hidden) .page-main { flex: 1 0 auto; min-height: au
 .dark-theme .dice-result { background: linear-gradient(120deg, #3b2f66, #2a4466); border-color: #8f7bd8; color: #f3f0ff; }
 .dice-result-number { flex: 0 0 auto; width: 46px; height: 46px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 900; color: #fff; background: linear-gradient(135deg, #ff6b6b, #ffb23e); box-shadow: 0 4px 10px #ff6b6b40; }
 .dice-result.hidden { display: none; }
+.dice-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 20px; background: #0a0d2bd9; }
+.dice-overlay-card { max-width: 460px; width: 100%; text-align: center; padding: 28px 22px; border-radius: 26px; color: #f3f0ff; background: linear-gradient(135deg, #3b2f66, #2a4466); border: 3px solid #ffd37a; box-shadow: 0 20px 50px #0008; }
+.dice-overlay-die { width: 120px; height: 120px; margin: 0 auto 16px; display: flex; align-items: center; justify-content: center; font-size: 80px; line-height: 1; }
+.dice-overlay-die.rolling { animation: dice-tumble .6s linear infinite; }
+.dice-overlay-die.landed { font-size: 76px; font-weight: 900; color: #fff; border-radius: 26px; background: linear-gradient(135deg, #ff6b6b, #ffb23e); animation: dice-pop .5s ease-out; }
+.dice-overlay-text { margin: 0; font-size: 20px; line-height: 1.4; font-weight: 700; }
+.dice-overlay-text strong { font-size: 26px; color: #ffd37a; }
+@keyframes dice-pop { 0% { transform: scale(.3) rotate(-90deg); } 70% { transform: scale(1.15) rotate(8deg); } 100% { transform: scale(1) rotate(0); } }
+@media (prefers-reduced-motion: reduce) { .dice-overlay-die, .dice-overlay-die.rolling, .dice-overlay-die.landed { animation: none !important; } }
 .dark-theme .dice-legend li { background: linear-gradient(120deg, #3b2f66, #2a4466); border-color: #8f7bd8; color: #f3f0ff; }
 .child-choice.dice-roll-button { grid-column: 1 / -1; justify-content: center; gap: 22px; min-height: 84px; font-size: 22px; text-align: center; color: #fff; background: linear-gradient(120deg, #ff6b6b, #ffb23e); border-color: #ffd37a; box-shadow: 0 8px 20px #ff6b6b40; }
 .child-choice.dice-roll-button:hover { background: linear-gradient(120deg, #ff8080, #ffc45f); border-color: #fff; }

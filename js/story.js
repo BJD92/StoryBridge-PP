@@ -860,6 +860,48 @@
     render();
   }
 
+  var diceOverlay = null;
+
+  function showDiceOverlay() {
+    hideDiceOverlay();
+    var overlay = document.createElement("div");
+    overlay.className = "dice-overlay";
+    overlay.setAttribute("role", "status");
+    overlay.setAttribute("aria-live", "polite");
+    var card = document.createElement("div");
+    card.className = "dice-overlay-card";
+    var die = document.createElement("div");
+    die.className = "dice-overlay-die rolling";
+    die.setAttribute("aria-hidden", "true");
+    die.textContent = "🎲";
+    var text = document.createElement("p");
+    text.className = "dice-overlay-text";
+    text.textContent = "Rolling the dice…";
+    card.append(die, text);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+    diceOverlay = overlay;
+  }
+
+  function revealDiceOverlay(note) {
+    if (!diceOverlay) return Promise.resolve();
+    var die = diceOverlay.querySelector(".dice-overlay-die");
+    var text = diceOverlay.querySelector(".dice-overlay-text");
+    die.classList.remove("rolling");
+    die.classList.add("landed");
+    die.textContent = String(note.face);
+    text.textContent = "";
+    var head = document.createElement("strong");
+    head.textContent = "You rolled a " + note.face + "!";
+    text.append(head, document.createElement("br"), document.createTextNode(note.text));
+    return new Promise(function (resolve) { window.setTimeout(resolve, 3800); });
+  }
+
+  function hideDiceOverlay() {
+    if (diceOverlay && diceOverlay.parentNode) diceOverlay.parentNode.removeChild(diceOverlay);
+    diceOverlay = null;
+  }
+
   async function choose(index) {
     if (busy || timerAtZeroSync || !window.StoryBridge.canChoose(story)) return;
     busy = true;
@@ -873,6 +915,8 @@
       window.StoryBridge.toast("This choice is not ready yet. Keep enjoying the story activity.");
       return;
     }
+    var overlayShown = index < 0;
+    if (overlayShown) showDiceOverlay();
     var result;
     var requestError;
     var requestConnection = connection;
@@ -885,10 +929,12 @@
       requestError = error;
     }
     if (connectionBlocked || requestConnection !== connection) {
+      hideDiceOverlay();
       busy = false;
       return;
     }
     if (requestError || !result || result.error) {
+      hideDiceOverlay();
       var message = await window.StoryBridge.edgeErrorMessage(requestError || (result && result.error) ||
         new Error("The AI service returned no response."));
       var refreshed = false;
@@ -908,10 +954,15 @@
       }
       return;
     }
+    var landed = overlayShown ? window.StoryBridge.diceRollNote(result.data) : null;
+    if (overlayShown) {
+      if (landed && Number(result.data.chapter) > previousChapter) await revealDiceOverlay(landed);
+      hideDiceOverlay();
+    }
     busy = false;
     story = applyParticipantTurn(result.data);
     render();
-    var rolled = window.StoryBridge.diceRollNote(story);
+    var rolled = landed || window.StoryBridge.diceRollNote(story);
     window.StoryBridge.toast(rolled && Number(story.chapter) > previousChapter ?
       "🎲 You rolled a " + rolled.face + ": " + rolled.text :
       story.ended ? "You reached the happy ending!" : "Lovely choice! The adventure continues…");

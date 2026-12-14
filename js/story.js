@@ -248,8 +248,9 @@
         "Oops! The AI safety check couldn't paint a picture for that idea, so the timer is paused. Ask your Game Master to reword the story a little, then resume and try again." :
       window.StoryBridge.choiceGateMessage(story);
     var canChoose = window.StoryBridge.canChoose(story);
-    $("child-choice-area").classList.toggle("hidden",
-      !window.StoryBridge.canChooseForSlot(story, window.StoryBridge.activeTurnSlot(story)));
+    var canChooseNow = window.StoryBridge.canChooseForSlot(story, window.StoryBridge.activeTurnSlot(story));
+    $("child-choice-area").classList.toggle("hidden", !canChooseNow);
+    $("choice-audio-row").classList.toggle("hidden", !canChooseNow || !$("child-choice-area").childElementCount);
     $("child-choice-area").querySelectorAll("button").forEach(function (button) {
       button.disabled = busy || timerAtZeroSync || !canChoose;
     });
@@ -857,29 +858,50 @@
     window.StoryBridge.toast(story.ended ? "You reached the happy ending!" : "Lovely choice! The adventure continues…");
   }
 
-  function readAloud() {
+  function speak(text) {
     if (!("speechSynthesis" in window)) {
       window.StoryBridge.toast("Read aloud isn't available in this browser.");
       return;
     }
     window.speechSynthesis.cancel();
-    var activityLead = story && story.audience === "adult" ? "Discuss at the table: " : "Try this together: ";
-    var text = $("child-narrative").textContent;
-    if (story && !story.discussion_complete) text += " " + activityLead + $("child-activity").textContent;
-    if (story && story.started && !story.ended && story.discussion_complete && !story.challenge_solved && story.challenge &&
-        typeof story.challenge.question === "string" && Array.isArray(story.challenge.options)) {
-      text += " Chapter challenge: " + story.challenge.question + " Options: " + story.challenge.options.join(". ");
-      if (story.challenge.source === "teamwork" && teamworkClueId === story.challenge.id && teamworkClueNumber !== null) {
-        text += " Your private number is " + teamworkClueNumber + ".";
-      }
-    }
     var utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 0.9;
     utterance.pitch = 1.05;
     window.speechSynthesis.speak(utterance);
   }
 
+  function readAloud() {
+    speak($("child-narrative").textContent);
+  }
+
+  function readChallengeAloud() {
+    var challenge = story && story.challenge;
+    if (!challenge || typeof challenge.question !== "string" || !Array.isArray(challenge.options)) {
+      speak($("child-challenge-question").textContent);
+      return;
+    }
+    var text = "Chapter challenge: " + challenge.question + " Options: " + challenge.options.join(". ") + ".";
+    if (challenge.source === "teamwork" && teamworkClueId === challenge.id && teamworkClueNumber !== null) {
+      text += " Your private number is " + teamworkClueNumber + ".";
+    }
+    speak(text);
+  }
+
+  function readActivityAloud() {
+    speak(($("activity-title").textContent + ". " + $("child-activity").textContent));
+  }
+
+  function readChoicesAloud() {
+    var labels = Array.from($("child-choice-area").querySelectorAll(".child-choice"), function (button) {
+      return button.textContent.replace(/^[✦➜]\s*/, "");
+    });
+    if (labels.length) speak("Your choices. " + labels.join(". Or. ") + ".");
+  }
+
   $("read-aloud").addEventListener("click", readAloud);
+  $("read-activity").addEventListener("click", readActivityAloud);
+  $("read-choices").addEventListener("click", readChoicesAloud);
+  $("read-challenge").addEventListener("click", readChallengeAloud);
   $("player-character-form").addEventListener("submit", saveCharacter);
   $("retry-character").addEventListener("click", function () {
     characterError = "";

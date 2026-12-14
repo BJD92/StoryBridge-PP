@@ -7,11 +7,11 @@
   <meta name="referrer" content="no-referrer">
   <title>StoryBridge Play - Player Adventure</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=live1">
+  <link rel="stylesheet" href="styles.css?v=audio2">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=live2" defer></script>
-  <script src="js/story.js?v=live1" defer></script>
+  <script src="js/common.js?v=audio2" defer></script>
+  <script src="js/story.js?v=audio2" defer></script>
 </head>
 <body class="child-body dark-theme">
   <header class="topbar child-topbar">
@@ -91,7 +91,10 @@
               <button type="button" class="button button-outline" id="child-pause">Ⅱ &nbsp;Pause</button>
             </div>
             <section class="activity-card" id="child-activity-card" aria-labelledby="activity-title">
-              <h2 id="activity-title">Try This Together</h2>
+              <div class="challenge-heading">
+                <h2 id="activity-title">Try This Together</h2>
+                <button type="button" class="audio-button" id="read-activity" aria-label="Read this aloud" title="Read this aloud">🔊</button>
+              </div>
               <p id="child-activity"></p>
               <div class="player-discussion-notes hidden" id="player-discussion-notes">
                 <h3>Discussion notes</h3>
@@ -99,7 +102,10 @@
               </div>
             </section>
             <section class="activity-card hidden" id="child-challenge" aria-labelledby="child-challenge-title">
-              <h2 id="child-challenge-title">Chapter challenge</h2>
+              <div class="challenge-heading">
+                <h2 id="child-challenge-title">Chapter challenge</h2>
+                <button type="button" class="audio-button" id="read-challenge" aria-label="Read the challenge aloud" title="Read the challenge aloud">🔊</button>
+              </div>
               <p id="child-challenge-question"></p>
               <p id="teamwork-clue" class="hidden" role="status" aria-live="polite"></p>
               <button type="button" class="button button-outline hidden" id="retry-teamwork-clue">Retry my clue</button>
@@ -107,6 +113,10 @@
               <p class="challenge-status" id="child-challenge-status" role="status" aria-live="polite"></p>
             </section>
             <p class="choice-guidance" id="child-choice-guidance" role="status" aria-live="polite"></p>
+            <div class="challenge-heading hidden" id="choice-audio-row">
+              <strong>Your choices</strong>
+              <button type="button" class="audio-button" id="read-choices" aria-label="Read the choices aloud" title="Read the choices aloud">🔊</button>
+            </div>
             <div id="child-choice-area" class="child-choices"></div>
             <div id="ending-area"></div>
           </div>

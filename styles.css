@@ -119,6 +119,10 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .activity-list time { flex: 0 0 auto; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .activity-list span { min-width: 0; overflow-wrap: anywhere; }
 .activity-list .activity-empty { color: var(--muted); font-weight: 400; }
+.challenge-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.challenge-heading h2 { margin: 0; min-width: 0; }
+.audio-button { flex: 0 0 auto; width: 40px; height: 40px; border: 1px solid #ffffff40; border-radius: 50%; background: #ffffff1c; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.audio-button:hover, .audio-button:focus-visible { background: #ffffff38; }
 .player-readiness-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 4px 10px; max-height: 120px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .readiness-row { display: flex; justify-content: space-between; gap: 8px; min-width: 0; font-size: 9px; line-height: 1.4; }
 .readiness-name { overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }

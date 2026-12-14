@@ -923,7 +923,11 @@
       speak($("child-challenge-question").textContent);
       return;
     }
-    var text = "Chapter challenge: " + challenge.question + " Options: " + challenge.options.join(". ") + ".";
+    var question = challenge.question;
+    if (challenge.source === "scramble") {
+      question = question.replace(/: ([A-Za-z]+)$/, function (_match, letters) { return ": " + letters.split("").join(", "); });
+    }
+    var text = "Chapter challenge: " + question + " Options: " + challenge.options.join(". ") + ".";
     if (challenge.source === "teamwork" && teamworkClueId === challenge.id && teamworkClueNumber !== null) {
       text += " Your private number is " + teamworkClueNumber + ".";
     }

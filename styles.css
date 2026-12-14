@@ -369,6 +369,17 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .dark-theme .landing-art img { filter: drop-shadow(0 8px 14px #13133a75); }
 .dark-theme .landing-note { color: #e5e0ff; background: #28234fcc; border: 1px solid #ffffff30; }
 .dark-theme .landing-footer { color: #bbb7dc; }
+body.landing::before,
+body#parent-page:has(#studio.hidden)::before,
+body.child-body:has(#child-story.hidden)::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(12, 10, 38, .72), rgba(12, 10, 38, .18) 70%),
+    url("images/adventure-backdrop.svg") center / cover no-repeat;
+}
+body.landing .landing-main h1, body.landing .landing-main .lead, body.landing .landing-main .eyebrow, body.landing .landing-actions p { text-shadow: 0 2px 14px rgba(8, 7, 30, .85); }
+body.landing .landing-footer { color: #e5e0ff; text-shadow: 0 1px 8px rgba(8, 7, 30, .9); }
+.dark-theme .auth-card { background: linear-gradient(145deg, rgba(37, 33, 79, .94), rgba(29, 40, 77, .94)); border: 1px solid #ffffff2e; border-radius: 22px; box-shadow: var(--shadow); }
 .adventure-start { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px 16px; overflow: hidden; margin: 20px 0; padding: 21px; border: 1px solid #ffffff35; border-radius: 22px; background: linear-gradient(125deg, #30245f, #244977 58%, #286e78); box-shadow: 0 12px 32px #090b2a46; }
 #player-character { grid-template-columns: minmax(0, 1fr); }
 #player-character-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

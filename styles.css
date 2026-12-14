@@ -542,3 +542,8 @@ body.landing .landing-footer { color: #e5e0ff; text-shadow: 0 1px 8px rgba(8, 7,
   body.dark-theme:not(.child-body) .preview-section .choice { padding: 7px 9px; font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+/* The sign-in and create-account screen can be taller than the window, so let the page scroll. */
+html:has(body#parent-page #studio.hidden) { scrollbar-width: auto; }
+html:has(body#parent-page #studio.hidden)::-webkit-scrollbar { display: block; width: 10px; }
+body#parent-page:has(#studio.hidden) { height: auto; min-height: 100vh; min-height: 100dvh; overflow-y: auto; }
+body#parent-page:has(#studio.hidden) .page-main { flex: 1 0 auto; min-height: auto; display: block; }

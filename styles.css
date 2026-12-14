@@ -648,3 +648,14 @@ body.text-xlarge .activity-card p, body.text-xlarge .child-choice, body.text-xla
 .recap-panel ol { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 9px; font-size: 14px; line-height: 1.55; }
 .recap-panel li strong { color: #ffd37a; }
 .dice-overlay-die:not(.landed) { font-size: inherit; }
+/* Break screen, feedback */
+.break-overlay{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(20,30,60,.72);padding:20px}
+.break-overlay.hidden{display:none}
+.break-card{background:#fff;border-radius:28px;padding:32px 28px;max-width:440px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.break-card h2{margin:8px 0}
+.break-cup{font-size:72px;animation:stone-bob 2s ease-in-out infinite}
+.feedback-row{display:flex;align-items:center;justify-content:center;gap:12px;margin:12px 0;flex-wrap:wrap}
+.feedback-label{width:100%;margin:0;font-weight:700}
+.feedback-button{font-size:34px;width:68px;height:68px;border-radius:50%;border:3px solid #cfd8e6;background:#fff;cursor:pointer}
+.feedback-button.selected{border-color:#2aa88f;background:#dff6ef;transform:scale(1.1)}
+.feedback-button:disabled{opacity:.6}

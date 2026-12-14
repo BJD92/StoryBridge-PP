@@ -1192,6 +1192,9 @@
       if (!before.last_seen_at && participant.last_seen_at) recordActivity(name + " joined the adventure.");
       if (!before.ready_at && participant.ready_at) recordActivity(name + " pressed Ready.");
       if (before.ready_at && !participant.ready_at) recordActivity(name + " is no longer ready.");
+      if (!before.feedback_rating && participant.feedback_rating) {
+        recordActivity(name + (participant.feedback_rating > 0 ? " gave the adventure a thumbs up 👍." : " gave the adventure a thumbs down 👎."));
+      }
       if (!before.character_name && participant.character_name) {
         recordActivity(name + " saved their character, " + participant.character_name + ".");
       }
@@ -1203,7 +1206,7 @@
     var result;
     try {
       result = await client.from("adventure_participants")
-        .select("slot,label,last_seen_at,ready_at,connection_expires_at,gender,character_name,character_strength,character_item")
+        .select("slot,label,last_seen_at,ready_at,connection_expires_at,gender,character_name,character_strength,character_item,feedback_rating")
         .eq("session_id", sessionId)
         .order("slot");
     } catch (error) {

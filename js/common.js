@@ -79,17 +79,31 @@
     return window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey);
   }
 
+  function friendlyError(message) {
+    var text = String(message || "");
+    if (/failed to fetch|networkerror|network request failed|load failed|fetch failed|timed? ?out/i.test(text)) {
+      return "We couldn't reach the story server. Check your internet and try again.";
+    }
+    if (/429|rate limit|too many requests/i.test(text)) {
+      return "That was a lot of requests at once. Please wait a moment and try again.";
+    }
+    if (/non-2xx|edge function returned|functionshttperror|functionsfetcherror|functionsrelayerror/i.test(text)) {
+      return "Something went wrong on our side. Please try again in a moment.";
+    }
+    return text;
+  }
+
   async function edgeErrorMessage(error) {
     var message = error && error.message ? error.message : "The AI request failed.";
     if (error && error.context && typeof error.context.clone === "function") {
       try {
         var details = await error.context.clone().json();
-        if (details && typeof details.error === "string") message = details.error;
+        if (details && typeof details.error === "string") return friendlyError(details.error);
       } catch (parseError) {
-        return message;
+        return friendlyError(message);
       }
     }
-    return message;
+    return friendlyError(message);
   }
 
   function formatTime(seconds) {

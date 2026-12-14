@@ -34,6 +34,10 @@
   var finishBusy = false;
   var finishVersion = 0;
   var finishReturnPending = false;
+  var feedbackRating = 0;
+  var feedbackBusy = false;
+  var feedbackSession = "";
+  var lastConnectionToast = 0;
 
   function showMessage(title, message) {
     $("child-message").classList.remove("hidden");
@@ -142,7 +146,7 @@
     showMessage(inUse ? "This player link is already in use." : "Your connection has ended.",
       inUse ?
         "Ask your Game Master to release the connection, or wait two minutes after the other device disconnects." :
-        "Try connecting again. If another device is using your link, ask your Game Master for help.");
+        "Your progress is saved. Tap Rejoin to carry on. If another device is using your link, ask your Game Master for help.");
     $("retry-connection").classList.remove("hidden");
     return true;
   }
@@ -501,6 +505,8 @@
       story.paused ? (story.started ? "▶  Resume" : "▶  Start") :
       "Ⅱ  Pause";
     $("child-pause").disabled = Boolean(story.ended || story.remaining_seconds <= 0 || busy || timerAtZeroSync);
+    $("break-overlay").classList.toggle("hidden",
+      !(story.started && story.paused && !story.ended && !story.image_safety_paused));
     $("child-choice-area").replaceChildren();
     $("ending-area").replaceChildren();
     if (canFinishAdventure()) {
@@ -527,7 +533,7 @@
         if (finishReturnPending) returnToJoin();
         else updateFinishStatus(true);
       });
-      finishCard.append(finishTitle, finishText, finishButton);
+      finishCard.append(finishTitle, finishText, buildFeedbackRow(adultAudience), finishButton);
       $("ending-area").appendChild(finishCard);
       updateChoiceGuidance();
       return;
@@ -618,6 +624,11 @@
     if (connectionBlocked || requestConnection !== connection) return false;
     if (result.error) {
       if (connectionError(result.error)) return false;
+      if (/failed to fetch|networkerror|network request failed|load failed|fetch failed|timed? ?out/i.test(
+        String(result.error.message || ""))) {
+        showConnectionLost();
+        return false;
+      }
       showMessage("This adventure link isn't available.", "Ask your Game Master to create a fresh private player link.");
       return false;
     }
@@ -795,6 +806,72 @@
       else stopLocalTimer();
     }
     return Boolean(result.data);
+  }
+
+  async function submitFeedback(rating) {
+    if (!story || feedbackBusy || connectionBlocked) return;
+    var sessionId = story.id;
+    var requestConnection = connection;
+    feedbackBusy = true;
+    render();
+    try {
+      var result = await client.rpc("child_submit_feedback", {
+        p_token: token, p_connection: requestConnection, p_rating: rating
+      });
+      if (connectionBlocked || requestConnection !== connection || !story || story.id !== sessionId) return;
+      if (result.error) {
+        if (connectionError(result.error)) return;
+        throw result.error;
+      }
+      feedbackRating = rating;
+      window.StoryBridge.toast("Thanks for telling us!");
+    } catch (error) {
+      window.StoryBridge.toast("Couldn't save your feedback, but that's okay. You can still finish.");
+    } finally {
+      feedbackBusy = false;
+      if (story && story.id === sessionId) render();
+    }
+  }
+
+  function buildFeedbackRow(adultAudience) {
+    if (story && feedbackSession !== story.id) {
+      feedbackSession = story.id;
+      feedbackRating = 0;
+    }
+    var row = document.createElement("div");
+    row.className = "feedback-row";
+    var label = document.createElement("p");
+    label.className = "feedback-label";
+    label.textContent = feedbackRating ? "Thanks for your feedback!" :
+      adultAudience ? "How was the adventure? (optional)" : "Did you like this adventure? (optional)";
+    row.appendChild(label);
+    [[1, "👍", "I liked it"], [-1, "👎", "Not for me"]].forEach(function (option) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "feedback-button" + (feedbackRating === option[0] ? " selected" : "");
+      button.setAttribute("aria-label", option[2]);
+      button.setAttribute("aria-pressed", feedbackRating === option[0] ? "true" : "false");
+      button.disabled = feedbackBusy;
+      button.textContent = option[1];
+      button.addEventListener("click", function () { submitFeedback(option[0]); });
+      row.appendChild(button);
+    });
+    return row;
+  }
+
+  function showConnectionLost() {
+    if (connectionBlocked) return;
+    if (story) {
+      var now = Date.now();
+      if (now - lastConnectionToast > 15000) {
+        lastConnectionToast = now;
+        window.StoryBridge.toast("We lost the connection for a moment. Your story is safe, and we'll keep trying.");
+      }
+      return;
+    }
+    showMessage("We can't reach your adventure right now.",
+      "Your progress is saved. Check your internet, then tap Rejoin to carry on with the same code.");
+    $("retry-connection").classList.remove("hidden");
   }
 
   async function toggleTimer() {
@@ -1125,6 +1202,7 @@
   });
   $("child-start").addEventListener("click", toggleTimer);
   $("child-pause").addEventListener("click", toggleTimer);
+  $("break-resume").addEventListener("click", toggleTimer);
   $("join-form").addEventListener("submit", async function (event) {
     event.preventDefault();
     var code = window.StoryBridge.normalizeJoinCode($("join-code").value);
@@ -1169,9 +1247,7 @@
       newConnection();
       connectionBlocked = false;
       $("retry-connection").classList.add("hidden");
-      refresh().catch(function () {
-        showMessage("Couldn't load your adventure.", "Check your internet connection and try again.");
-      });
+      refresh().catch(showConnectionLost);
     } catch (error) {
       showMessage("Couldn't save this connection.", "Allow browser storage and try again.");
     }
@@ -1188,14 +1264,10 @@
     } else {
       connection = window.localStorage.getItem("storybridge.connection." + token) || "";
       if (!/^[a-f0-9]{64}$/i.test(connection)) newConnection();
-      refresh().catch(function () {
-        showMessage("Couldn't load your adventure.", "Check your internet connection and ask your Game Master for help.");
-      }).then(function () {
+      refresh().catch(showConnectionLost).then(function () {
         if (poller === null && !connectionBlocked) {
           poller = window.setInterval(function () {
-            refresh().catch(function () {
-              showMessage("Couldn't refresh your adventure.", "Check your internet connection and try again.");
-            });
+            refresh().catch(showConnectionLost);
           }, 3000);
         }
       });

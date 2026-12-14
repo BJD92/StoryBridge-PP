@@ -546,13 +546,27 @@
     return count;
   }
 
+  function getScrambleCount() {
+    var value = $("scramble-count-input").value.trim();
+    var count = value === "" ? 0 : Number(value);
+    if (!Number.isSafeInteger(count) || count < 0) {
+      throw new Error("Choose a whole number of word scramble challenges (0 or more).");
+    }
+    return count;
+  }
+
+  // Multiple-choice and word scramble challenges together make up the chapters that have a challenge.
   function getChallengeCount(chapterCount) {
     var value = $("challenge-count-input").value.trim();
     var count = Number(value);
-    if (!value || !Number.isSafeInteger(count) || count < 0 || count >= chapterCount) {
-      throw new Error("Choose a whole number of challenges from 0 to " + (chapterCount - 1) + ".");
+    if (!value || !Number.isSafeInteger(count) || count < 0) {
+      throw new Error("Choose a whole number of multiple-choice challenges (0 or more).");
     }
-    return count;
+    var total = count + getScrambleCount();
+    if (total >= chapterCount) {
+      throw new Error("Multiple-choice and word scramble challenges together must be between 0 and " + (chapterCount - 1) + ".");
+    }
+    return total;
   }
 
   function getDiceCount(chapterCount) {
@@ -584,9 +598,10 @@
       $("duration-total").textContent = "";
       return;
     }
-    var challenges = Number($("challenge-count-input").value);
+    var challenges = Number($("challenge-count-input").value) + (Number($("scramble-count-input").value) || 0);
     var minutes = Math.round(window.StoryBridge.estimatedSeconds(count, challenges) / 60);
     $("challenge-count-input").max = String(count - 1);
+    $("scramble-count-input").max = String(count - 1);
     $("dice-count-input").max = String(Math.max(0, count - 2));
     $("duration-title").textContent = "About " + minutes + " minutes";
     $("duration-detail").textContent = count + " chapters, " + (Number.isFinite(challenges) ? Math.max(0, Math.min(count - 1, challenges)) : 0) + " with a challenge. Each timer starts after the discussion: 3 minutes with a challenge, 2 without.";
@@ -626,6 +641,7 @@
       tone: $("story-tone").value,
       chapter_count: count,
       challenge_count: getChallengeCount(count),
+      scramble_count: getScrambleCount(),
       dice_chapters: pickDiceChapters(count, getDiceCount(count)),
       challenge_source: $("challenge-source").value,
       teamwork_challenges: $("teamwork-challenges").value === "yes",
@@ -733,7 +749,8 @@
       concept: $("concept").value.trim() || window.StoryBridge.defaultConcept,
       audience: $("story-audience").value,
       tone: $("story-tone").value,
-      challenge_count: Number($("challenge-count-input").value),
+      challenge_count: Number($("challenge-count-input").value) + (Number($("scramble-count-input").value) || 0),
+      scramble_count: Number($("scramble-count-input").value) || 0,
       challenge_source: $("challenge-source").value,
       teamwork_challenges: $("teamwork-challenges").value === "yes",
       personalized_ending: $("personalized-ending").value === "yes"
@@ -741,6 +758,7 @@
     var changed = draft.hero !== currentSession.hero || draft.concept !== currentSession.concept ||
       draft.hero_gender !== currentSession.hero_gender || draft.audience !== currentSession.audience ||
       draft.tone !== currentSession.tone || draft.challenge_count !== currentSession.challenge_count ||
+      draft.scramble_count !== Number(currentSession.scramble_count || 0) ||
       draft.challenge_source !== (currentSession.challenge_source || "builtin") ||
       draft.teamwork_challenges !== Boolean(currentSession.teamwork_challenges) ||
       draft.personalized_ending !== Boolean(currentSession.personalized_ending);
@@ -1674,6 +1692,7 @@
         tone: values.tone,
         chapter_count: values.chapter_count,
         challenge_count: values.challenge_count,
+        scramble_count: values.scramble_count,
         dice_chapters: values.dice_chapters,
         challenge_source: values.challenge_source,
         teamwork_challenges: values.teamwork_challenges,
@@ -2444,6 +2463,7 @@
   });
   $("chapter-count-input").addEventListener("input", updateDuration);
   $("challenge-count-input").addEventListener("input", function () { updateDuration(); previewDraft(); });
+  $("scramble-count-input").addEventListener("input", function () { updateDuration(); previewDraft(); });
   $("dice-count-input").addEventListener("input", function () { updateDuration(); });
   $("challenge-source").addEventListener("change", previewDraft);
   $("teamwork-challenges").addEventListener("change", previewDraft);

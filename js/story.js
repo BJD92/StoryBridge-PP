@@ -1091,6 +1091,7 @@
     client = window.StoryBridge.getClient();
     if (!token || !/^[a-f0-9]{64}$/i.test(token)) {
       showMessage("Ready for an adventure?", "Ask your Game Master for your private player code.");
+      document.querySelector(".timer").classList.add("hidden");
       $("join-form").classList.remove("hidden");
       var savedToken = window.localStorage.getItem("storybridge.last-joined-token") || "";
       $("resume-adventure").classList.toggle("hidden", !/^[a-f0-9]{64}$/.test(savedToken));

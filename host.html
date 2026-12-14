@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge Studio - Game Master Portal</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=support1">
+  <link rel="stylesheet" href="styles.css?v=stage1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=lock1" defer></script>
-  <script src="js/host.js?v=terms1" defer></script>
+  <script src="js/common.js?v=stage1" defer></script>
+  <script src="js/host.js?v=stage1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -172,6 +172,15 @@
             <div><h2>Active adventure</h2><p class="subcopy">Guide the session and invite your players.</p></div>
           </div>
           <div class="session-controls" id="session-controls">
+            <section class="stage-card" id="stage-card" data-tone="wait" aria-labelledby="stage-title" aria-live="polite">
+              <div class="stage-head">
+                <span class="stage-chapter" id="stage-chapter"></span>
+                <button class="stage-sound" id="stage-sound" type="button" aria-pressed="true" title="Play a chime when the next step is ready">🔔 Chime on</button>
+              </div>
+              <ol class="stage-steps" id="stage-steps"></ol>
+              <strong class="stage-title" id="stage-title">Create an adventure to begin</strong>
+              <p class="stage-detail" id="stage-detail"></p>
+            </section>
             <section class="share-card hidden" id="character-review">
               <strong>Player characters</strong>
               <p>Characters appear here as players save them. The opening is created automatically once everyone has saved.</p>

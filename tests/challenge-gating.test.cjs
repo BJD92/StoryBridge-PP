@@ -74,6 +74,24 @@ test("choices are shown (locked) once discussion is complete, before they can be
   assert.equal(storyBridge.choicesVisible(story({ ended: true })), false);
 });
 
+test("the host stage tracker names each step and flags when the next one is ready", () => {
+  const stage = overrides => storyBridge.adventureStage(story(overrides), {turnName: "Mia"});
+  const discuss = stage({discussion_complete: false});
+  assert.equal(discuss.key, "discuss");
+  assert.equal(discuss.steps.map(s => s.key).join(","), "discuss,challenge,timer,choose");
+  assert.equal(stage({}).key, "challenge");
+  assert.equal(stage({challenge_solved: true, remaining_seconds: 300}).key, "timer");
+  assert.match(stage({challenge_solved: true, remaining_seconds: 300}).title, /unlock in 02:00/);
+  const choose = stage({challenge_solved: true, remaining_seconds: 180});
+  assert.equal(choose.key, "choose");
+  assert.equal(choose.notify, true);
+  assert.match(choose.title, /Mia can choose now/);
+  assert.equal(stage({challenge: null}).steps.some(s => s.key === "challenge"), false);
+  assert.equal(stage({ended: true}).key, "ended");
+  assert.equal(stage({image_safety_paused: true}).key, "blocked");
+  assert.equal(storyBridge.adventureStage(story({}), {busy: true}).key, "creating");
+});
+
 test("chapters without a challenge retain their choice behavior", () => {
   assert.equal(storyBridge.canChoose(story({ challenge: null })), true);
   assert.equal(storyBridge.canChoose(story({ challenge: null, chapter: 1 })), false);

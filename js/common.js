@@ -355,6 +355,66 @@
     return token;
   }
 
+  function adventureStage(story, options) {
+    options = options || {};
+    var turnName = options.turnName || "The player";
+    var info = function (key, title, detail, extra) {
+      return Object.assign({ key: key, title: title, detail: detail, steps: [], current: -1, notify: false, tone: "wait" }, extra || {});
+    };
+    if (!story) return info("none", "No adventure yet", "Create a linked adventure to begin.");
+    if (story.ended) return info("ended", "Adventure finished", "Every story moment is complete. Start a new session when you're ready.", { tone: "done" });
+    if (story.character_setup && !story.generated_story) {
+      return info("characters", "Waiting for characters", "Players are creating their characters. The opening story is made once everyone has saved.");
+    }
+    var count = chapterCount(story);
+    var chapter = Math.max(0, Math.min(count - 1, Number(story.chapter) || 0));
+    var last = chapter >= count - 1;
+    var hasChallenge = !last && story.challenge != null;
+    var steps = [{ key: "discuss", label: "Discuss" }];
+    if (hasChallenge) steps.push({ key: "challenge", label: "Challenge" });
+    if (last) steps.push({ key: "finish", label: "Finish" });
+    else steps.push({ key: "timer", label: "Timer" }, { key: "choose", label: "Choose" });
+    var chapterLabel = "Chapter " + (chapter + 1) + " of " + count;
+    var make = function (key, title, detail, extra) {
+      var result = info(key, title, detail, extra);
+      result.steps = steps; result.chapterLabel = chapterLabel; result.chapter = chapter;
+      result.current = steps.findIndex(function (step) { return step.key === key; });
+      return result;
+    };
+    if (!story.started) {
+      return make("start", "Ready to begin", "Check your players have joined, then start the timer.", { tone: "action", chapter: chapter });
+    }
+    if (story.image_safety_paused) {
+      return make("blocked", "Picture blocked by the safety check",
+        "The timer is paused. Reword the storyline (Update Story) or resume and choose differently.", { tone: "alert", notify: true });
+    }
+    if (options.busy) {
+      return make("creating", "Creating the next story moment", "The AI is writing the next chapter and painting its picture.");
+    }
+    if (!story.discussion_complete) {
+      return make("discuss", "Read and discuss the story",
+        "Read this chapter together. When you're ready, press “Discussion complete” to unlock the next step.", { tone: "action", notify: true });
+    }
+    if (last) {
+      return make("finish", "Final chapter",
+        "Players can finish the adventure when they're ready. Press “Finish discussion” first if you haven't.", { tone: "action", notify: true });
+    }
+    if (hasPendingChallenge(story)) {
+      var preparing = story.challenge.status && story.challenge.status !== "ready";
+      return make("challenge", preparing ? "Preparing the challenge" : "Players are solving the challenge",
+        preparing ? "The challenge will appear for players in a moment." :
+          "Choices stay locked until it is solved. You can generate a replacement or skip it.", { tone: "wait" });
+    }
+    var remaining = secondsUntilNextChoice(story);
+    if (remaining > 0) {
+      return make("timer", "Choices unlock in " + formatTime(remaining),
+        (story.challenge ? "The challenge is solved. " : "") + (story.paused ? "The timer is paused; resume it to keep counting. " : "") +
+        "You can use Unlock Next Choice to skip the wait.", { tone: "wait", notify: Boolean(story.challenge) });
+    }
+    return make("choose", turnName + " can choose now", "The choices are unlocked. Waiting for " + turnName + " to pick what happens next.",
+      { tone: "ready", notify: true });
+  }
+
   function toast(message) {
     var element = document.getElementById("toast");
     if (!element) return;
@@ -372,6 +432,7 @@
     chapterActivities: chapterActivities,
     chapterActivity: chapterActivity,
     chapterChoices: chapterChoices,
+    adventureStage: adventureStage,
     chapterTitle: chapterTitle,
     choices: choices,
     defaultConcept: defaultConcept,

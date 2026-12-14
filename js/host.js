@@ -3,6 +3,10 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var TERMS_VERSION = "2026-12-14";
+  var stageSignature = "";
+  var stageChimeOn = true;
+  var stageAudio = null;
+  var stageBaseTitle = "";
   var client = null;
   var user = null;
   var authMode = "sign-in";
@@ -819,6 +823,7 @@
       button.classList.toggle("locked", locked);
       button.textContent = (locked ? "🔒  " : index === 0 ? "✦  " : "➜  ") + chapterChoiceText(story, index);
     });
+    renderStageTracker(story);
   }
 
   function chapterChoiceText(story, index) {
@@ -1126,6 +1131,72 @@
     maybeCreateOpening();
   }
 
+  function stageNotifyChime() {
+    try {
+      var Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) return;
+      stageAudio = stageAudio || new Context();
+      if (stageAudio.state === "suspended") stageAudio.resume();
+      [660, 880].forEach(function (frequency, index) {
+        var oscillator = stageAudio.createOscillator();
+        var gain = stageAudio.createGain();
+        var start = stageAudio.currentTime + index * 0.16;
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
+        oscillator.connect(gain);
+        gain.connect(stageAudio.destination);
+        oscillator.start(start);
+        oscillator.stop(start + 0.32);
+      });
+    } catch (error) {
+      /* Sound is optional. */
+    }
+  }
+
+  function renderStageTracker(story) {
+    var card = $("stage-card");
+    if (!card || !story) return;
+    var turnName = Number(story.participant_count) > 1 ?
+      participantNameForSlot(window.StoryBridge.activeTurnSlot(story)) : "The player";
+    var stage = window.StoryBridge.adventureStage(story, { busy: choiceBusy, turnName: turnName });
+    card.dataset.tone = stage.tone;
+    $("stage-chapter").textContent = stage.chapterLabel || "";
+    $("stage-title").textContent = stage.title;
+    $("stage-detail").textContent = stage.detail;
+    var list = $("stage-steps");
+    list.replaceChildren();
+    stage.steps.forEach(function (step, index) {
+      var item = document.createElement("li");
+      item.textContent = step.label;
+      item.className = index < stage.current ? "done" : index === stage.current ? "current" : "";
+      if (index === stage.current) item.setAttribute("aria-current", "step");
+      list.appendChild(item);
+    });
+    var signature = story.id + ":" + stage.chapter + ":" + stage.key;
+    if (stageSignature === signature) return;
+    var firstForSession = !stageSignature || stageSignature.split(":")[0] !== story.id;
+    stageSignature = signature;
+    if (firstForSession || !stage.notify) return;
+    card.classList.remove("pulse");
+    void card.offsetWidth;
+    card.classList.add("pulse");
+    window.StoryBridge.toast(stage.title);
+    if (stageChimeOn) stageNotifyChime();
+    if (document.hidden) {
+      if (!stageBaseTitle) stageBaseTitle = document.title;
+      document.title = "● " + stage.title + " - StoryBridge";
+    }
+  }
+
+  function toggleStageChime() {
+    stageChimeOn = !stageChimeOn;
+    $("stage-sound").setAttribute("aria-pressed", String(stageChimeOn));
+    $("stage-sound").textContent = stageChimeOn ? "🔔 Chime on" : "🔕 Chime off";
+    if (stageChimeOn) stageNotifyChime();
+  }
+
   function showSession(story) {
     if (activitySessionId !== story.id) resetActivity(story.id);
     if (!currentSession || currentSession.id !== story.id) {
@@ -1176,6 +1247,7 @@
       story.choice_override || timerAtZeroSync || window.StoryBridge.secondsUntilNextChoice(story) === 0);
     renderParticipantReadiness();
     previewDraft();
+    renderStageTracker(story);
     maybeGenerateChallenge(story);
   }
 
@@ -2004,6 +2076,13 @@
   $("toggle-timer").addEventListener("click", toggleTimer);
   $("start-early").addEventListener("click", startEarly);
   $("unlock-choice").addEventListener("click", unlockNextChoice);
+  $("stage-sound").addEventListener("click", toggleStageChime);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && stageBaseTitle) {
+      document.title = stageBaseTitle;
+      stageBaseTitle = "";
+    }
+  });
   $("new-session").addEventListener("click", startNewSession);
   $("reset-fields").addEventListener("click", function () {
     $("concept").value = "";

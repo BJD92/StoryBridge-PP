@@ -2,6 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
+  var TERMS_VERSION = "2026-12-14";
   var client = null;
   var user = null;
   var authMode = "sign-in";
@@ -1857,6 +1858,8 @@
         if (!isValidBirthDate(dateOfBirth)) throw new Error("Please enter your date of birth.");
         if (!isAdult(dateOfBirth)) throw new Error("Game Masters must be 18 or older to create an account.");
         metadata.date_of_birth = dateOfBirth;
+        if (!$("accept-terms").checked) throw new Error("Please accept the Terms of Use and Privacy Notice to create an account.");
+        metadata.accepted_terms_version = TERMS_VERSION;
       }
       if (authMode === "sign-up" && mobileNumber) {
         var digits = mobileNumber.replace(/\D/g, "");
@@ -1886,7 +1889,7 @@
           throw new Error("An account with this email address already exists. Try signing in instead.");
         }
         if (authMode === "sign-up" && /database error saving new user/i.test(result.error.message || "")) {
-          throw new Error("The account couldn't be created. Check that you are 18 or older and that the mobile number isn't already in use. Try signing in instead.");
+          throw new Error("The account couldn't be created. Check that you are 18 or older, accepted the terms, and that the mobile number isn't already in use. Try signing in instead.");
         }
         throw result.error;
       }
@@ -1900,6 +1903,7 @@
         $("last-name").value = "";
         $("mobile-number").value = "";
         $("date-of-birth").value = "";
+        $("accept-terms").checked = false;
         setMessage("auth-message", "If an account can be created, check your email for a confirmation link, then sign in.", true);
         return;
       }
@@ -1949,7 +1953,7 @@
     $("password").value = "";
     $("signup-fields").classList.toggle("hidden", !signingUp);
     $("date-of-birth").max = todayString();
-    ["first-name", "last-name", "date-of-birth", "mobile-number"].forEach(function (id) {
+    ["first-name", "last-name", "date-of-birth", "mobile-number", "accept-terms"].forEach(function (id) {
       $(id).disabled = !signingUp;
     });
     $("sign-in").textContent = signingUp ? "Create account" : "Sign in";

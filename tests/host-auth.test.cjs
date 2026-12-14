@@ -35,6 +35,7 @@ function harness(auth, rpc) {
   element("first-name").value = " Ada ";
   element("last-name").value = " Lovelace ";
   element("date-of-birth").value = "1985-04-12";
+  element("accept-terms").checked = true;
   return {api: context.window.testAuth, element, window: context.window};
 }
 
@@ -138,6 +139,17 @@ test("sign-up requires a date of birth showing the Game Master is 18 or older", 
   adult.element("date-of-birth").value = `${year - 18}-01-01`;
   await submit(adult.api);
   assert.equal(request.options.data.date_of_birth, `${year - 18}-01-01`);
+  assert.match(request.options.data.accepted_terms_version, /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("sign-up requires accepting the terms", async () => {
+  let calls = 0;
+  const mock = harness({signUp: async () => { calls++; }});
+  mock.api.switchMode();
+  mock.element("accept-terms").checked = false;
+  await submit(mock.api);
+  assert.equal(calls, 0);
+  assert.match(mock.element("auth-message").textContent, /accept the Terms/i);
 });
 
 test("sign-up rejects whitespace-only names without calling the provider", async () => {

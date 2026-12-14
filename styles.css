@@ -56,6 +56,10 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 #auth-form input { margin-bottom: 16px; }
 .auth-switch { margin-top: 12px; }
 .tiny-note { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 16px 0 0; }
+.tiny-note a { color: inherit; text-decoration: underline; }
+.terms-check { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; font-size: 12px; line-height: 1.45; color: var(--muted); cursor: pointer; }
+#auth-form .terms-check input { width: 20px; height: 20px; flex: 0 0 20px; margin: 1px 0 0; padding: 0; accent-color: #70ebd8; }
+.terms-check a { color: inherit; text-decoration: underline; }
 .form-message { color: #9c4a37; font-size: 11px; line-height: 1.5; min-height: 16px; margin: 7px 0; }
 .form-message.success { color: var(--green-dark); }
 .studio-workspace { display: flex; flex-direction: column; gap: 10px; min-height: 0; }

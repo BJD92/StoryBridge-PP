@@ -256,6 +256,9 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .landing-actions .button { min-height: 48px; }
 .landing-actions p { color: var(--muted); font-size: 11px; margin: 12px 0 0; }
 .landing-note { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; margin-top: 29px; padding: 11px 14px; border-radius: 18px; background: #fffefa; color: #667269; font-size: 10px; text-align: left; }
+.landing-about { margin-top: 40px; padding: clamp(22px, 5vw, 36px); text-align: left; }
+.landing-about h2 { font: 700 clamp(24px, 4vw, 30px)/1.2 Georgia, "Times New Roman", serif; }
+.landing-about p:not(.eyebrow) { color: var(--muted); font-size: 14px; line-height: 1.7; margin: 14px 0 0; }
 .landing-footer { text-align: center; color: #8b9188; padding: 20px; font-size: 10px; }
 .dark-theme {
   color-scheme: dark;

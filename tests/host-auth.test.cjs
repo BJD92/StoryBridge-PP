@@ -34,6 +34,7 @@ function harness(auth, rpc) {
   element("password").value = "example-password";
   element("first-name").value = " Ada ";
   element("last-name").value = " Lovelace ";
+  element("date-of-birth").value = "1985-04-12";
   return {api: context.window.testAuth, element, window: context.window};
 }
 
@@ -117,6 +118,26 @@ test("sign-up flags a mobile number or email address that already has an account
     assert.match(existing.element("auth-message").textContent, /email address already exists/i);
     assert.equal(existing.element("sign-in").textContent, "Create account");
   }
+});
+
+test("sign-up requires a date of birth showing the Game Master is 18 or older", async () => {
+  let signUps = 0;
+  const year = new Date().getFullYear();
+  for (const [value, message] of [["", /date of birth/i], [`${year - 17}-01-01`, /18 or older/i]]) {
+    const mock = harness({signUp: async () => { signUps++; }});
+    mock.api.switchMode();
+    mock.element("date-of-birth").value = value;
+    await submit(mock.api);
+    assert.match(mock.element("auth-message").textContent, message);
+  }
+  assert.equal(signUps, 0);
+
+  let request;
+  const adult = harness({signUp: async (r) => { request = r; return {data: {user: {identities: [{}]}, session: null}, error: null}; }});
+  adult.api.switchMode();
+  adult.element("date-of-birth").value = `${year - 18}-01-01`;
+  await submit(adult.api);
+  assert.equal(request.options.data.date_of_birth, `${year - 18}-01-01`);
 });
 
 test("sign-up rejects whitespace-only names without calling the provider", async () => {

@@ -1737,6 +1737,12 @@
         throw new Error("Please enter your first and last name.");
       }
       var metadata = { first_name: firstName, last_name: lastName, display_name: firstName + " " + lastName };
+      if (authMode === "sign-up") {
+        var dateOfBirth = $("date-of-birth").value;
+        if (!isValidBirthDate(dateOfBirth)) throw new Error("Please enter your date of birth.");
+        if (!isAdult(dateOfBirth)) throw new Error("Game Masters must be 18 or older to create an account.");
+        metadata.date_of_birth = dateOfBirth;
+      }
       if (authMode === "sign-up" && mobileNumber) {
         var digits = mobileNumber.replace(/\D/g, "");
         if (/^00/.test(mobileNumber)) digits = digits.slice(2);
@@ -1765,7 +1771,7 @@
           throw new Error("An account with this email address already exists. Try signing in instead.");
         }
         if (authMode === "sign-up" && /database error saving new user/i.test(result.error.message || "")) {
-          throw new Error("The account couldn't be created. The mobile number may already be in use. Try signing in instead.");
+          throw new Error("The account couldn't be created. Check that you are 18 or older and that the mobile number isn't already in use. Try signing in instead.");
         }
         throw result.error;
       }
@@ -1778,6 +1784,7 @@
         $("first-name").value = "";
         $("last-name").value = "";
         $("mobile-number").value = "";
+        $("date-of-birth").value = "";
         setMessage("auth-message", "If an account can be created, check your email for a confirmation link, then sign in.", true);
         return;
       }
@@ -1797,6 +1804,26 @@
     }
   }
 
+  function isValidBirthDate(value) {
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
+    if (!match) return false;
+    var year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    var date = new Date(Date.UTC(year, month - 1, day));
+    return year >= 1900 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 &&
+      date.getUTCDate() === day && value <= todayString();
+  }
+
+  function todayString() {
+    var now = new Date();
+    return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" +
+      String(now.getDate()).padStart(2, "0");
+  }
+
+  function isAdult(value) {
+    var cutoff = Number(todayString().slice(0, 4)) - 18 + todayString().slice(4);
+    return value <= cutoff;
+  }
+
   function setAuthMode(mode) {
     authMode = mode;
     var signingUp = authMode === "sign-up";
@@ -1806,7 +1833,8 @@
     $("password").autocomplete = signingUp ? "new-password" : "current-password";
     $("password").value = "";
     $("signup-fields").classList.toggle("hidden", !signingUp);
-    ["first-name", "last-name", "mobile-number"].forEach(function (id) {
+    $("date-of-birth").max = todayString();
+    ["first-name", "last-name", "date-of-birth", "mobile-number"].forEach(function (id) {
       $(id).disabled = !signingUp;
     });
     $("sign-in").textContent = signingUp ? "Create account" : "Sign in";

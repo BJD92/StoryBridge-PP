@@ -662,6 +662,23 @@
     }
   }
 
+  var cleanedSessionIds = new Set();
+
+  // Best-effort: deletes a finished adventure's illustrations from storage. The story text is kept.
+  async function cleanupEndedImages(session) {
+    if (!session || !session.id || cleanedSessionIds.has(session.id)) return "";
+    var paths = imagePaths(session.generated_story);
+    if (!paths.length) return "";
+    cleanedSessionIds.add(session.id);
+    try {
+      await removeImages(paths, session.id);
+      return "";
+    } catch (error) {
+      cleanedSessionIds.delete(session.id);
+      return " Some illustrations couldn't be removed from storage: " + (error.message || "Connection failed.");
+    }
+  }
+
   function previewDraft() {
     if (!currentSession) return;
     var firstNameInput = $("participant-name-0");
@@ -1338,6 +1355,7 @@
       result.data.discussion_notes = previousSession.discussion_notes;
     }
     trackSessionChanges(previousSession, result.data);
+    if (!previousSession.ended && result.data.ended) cleanupEndedImages(result.data);
     currentSession = result.data;
     if (!timerModeChanged && !challengeHoldChanged && !currentSession.paused && !currentSession.ended) {
       currentSession.remaining_seconds = Math.min(localRemaining, currentSession.remaining_seconds);
@@ -1737,6 +1755,7 @@
       return;
     }
     var sessionId = currentSession && currentSession.id;
+    var endedSession = currentSession;
     endingSession = true;
     if (currentSession) renderDiscussionNotes(currentSession);
     if (!await flushDiscussionNotes()) {
@@ -1782,6 +1801,7 @@
       }
     }
     endingSession = false;
+    var cleanupNote = await cleanupEndedImages(endedSession);
     childToken = "";
     childParticipants = [];
     participantStatuses = [];
@@ -1804,9 +1824,9 @@
     $("new-session").disabled = false;
     $("create-session").disabled = false;
     $("create-session").textContent = "✦  Create Linked Adventure";
-    setMessage("studio-message", sessionId ?
+    setMessage("studio-message", (sessionId ?
       "The adventure has ended. Players will return to the code page when connected. Create a new session when you're ready." :
-      "Create a new session when you're ready.", true);
+      "Create a new session when you're ready.") + cleanupNote, !cleanupNote);
   }
 
   async function authenticate(event) {

@@ -151,3 +151,20 @@ test("final chapter guidance asks players to finish rather than waiting for the 
   assert.match(guidance, /players can finish/i);
   assert.doesNotMatch(guidance, /ends when the timer reaches zero/i);
 });
+
+test("dice chapters expose six outcomes, a roll prompt, and the roll result for the next chapter", () => {
+  const six = ["A", "B", "C", "D", "E", "F"];
+  const generated = { chapters: [
+    { title: "One", scene: "s", activity: "a?", choices: ["x", "y"] },
+    { title: "Two", scene: "s", activity: "a?", choices: six },
+    { title: "Three", scene: "s", activity: "a?", choices: ["x", "y"] }
+  ] };
+  const dice = story({ chapter_count: 4, chapter: 1, challenge: null, generated_story: generated, remaining_seconds: 0 });
+  assert.equal(storyBridge.isDiceChapter(dice), true);
+  assert.equal(storyBridge.isDiceChapter(Object.assign({}, dice, { chapter: 0 })), false);
+  assert.deepEqual(Array.from(storyBridge.chapterChoices(dice)), six);
+  assert.match(storyBridge.choiceGateMessage(dice), /roll the dice/i);
+  const after = Object.assign({}, dice, { chapter: 2, last_choice_index: 3 });
+  assert.deepEqual(JSON.parse(JSON.stringify(storyBridge.diceRollNote(after))), { face: 4, text: "D" });
+  assert.equal(storyBridge.diceRollNote(Object.assign({}, dice, { chapter: 1, last_choice_index: 0 })), null);
+});

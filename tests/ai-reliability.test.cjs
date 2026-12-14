@@ -340,3 +340,32 @@ test("a safety-paused adventure rejects choices before generating images", async
   await assert.rejects(mock.advance("a".repeat(64), 0, null, "owner", 0), /Resume the safety-paused timer/);
   assert.equal(mock.calls.length, 0);
 });
+
+function diceAdvance(roll) {
+  const mock = service([
+    new Response(JSON.stringify({data: [{b64_json: "aW1hZ2U="}]})),
+    new Response("", {status: 200}),
+    new Response(JSON.stringify({chapter: 1}))
+  ]);
+  prepareImageAdvance(mock);
+  mock.context.crypto.getRandomValues = array => { array[0] = roll; return array; };
+  mock.context.testSession.dice_chapters = [0];
+  mock.context.testSession.generated_story.chapters[0].choices = ["A", "B", "C", "D", "E", "F"];
+  return mock;
+}
+
+test("a dice chapter rolls a random face, and the host can override it", async () => {
+  const rolled = diceAdvance(14);
+  await rolled.advance("a".repeat(64), null, null, "owner", 0);
+  assert.equal(JSON.parse(rolled.calls[2][1].body).p_choice_index, 2);
+  const forced = diceAdvance(0);
+  await forced.advance("a".repeat(64), 5, null, "owner", 0);
+  assert.equal(JSON.parse(forced.calls[2][1].body).p_choice_index, 5);
+});
+
+test("players cannot pick their own face on a dice chapter", async () => {
+  const mock = diceAdvance(0);
+  vm.runInNewContext("verifyPlayerConnection = async () => {};", mock.context);
+  await assert.rejects(mock.advance("a".repeat(64), 3, "conn", null, 0), /Roll the dice/);
+  assert.equal(mock.calls.length, 0);
+});

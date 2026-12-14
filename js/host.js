@@ -555,6 +555,27 @@
     return count;
   }
 
+  function getDiceCount(chapterCount) {
+    var value = $("dice-count-input").value.trim();
+    var count = value === "" ? 0 : Number(value);
+    var most = Math.max(0, chapterCount - 2);
+    if (!Number.isSafeInteger(count) || count < 0 || count > most) {
+      throw new Error("Choose a whole number of dice chapters from 0 to " + most + ".");
+    }
+    return count;
+  }
+
+  // Picks random middle chapters (never the opening or the finale) for dice rolls.
+  function pickDiceChapters(chapterCount, diceCount) {
+    var pool = [];
+    for (var chapter = 1; chapter <= chapterCount - 2; chapter += 1) pool.push(chapter);
+    for (var i = pool.length - 1; i > 0; i -= 1) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var swap = pool[i]; pool[i] = pool[j]; pool[j] = swap;
+    }
+    return pool.slice(0, diceCount).sort(function (a, b) { return a - b; });
+  }
+
   function updateDuration() {
     var count = Number($("chapter-count-input").value);
     if (!Number.isSafeInteger(count) || count < 1 || count > maximumChapterCount) {
@@ -566,6 +587,7 @@
     var challenges = Number($("challenge-count-input").value);
     var minutes = Math.round(window.StoryBridge.estimatedSeconds(count, challenges) / 60);
     $("challenge-count-input").max = String(count - 1);
+    $("dice-count-input").max = String(Math.max(0, count - 2));
     $("duration-title").textContent = "About " + minutes + " minutes";
     $("duration-detail").textContent = count + " chapters, " + (Number.isFinite(challenges) ? Math.max(0, Math.min(count - 1, challenges)) : 0) + " with a challenge. Each timer starts after the discussion: 3 minutes with a challenge, 2 without.";
     $("duration-total").textContent = "~" + minutes + " min";
@@ -604,6 +626,7 @@
       tone: $("story-tone").value,
       chapter_count: count,
       challenge_count: getChallengeCount(count),
+      dice_chapters: pickDiceChapters(count, getDiceCount(count)),
       challenge_source: $("challenge-source").value,
       teamwork_challenges: $("teamwork-challenges").value === "yes",
       personalized_ending: $("personalized-ending").value === "yes",
@@ -800,6 +823,25 @@
       updatePreviewGuidance(story);
       return;
     }
+    if (window.StoryBridge.isDiceChapter(story)) {
+      window.StoryBridge.chapterChoices(story).forEach(function (choice, face) {
+        var faceButton = document.createElement("button");
+        faceButton.type = "button";
+        faceButton.className = "choice dice-override";
+        faceButton.dataset.face = String(face);
+        faceButton.textContent = "🎲 " + (face + 1) + " — " + choice;
+        faceButton.addEventListener("click", function () { selectPreviewChoice(face); });
+        $("preview-choices").appendChild(faceButton);
+      });
+      var randomButton = document.createElement("button");
+      randomButton.type = "button";
+      randomButton.className = "choice dice-random";
+      randomButton.textContent = "🎲 Roll randomly";
+      randomButton.addEventListener("click", function () { selectPreviewChoice(-1); });
+      $("preview-choices").appendChild(randomButton);
+      updatePreviewGuidance(story);
+      return;
+    }
     window.StoryBridge.chapterChoices(story).forEach(function (choice, choiceIndex) {
       var button = document.createElement("button");
       button.type = "button";
@@ -818,9 +860,22 @@
     return participant ? participant.label : "Player " + (slot + 1);
   }
 
+  function diceToken(story) {
+    var slot = window.StoryBridge.activeTurnSlot(story);
+    var participant = childParticipants.find(function (item) { return item.slot === slot; });
+    return participant && participant.token ? participant.token : "";
+  }
+
   function updatePreviewGuidance(story) {
-    var previewOwnsTurn = window.StoryBridge.canChooseForSlot(story, 0);
-    var turnMessage = story.discussion_complete && Number(story.participant_count) > 1 &&
+    var diceRound = window.StoryBridge.isDiceChapter(story);
+    var previewOwnsTurn = diceRound ?
+      Boolean(diceToken(story)) && window.StoryBridge.canChoose(story) :
+      window.StoryBridge.canChooseForSlot(story, 0);
+    var turnMessage = diceRound && window.StoryBridge.choicesVisible(story) ?
+      (previewOwnsTurn ? "Dice chapter: " + participantNameForSlot(window.StoryBridge.activeTurnSlot(story)) +
+        " rolls the dice for this moment. You can also roll randomly, or pick a face to override the roll." :
+        "Dice chapter: the player rolls on their own screen. Overriding needs the browser that created this adventure.") :
+      story.discussion_complete && Number(story.participant_count) > 1 &&
       Number(story.chapter) < window.StoryBridge.chapterCount(story) - 1 &&
       window.StoryBridge.activeTurnSlot(story) !== 0 ?
       "It's " + participantNameForSlot(window.StoryBridge.activeTurnSlot(story)) + "'s turn. Everyone can enjoy the story together." :
@@ -836,6 +891,12 @@
       var locked = choiceBusy || timerAtZeroSync || !previewOwnsTurn;
       button.disabled = locked;
       button.classList.toggle("locked", locked);
+      if (diceRound) {
+        var faceIndex = button.dataset.face;
+        button.textContent = (locked ? "🔒  " : "🎲 ") + (faceIndex === undefined ? "Roll randomly" :
+          (Number(faceIndex) + 1) + " — " + chapterChoiceText(story, Number(faceIndex)));
+        return;
+      }
       button.textContent = (locked ? "🔒  " : index === 0 ? "✦  " : "➜  ") + chapterChoiceText(story, index);
     });
     renderStageTracker(story);
@@ -1492,9 +1553,11 @@
   }
 
   async function selectPreviewChoice(choiceIndex) {
+    var diceRound = window.StoryBridge.isDiceChapter(currentSession);
+    var tokenToUse = diceRound ? diceToken(currentSession) : childToken;
     if (choiceBusy || endingSession || timerAtZeroSync ||
-        !window.StoryBridge.canChooseForSlot(currentSession, 0)) return;
-    if (!childToken) {
+        !(diceRound ? window.StoryBridge.canChoose(currentSession) : window.StoryBridge.canChooseForSlot(currentSession, 0))) return;
+    if (!tokenToUse) {
       setMessage("studio-message", "Create a linked adventure to enable preview choices.");
       return;
     }
@@ -1519,7 +1582,7 @@
       choiceBusy = false;
       return;
     }
-    if (!timerSaved || !window.StoryBridge.canChooseForSlot(currentSession, 0)) {
+    if (!timerSaved || !(diceRound ? window.StoryBridge.canChoose(currentSession) : window.StoryBridge.canChooseForSlot(currentSession, 0))) {
       choiceBusy = false;
       showSession(currentSession);
       return;
@@ -1528,8 +1591,8 @@
     var requestError;
     try {
       result = await client.functions.invoke("story-ai", {
-        body: { action: "advance", token: childToken, choice_index: choiceIndex, as_game_master: true,
-          expected_chapter: previousChapter }
+        body: Object.assign({ action: "advance", token: tokenToUse, as_game_master: true,
+          expected_chapter: previousChapter }, choiceIndex < 0 ? { roll: true } : { choice_index: choiceIndex })
       });
     } catch (error) {
       requestError = error;
@@ -1557,10 +1620,9 @@
     choiceBusy = false;
     showSession(currentSession);
     tickLocalTimer();
-    setMessage("studio-message", "The next story moment and illustration are ready.", true);
-  }
-
-  async function createSession(event) {
+    var hostRoll = window.StoryBridge.diceRollNote(currentSession);
+    setMessage("studio-message", (hostRoll && Number(currentSession.chapter) > previousChapter ?
+      "🎲 Rolled a " + hostRoll.face + ": " + hostRoll.text + ". " : "") + "The next story moment and illustration are ready.", true);
     event.preventDefault();
     if (endingSession || characterBusy) {
       setMessage("studio-message", "Wait for character setup to finish first.");
@@ -1609,6 +1671,7 @@
         tone: values.tone,
         chapter_count: values.chapter_count,
         challenge_count: values.challenge_count,
+        dice_chapters: values.dice_chapters,
         challenge_source: values.challenge_source,
         teamwork_challenges: values.teamwork_challenges,
         personalized_ending: values.personalized_ending,
@@ -2378,6 +2441,7 @@
   });
   $("chapter-count-input").addEventListener("input", updateDuration);
   $("challenge-count-input").addEventListener("input", function () { updateDuration(); previewDraft(); });
+  $("dice-count-input").addEventListener("input", function () { updateDuration(); });
   $("challenge-source").addEventListener("change", previewDraft);
   $("teamwork-challenges").addEventListener("change", previewDraft);
   $("personalized-ending").addEventListener("change", previewDraft);

@@ -172,7 +172,7 @@
       if (story.paused) return "The timer is paused. Resume it to continue this moment; your next choice unlocks in " + formatTime(remaining) + ".";
       return "Your next choice unlocks in " + formatTime(remaining) + ".";
     }
-    return "Ready for the next choice? Choose how the adventure continues.";
+    return "Ready for the next choice? " + (isDiceChapter(story) ? "Roll the dice to see what happens next." : "Choose how the adventure continues.");
   }
 
   function generatedChapter(story, index) {
@@ -230,10 +230,26 @@
     }).join(" ");
   }
 
+  function isDiceChapter(story) {
+    var index = Math.max(0, Math.min(chapterCount(story) - 1, Number(story && story.chapter) || 0));
+    var chapter = generatedChapter(story, index);
+    return Boolean(chapter && Array.isArray(chapter.choices) && chapter.choices.length === 6);
+  }
+
+  // Describes the dice outcome that led into the current chapter, or null.
+  function diceRollNote(story) {
+    var index = Math.max(0, Math.min(chapterCount(story) - 1, Number(story && story.chapter) || 0));
+    var previous = generatedChapter(story, index - 1);
+    var face = story && story.last_choice_index;
+    if (index < 1 || !previous || !Array.isArray(previous.choices) || previous.choices.length !== 6 ||
+        !Number.isInteger(face) || face < 0 || face > 5) return null;
+    return { face: face + 1, text: String(previous.choices[face]) };
+  }
+
   function chapterChoices(story) {
     var index = Math.max(0, Math.min(chapterCount(story) - 1, Number(story && story.chapter) || 0));
     var chapter = generatedChapter(story, index);
-    if (chapter && Array.isArray(chapter.choices) && chapter.choices.length === 2) return chapter.choices;
+    if (chapter && Array.isArray(chapter.choices) && (chapter.choices.length === 2 || chapter.choices.length === 6)) return chapter.choices;
     if (story && story.audience === "adult") return adultChoices[index % adultChoices.length];
     return choices[index % choices.length];
   }
@@ -423,7 +439,9 @@
         (story.challenge ? "The challenge is solved; waiting for the timer. " : "") + (story.paused ? "The timer is paused; resume it to keep counting. " : "") +
         "You can use Unlock Next Choice to skip the wait.", { tone: "wait", notify: Boolean(story.challenge) });
     }
-    return make("choose", turnName + " can choose now", "The choices are unlocked. Waiting for " + turnName + " to pick what happens next.",
+    return make("choose", isDiceChapter(story) ? turnName + " can roll the dice now" : turnName + " can choose now",
+      isDiceChapter(story) ? "The dice roll is unlocked. Waiting for " + turnName + " to roll, or roll for them (or pick a face) below." :
+        "The choices are unlocked. Waiting for " + turnName + " to pick what happens next.",
       { tone: "ready", notify: true });
   }
 
@@ -444,6 +462,8 @@
     chapterActivities: chapterActivities,
     chapterActivity: chapterActivity,
     chapterChoices: chapterChoices,
+    isDiceChapter: isDiceChapter,
+    diceRollNote: diceRollNote,
     adventureStage: adventureStage,
     chapterTitle: chapterTitle,
     choices: choices,

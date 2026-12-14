@@ -591,3 +591,20 @@ html:has(body#parent-page #studio.hidden) { scrollbar-width: auto; }
 html:has(body#parent-page #studio.hidden)::-webkit-scrollbar { display: block; width: 10px; }
 body#parent-page:has(#studio.hidden) { height: auto; min-height: 100vh; min-height: 100dvh; overflow-y: auto; }
 body#parent-page:has(#studio.hidden) .page-main { flex: 1 0 auto; min-height: auto; display: block; }
+
+/* Dice-roll chapters */
+.dice-legend { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dice-legend li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: #fff7d6; border: 2px solid #f2d36b; font-weight: 700; font-size: 14px; line-height: 1.3; color: #3b3420; }
+.dice-legend-face { font-size: 30px; line-height: 1; }
+.dark-theme .dice-legend li { background: linear-gradient(120deg, #3b2f66, #2a4466); border-color: #8f7bd8; color: #f3f0ff; }
+.child-choice.dice-roll-button { grid-column: 1 / -1; justify-content: center; min-height: 84px; font-size: 22px; text-align: center; color: #fff; background: linear-gradient(120deg, #ff6b6b, #ffb23e); border-color: #ffd37a; box-shadow: 0 8px 20px #ff6b6b40; }
+.child-choice.dice-roll-button:hover { background: linear-gradient(120deg, #ff8080, #ffc45f); border-color: #fff; }
+.dark-theme .child-choice.dice-roll-button, .child-body.dark-theme.adult-audience .child-choice.dice-roll-button { background: linear-gradient(120deg, #ff6b6b, #ffb23e); border-color: #ffd37a; }
+.dice-roll-button .dice-face { font-size: 40px; line-height: 1; display: inline-block; }
+.dice-roll-button:not(:disabled) .dice-face { animation: dice-wiggle 1.6s ease-in-out infinite; }
+.dice-roll-button.rolling .dice-face { animation: dice-tumble .6s linear infinite; }
+@keyframes dice-wiggle { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg) scale(1.1); } }
+@keyframes dice-tumble { to { transform: rotate(360deg) scale(1.15); } }
+.choice.dice-random { font-weight: 800; }
+@media (max-width: 640px) { .dice-legend { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .dice-roll-button .dice-face, .dice-roll-button.rolling .dice-face { animation: none !important; } }

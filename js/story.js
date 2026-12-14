@@ -2,6 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
+  var DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
   var client = null;
   var token = new URLSearchParams(window.location.search).get("token") || "";
   var connection = "";
@@ -256,6 +257,10 @@
       button.disabled = locked;
       button.classList.toggle("locked", locked);
       var icon = button.querySelector(".choice-icon");
+      if (button.classList.contains("dice-roll-button")) {
+        if (icon) icon.textContent = locked && !busy ? "🔒" : "🎲";
+        return;
+      }
       if (icon) icon.textContent = locked ? "🔒" : index === 0 ? "✦" : "➜";
     });
   }
@@ -541,7 +546,38 @@
       updateChoiceGuidance();
       return;
     }
-    window.StoryBridge.chapterChoices(story).forEach(function (choice, index) {
+    var choiceList = window.StoryBridge.chapterChoices(story);
+    if (window.StoryBridge.isDiceChapter(story)) {
+      var legend = document.createElement("ol");
+      legend.className = "dice-legend";
+      choiceList.forEach(function (choice, index) {
+        var item = document.createElement("li");
+        var face = document.createElement("span");
+        face.className = "dice-legend-face";
+        face.setAttribute("aria-hidden", "true");
+        face.textContent = DICE_FACES[index];
+        var text = document.createElement("span");
+        text.textContent = choice;
+        item.append(face, text);
+        legend.appendChild(item);
+      });
+      var rollButton = document.createElement("button");
+      rollButton.type = "button";
+      rollButton.className = "child-choice dice-roll-button" + (busy ? " rolling" : "");
+      rollButton.disabled = busy || timerAtZeroSync || !window.StoryBridge.canChoose(story);
+      var die = document.createElement("span");
+      die.className = "choice-icon dice-face";
+      die.setAttribute("aria-hidden", "true");
+      die.textContent = "🎲";
+      var rollLabel = document.createElement("span");
+      rollLabel.textContent = busy ? "Rolling…" : "Roll the dice!";
+      rollButton.append(die, rollLabel);
+      rollButton.addEventListener("click", function () { choose(-1); });
+      $("child-choice-area").append(legend, rollButton);
+      updateChoiceGuidance();
+      return;
+    }
+    choiceList.forEach(function (choice, index) {
       var button = document.createElement("button");
       button.type = "button";
       button.className = "child-choice";
@@ -618,7 +654,10 @@
       if (timerModeChanged || storyChanged || !$("child-message").classList.contains("hidden") ||
           (incoming.paused && incoming.remaining_seconds !== story.remaining_seconds)) {
         var localRemaining = story.remaining_seconds;
+        var movedOn = incoming.chapter === story.chapter + 1;
         story = incoming;
+        var rolledNote = movedOn ? window.StoryBridge.diceRollNote(story) : null;
+        if (rolledNote) window.StoryBridge.toast("🎲 The dice landed on " + rolledNote.face + ": " + rolledNote.text);
         if (!timerModeChanged && !challengeHoldChanged && !incoming.paused && !incoming.ended) {
           story.remaining_seconds = Math.min(localRemaining, incoming.remaining_seconds);
         }
@@ -823,8 +862,8 @@
     var requestConnection = connection;
     try {
       result = await client.functions.invoke("story-ai", {
-        body: { action: "advance", token: token, connection: requestConnection, choice_index: index,
-          expected_chapter: previousChapter }
+        body: Object.assign({ action: "advance", token: token, connection: requestConnection,
+          expected_chapter: previousChapter }, index < 0 ? { roll: true } : { choice_index: index })
       });
     } catch (error) {
       requestError = error;
@@ -856,7 +895,10 @@
     busy = false;
     story = applyParticipantTurn(result.data);
     render();
-    window.StoryBridge.toast(story.ended ? "You reached the happy ending!" : "Lovely choice! The adventure continues…");
+    var rolled = window.StoryBridge.diceRollNote(story);
+    window.StoryBridge.toast(rolled && Number(story.chapter) > previousChapter ?
+      "🎲 You rolled a " + rolled.face + ": " + rolled.text :
+      story.ended ? "You reached the happy ending!" : "Lovely choice! The adventure continues…");
   }
 
   function speak(text) {
@@ -893,9 +935,17 @@
   }
 
   function readChoicesAloud() {
-    var labels = Array.from($("child-choice-area").querySelectorAll(".child-choice"), function (button) {
-      return button.textContent.replace(/^[✦➜]\s*/, "");
+    var labels = Array.from($("child-choice-area").querySelectorAll(".dice-legend li, .child-choice:not(.dice-roll-button)"), function (button) {
+      return button.textContent.replace(/^[✦➜⚀-⚅]\s*/, "");
     });
+    if ($("child-choice-area").querySelector(".dice-legend")) {
+      if (labels.length) {
+        speak("Roll the dice! " + labels.map(function (label, index) {
+          return "Roll a " + (index + 1) + ": " + label;
+        }).join(". ") + ".");
+      }
+      return;
+    }
     if (labels.length) speak("Your choices. " + labels.join(". Or. ") + ".");
   }
 

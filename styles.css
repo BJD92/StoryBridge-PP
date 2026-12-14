@@ -251,8 +251,11 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .landing-main .eyebrow { margin-bottom: 12px; }
 .landing-main h1 { font: 700 clamp(38px, 7vw, 60px)/1.05 Georgia, "Times New Roman", serif; }
 .landing-main .lead { margin: 0 auto; max-width: 525px; font-size: 16px; }
-.landing-actions { margin-top: 24px; }
-.landing-actions .button + .button { margin-left: 8px; }
+.landing-actions { margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.landing-actions .button + .button { margin-left: 0; }
+.landing-actions p { flex: 0 0 100%; }
+.landing-actions .share-status:empty { display: none; }
+.landing-actions .share-status { color: #9ce8df; font-weight: 700; overflow-wrap: anywhere; }
 .landing-actions .button { min-height: 48px; }
 .landing-actions p { color: var(--muted); font-size: 11px; margin: 12px 0 0; }
 .landing-note { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; margin-top: 29px; padding: 11px 14px; border-radius: 18px; background: #fffefa; color: #667269; font-size: 10px; text-align: left; }

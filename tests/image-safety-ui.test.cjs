@@ -10,14 +10,14 @@ function playerHarness() {
   assert.ok(source.includes(marker));
   const elements = new Map();
   const element = id => {
-    if (!elements.has(id)) elements.set(id, {textContent: "", querySelectorAll: () => []});
+    if (!elements.has(id)) elements.set(id, {textContent: "", querySelectorAll: () => [], classList: {toggle() {}}});
     return elements.get(id);
   };
   const calls = [];
   const context = {
     window: {
       location: {search: ""},
-      StoryBridge: {canChoose: () => false, choiceGateMessage: () => "Normal guidance"}
+      StoryBridge: {canChoose: () => false, canChooseForSlot: () => false, activeTurnSlot: () => 0, choiceGateMessage: () => "Normal guidance"}
     },
     document: {getElementById: element}, URLSearchParams
   };

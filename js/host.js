@@ -28,6 +28,8 @@
   var discussionSaveError = "";
   var discussionSaveNotice = "";
   var discussionWriteVersion = 0;
+  var discussionProgressVersion = 0;
+  var discussionBusy = false;
   var updatingStory = false;
   var signingOut = false;
   var challengeControlBusy = false;
@@ -302,7 +304,7 @@
     var input = $("discussion-note");
     if (input.value !== value) input.value = value;
     var awaitingCharacters = Boolean(currentSession.character_setup && !currentSession.generated_story && !currentSession.ended);
-    input.disabled = Boolean(currentSession.ended_by_parent || endingSession || updatingStory || signingOut || choiceBusy || awaitingCharacters);
+    input.disabled = Boolean(currentSession.ended_by_parent || endingSession || updatingStory || signingOut || choiceBusy || discussionBusy || awaitingCharacters);
     $("retry-discussion-note").classList.toggle("hidden", !discussionSaveError);
     $("discussion-note-status").textContent = discussionSaveError ||
       (discussionSavePromise || discussionDrafts.size ? "Saving notes. Wait for confirmation before choosing." :
@@ -611,7 +613,8 @@
       timer_updated_at: null,
       ended: false,
       ended_by_parent: false,
-      discussion_notes: {}
+      discussion_notes: {},
+      discussion_complete: false
     };
   }
 
@@ -706,9 +709,14 @@
     $("preview-title").textContent = window.StoryBridge.chapterTitle(story, index);
     $("preview-copy").textContent = window.StoryBridge.sceneText(story);
     $("preview-activity").textContent = window.StoryBridge.chapterActivity(story);
+    $("preview-activity-card").classList.toggle("hidden", Boolean(story.discussion_complete || story.ended));
+    $("complete-discussion").disabled = Boolean(!story.started || story.ended || discussionBusy || endingSession || updatingStory);
+    $("complete-discussion").textContent = discussionBusy ? "Continuing..." :
+      index >= count - 1 ? "Finish discussion" :
+      story.challenge && !story.challenge_solved ? "Continue to challenge" : "Continue to choices";
     var challenge = story.challenge;
     var challengePreview = $("preview-challenge");
-    challengePreview.classList.toggle("hidden", !challenge || story.ended);
+    challengePreview.classList.toggle("hidden", !story.discussion_complete || !challenge || story.challenge_solved || story.ended);
     $("preview-challenge-options").replaceChildren();
     if (challenge && !story.ended) {
       if (challengePreview.dataset.challengeId !== challenge.id) {
@@ -775,7 +783,7 @@
 
   function updatePreviewGuidance(story) {
     var previewOwnsTurn = window.StoryBridge.canChooseForSlot(story, 0);
-    var turnMessage = Number(story.participant_count) > 1 &&
+    var turnMessage = story.discussion_complete && Number(story.participant_count) > 1 &&
       Number(story.chapter) < window.StoryBridge.chapterCount(story) - 1 &&
       window.StoryBridge.activeTurnSlot(story) !== 0 ?
       "It's " + participantNameForSlot(window.StoryBridge.activeTurnSlot(story)) + "'s turn. Everyone can enjoy the story together." :
@@ -786,6 +794,8 @@
       story.image_safety_paused ?
         "The image service's safety check rejected an illustration. The timer is paused. Resume it and try a different choice, or use Update Story to change the concept and restart." :
       turnMessage;
+    $("preview-choices").classList.toggle("hidden",
+      !window.StoryBridge.canChooseForSlot(story, window.StoryBridge.activeTurnSlot(story)));
     $("preview-choices").querySelectorAll("button").forEach(function (button) {
       button.disabled = choiceBusy || timerAtZeroSync || !previewOwnsTurn;
     });
@@ -1049,7 +1059,7 @@
     $("unlock-choice").title = story.started ?
       "Unlock the timer early; any chapter challenge must still be solved." :
       "Start the timer before unlocking an early choice.";
-    $("unlock-choice").disabled = Boolean(!story.started || story.ended ||
+    $("unlock-choice").disabled = Boolean(!story.started || !story.discussion_complete || story.ended ||
       Number(story.chapter) >= window.StoryBridge.chapterCount(story) - 1 ||
       story.choice_override || timerAtZeroSync || window.StoryBridge.secondsUntilNextChoice(story) === 0);
     renderParticipantReadiness();
@@ -1169,6 +1179,7 @@
     if (!currentSession) return false;
     lastTimerSync = Date.now();
     var sessionId = currentSession.id;
+    var progressVersion = discussionProgressVersion;
     var result;
     try {
       result = await client.rpc("parent_set_timer", {
@@ -1187,7 +1198,7 @@
       retryTimerAtZero(sessionId);
       return false;
     }
-    if (result.data && currentSession && currentSession.id === sessionId) {
+    if (result.data && currentSession && currentSession.id === sessionId && progressVersion === discussionProgressVersion) {
       currentSession = result.data;
       timerAtZeroSync = false;
       showSession(currentSession);
@@ -1210,6 +1221,7 @@
         endingSession || updatingStory) return false;
     var sessionId = currentSession.id;
     var notesVersion = discussionWriteVersion;
+    var progressVersion = discussionProgressVersion;
     var challengeVersion = challengeWriteVersion;
     var characterVersion = characterWriteVersion;
     var result;
@@ -1225,7 +1237,8 @@
     }
     if (endingSession || updatingStory || !currentSession || currentSession.id !== sessionId) return false;
     if (!result.data) return false;
-    if (challengeVersion !== challengeWriteVersion || characterVersion !== characterWriteVersion) return false;
+    if (challengeVersion !== challengeWriteVersion || characterVersion !== characterWriteVersion ||
+        progressVersion !== discussionProgressVersion) return false;
     var previousSession = currentSession;
     var timerModeChanged = result.data.paused !== previousSession.paused ||
       result.data.started !== previousSession.started;
@@ -1244,6 +1257,37 @@
     if (timerModeChanged || sessionEnded || challengeHoldChanged) tickLocalTimer();
     await refreshParticipantReadiness(sessionId);
     return true;
+  }
+
+  async function completeDiscussion() {
+    if (!currentSession || !currentSession.started || currentSession.ended ||
+        currentSession.discussion_complete || discussionBusy || endingSession || updatingStory) return;
+    var sessionId = currentSession.id;
+    var chapter = Number(currentSession.chapter);
+    discussionBusy = true;
+    discussionProgressVersion += 1;
+    setMessage("discussion-progress-message", "");
+    previewDraft();
+    try {
+      if (!await flushDiscussionNotes()) throw new Error("Save the discussion notes before continuing.");
+      if (!currentSession || currentSession.id !== sessionId || Number(currentSession.chapter) !== chapter ||
+          endingSession || updatingStory) throw new Error("The adventure changed. Check the current story before continuing.");
+      var result = await client.rpc("parent_complete_discussion", {
+        p_session_id: sessionId, p_expected_chapter: chapter
+      });
+      if (result.error) throw result.error;
+      if (!result.data || result.data.id !== sessionId || Number(result.data.chapter) !== chapter ||
+          result.data.discussion_complete !== true) throw new Error("The server returned an invalid discussion confirmation.");
+      if (!currentSession || currentSession.id !== sessionId || Number(currentSession.chapter) !== chapter) return;
+      discussionProgressVersion += 1;
+      showSession(result.data);
+      tickLocalTimer();
+    } catch (error) {
+      setMessage("discussion-progress-message", "Couldn't continue: " + (error.message || "Connection failed."));
+    } finally {
+      discussionBusy = false;
+      if (currentSession) previewDraft();
+    }
   }
 
   async function selectPreviewChoice(choiceIndex) {
@@ -1831,6 +1875,7 @@
     previewDraft();
   });
   $("discussion-note").addEventListener("input", queueDiscussionNote);
+  $("complete-discussion").addEventListener("click", completeDiscussion);
   $("retry-discussion-note").addEventListener("click", flushDiscussionNotes);
   window.addEventListener("beforeunload", function (event) {
     if (!discussionDrafts.size && !discussionSavePromise) return;

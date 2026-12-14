@@ -120,12 +120,13 @@
   function canChooseAtCurrentTime(story) {
     return Boolean(story && story.started && !story.ended && !story.image_safety_paused &&
       Number(story.chapter) < chapterCount(story) - 1 &&
+      story.discussion_complete === true &&
       !hasPendingChallenge(story) &&
       secondsUntilNextChoice(story) === 0);
   }
 
   function hasPendingChallenge(story) {
-    return Boolean(story && story.challenge != null && !story.challenge_solved);
+    return Boolean(story && story.discussion_complete && story.challenge != null && !story.challenge_solved);
   }
 
   function canChoose(story) {
@@ -140,12 +141,13 @@
     if (!story || story.ended) return "";
     var count = chapterCount(story);
     var chapter = Math.max(0, Math.min(count - 1, Number(story.chapter) || 0));
+    if (!story.started) return "Start the timer to begin this three-minute story moment.";
+    if (!story.discussion_complete) return "Discuss this story moment together. Your Game Master will continue when you're ready.";
     if (chapter === count - 1) return "Enjoy this final story moment. Players can finish when they are ready.";
     if (story.is_my_turn === false) {
       return "It's " + (story.active_turn_label || ("Player " + (activeTurnSlot(story) + 1))) +
         "'s turn to choose. Enjoy the story together!";
     }
-    if (!story.started) return "Start the timer to begin this three-minute story moment.";
     if (hasPendingChallenge(story)) return "Solve the chapter challenge before choosing what happens next.";
     if (story.choice_override) return "Your Game Master unlocked this choice. Choose how the adventure continues.";
     var remaining = secondsUntilNextChoice(story);

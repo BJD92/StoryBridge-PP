@@ -184,7 +184,7 @@ function prepareImageAdvance(mock) {
     id: "22222222-2222-4222-8222-222222222222", parent_id: "owner", chapter: 0, chapter_count: 2,
     participants: [{name: "Alice", gender: "girl"}], participant_count: 1,
     turn_order: [0], turn_position: 0, started: true, ended: false, paused: false,
-    remaining_seconds: 160, choice_override: false, challenge: null, challenge_solved: false,
+    remaining_seconds: 160, choice_override: false, challenge: null, challenge_solved: false, discussion_complete: true,
     audience: "children", concept: "A quest", tone: "wonder", discussion_notes: {},
     generated_story: {chapters: [{title: "First", scene: "Alice starts.", activity: "Why?", choices: ["Go", "Stay"]}]}
   };
@@ -212,6 +212,14 @@ test("a successful fallback saves and advances the story without pausing", async
   const saved = JSON.parse(mock.calls[6][1].body);
   assert.equal(saved.p_generated_story.chapters[1].title, "Next");
   assert.match(saved.p_generated_story.chapters[1].image_path, /chapter-2\.jpg$/);
+});
+
+test("a choice cannot generate a chapter before the host finishes discussion", async () => {
+  const mock = service([]);
+  prepareImageAdvance(mock);
+  mock.context.testSession.discussion_complete = false;
+  await assert.rejects(mock.advance("a".repeat(64), 0, null, "owner", 0), /finish the discussion/i);
+  assert.equal(mock.calls.length, 0);
 });
 
 test("a rejected fallback pauses rather than advancing the chapter", async () => {
@@ -251,7 +259,7 @@ test("a rejected next illustration pauses the same story and explains the result
       id: "session", parent_id: "owner", chapter: 0, chapter_count: 2,
       participants: [{name: "Alice", gender: "girl"}], participant_count: 1,
       turn_order: [0], turn_position: 0, started: true, ended: false, paused: false,
-      remaining_seconds: 160, choice_override: false, challenge: null, challenge_solved: false,
+      remaining_seconds: 160, choice_override: false, challenge: null, challenge_solved: false, discussion_complete: true,
       audience: "children", concept: "A quest", tone: "wonder", discussion_notes: {},
       generated_story: {chapters: [{title: "First", scene: "Alice starts.", activity: "Why?", choices: ["Go", "Stay"]}]}
     };
@@ -298,7 +306,7 @@ test("chapter illustrations are retained when a save outcome is uncertain", asyn
       id: "session", parent_id: "owner", chapter: 0, chapter_count: 2,
       participants: [{name: "Alice", gender: "girl"}], participant_count: 1,
       turn_order: [0], turn_position: 0, started: true, ended: false, paused: true,
-      remaining_seconds: 160, choice_override: false, challenge: null, challenge_solved: false,
+      remaining_seconds: 160, choice_override: false, challenge: null, challenge_solved: false, discussion_complete: true,
       audience: "children", concept: "A quest", tone: "wonder", discussion_notes: {},
       generated_story: {chapters: [{title: "First", scene: "Alice starts.", activity: "Why?", choices: ["Go", "Stay"]}]}
     };

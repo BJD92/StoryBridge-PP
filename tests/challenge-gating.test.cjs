@@ -15,6 +15,7 @@ function story(overrides) {
     started: true,
     ended: false,
     paused: false,
+    discussion_complete: true,
     remaining_seconds: 180,
     turn_order: [0],
     turn_position: 0,
@@ -23,6 +24,27 @@ function story(overrides) {
     challenge_solved: false
   }, overrides);
 }
+
+test("discussion must be completed before the challenge or choices become active", () => {
+  const current = story({discussion_complete: false, choice_override: true});
+  assert.equal(storyBridge.hasPendingChallenge(current), false);
+  assert.equal(storyBridge.canChoose(current), false);
+  assert.match(storyBridge.choiceGateMessage(current), /discuss.*game master/i);
+  current.discussion_complete = true;
+  assert.equal(storyBridge.hasPendingChallenge(current), true);
+  assert.equal(storyBridge.canChoose(current), false);
+  current.challenge_solved = true;
+  assert.equal(storyBridge.canChoose(current), true);
+});
+
+test("chapters without a challenge still wait for discussion and the timer", () => {
+  const current = story({discussion_complete: false, challenge: null, remaining_seconds: 300});
+  assert.equal(storyBridge.canChoose(current), false);
+  current.discussion_complete = true;
+  assert.equal(storyBridge.canChoose(current), false);
+  current.remaining_seconds = 180;
+  assert.equal(storyBridge.canChoose(current), true);
+});
 
 test("an unsolved challenge blocks choices even after an early timer unlock", () => {
   const current = story({ choice_override: true });

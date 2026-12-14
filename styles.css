@@ -386,6 +386,7 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
   .brand-mark { width: 36px; height: 36px; flex-basis: 36px; }
   .brand small { font-size: 8px; letter-spacing: .08em; }
   .top-actions { gap: 8px; }
+  #parent-page .top-actions .secure-chip { display: none; }
   .secure-chip { padding: 8px 10px; }
   .page-main { padding: 22px 16px 28px; }
   .studio-layout { grid-template-columns: minmax(0, 1fr); gap: 22px; }
@@ -407,6 +408,9 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
   .topbar .button { padding: 10px 11px; font-size: 11px; }
   .secure-chip { font-size: 10px; }
   .top-actions .secure-chip { display: none; }
+  #parent-page .brand small { display: none; }
+  #parent-page .top-actions { gap: 4px; }
+  #parent-page .topbar .button { padding-right: 7px; padding-left: 7px; }
   .field-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   #participant-name-inputs .participant-entry { grid-template-columns: minmax(0, 1fr) minmax(94px, .8fr); gap: 8px; }
   .share-row { align-items: stretch; }

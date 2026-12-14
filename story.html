@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="styles.css?v=player-responsive1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=image-safety-pause1" defer></script>
-  <script src="js/story.js?v=image-safety-pause1" defer></script>
+  <script src="js/common.js?v=discussion-flow1" defer></script>
+  <script src="js/story.js?v=discussion-flow1" defer></script>
 </head>
 <body class="child-body dark-theme">
   <header class="topbar child-topbar">
@@ -89,7 +89,7 @@
               <button type="button" class="button button-outline" id="read-aloud">🔊 &nbsp;Read to me</button>
               <button type="button" class="button button-outline" id="child-pause">Ⅱ &nbsp;Pause</button>
             </div>
-            <section class="activity-card" aria-labelledby="activity-title">
+            <section class="activity-card" id="child-activity-card" aria-labelledby="activity-title">
               <h2 id="activity-title">Try This Together</h2>
               <p id="child-activity"></p>
               <div class="player-discussion-notes hidden" id="player-discussion-notes">

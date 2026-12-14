@@ -171,7 +171,7 @@
   }
 
   function canFinishAdventure() {
-    return Boolean(story && story.started && !story.ended_by_parent &&
+    return Boolean(story && story.started && story.discussion_complete && !story.ended_by_parent &&
       Number(story.chapter) >= window.StoryBridge.chapterCount(story) - 1);
   }
 
@@ -248,6 +248,8 @@
         "The image service's safety check rejected an illustration. The timer is paused. Ask your Game Master for help, then resume and try a different choice." :
       window.StoryBridge.choiceGateMessage(story);
     var canChoose = window.StoryBridge.canChoose(story);
+    $("child-choice-area").classList.toggle("hidden",
+      !window.StoryBridge.canChooseForSlot(story, window.StoryBridge.activeTurnSlot(story)));
     $("child-choice-area").querySelectorAll("button").forEach(function (button) {
       button.disabled = busy || timerAtZeroSync || !canChoose;
     });
@@ -256,7 +258,8 @@
   function renderChallenge() {
     var section = $("child-challenge");
     var challenge = story.challenge;
-    var visible = Boolean(story.started && !story.ended && challenge != null);
+    var visible = Boolean(story.started && !story.ended && story.discussion_complete &&
+      challenge != null && !story.challenge_solved);
     section.classList.toggle("hidden", !visible);
     if (!visible) return;
     var options = $("child-challenge-options");
@@ -357,7 +360,7 @@
   }
 
   async function answerChallenge(index) {
-    if (!story || !story.started || story.ended || story.is_my_turn === false ||
+    if (!story || !story.started || !story.discussion_complete || story.ended || story.is_my_turn === false ||
         !window.StoryBridge.hasPendingChallenge(story) || busy || challengeBusy || timerAtZeroSync) return;
     var chapter = Number(story.chapter);
     var challengeId = story.challenge.id;
@@ -463,6 +466,7 @@
     $("child-title").textContent = characterPending ? "Your adventure begins here" : window.StoryBridge.chapterTitle(story, chapter);
     $("child-narrative").textContent = window.StoryBridge.sceneText(story);
     $("child-activity").textContent = window.StoryBridge.chapterActivity(story);
+    $("child-activity-card").classList.toggle("hidden", Boolean(story.discussion_complete));
     renderChallenge();
     maybeGenerateChallenge(story);
     var note = window.StoryBridge.discussionNote(story, chapter);
@@ -594,6 +598,7 @@
         incoming.choice_override !== story.choice_override ||
         incoming.participant_ready !== story.participant_ready ||
         incoming.character_setup !== story.character_setup ||
+        incoming.discussion_complete !== story.discussion_complete ||
         incoming.characters_locked !== story.characters_locked ||
         incoming.image_safety_paused !== story.image_safety_paused ||
         incoming.chapter_count !== story.chapter_count ||
@@ -859,8 +864,9 @@
     }
     window.speechSynthesis.cancel();
     var activityLead = story && story.audience === "adult" ? "Discuss at the table: " : "Try this together: ";
-    var text = $("child-narrative").textContent + " " + activityLead + $("child-activity").textContent;
-    if (story && story.started && !story.ended && story.challenge &&
+    var text = $("child-narrative").textContent;
+    if (story && !story.discussion_complete) text += " " + activityLead + $("child-activity").textContent;
+    if (story && story.started && !story.ended && story.discussion_complete && !story.challenge_solved && story.challenge &&
         typeof story.challenge.question === "string" && Array.isArray(story.challenge.options)) {
       text += " Chapter challenge: " + story.challenge.question + " Options: " + story.challenge.options.join(". ");
       if (story.challenge.source === "teamwork" && teamworkClueId === story.challenge.id && teamworkClueNumber !== null) {

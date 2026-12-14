@@ -248,11 +248,15 @@
         "Oops! The AI safety check couldn't paint a picture for that idea, so the timer is paused. Ask your Game Master to reword the story a little, then resume and try again." :
       window.StoryBridge.choiceGateMessage(story);
     var canChoose = window.StoryBridge.canChoose(story);
-    var canChooseNow = window.StoryBridge.canChooseForSlot(story, window.StoryBridge.activeTurnSlot(story));
-    $("child-choice-area").classList.toggle("hidden", !canChooseNow);
-    $("choice-audio-row").classList.toggle("hidden", !canChooseNow || !$("child-choice-area").childElementCount);
-    $("child-choice-area").querySelectorAll("button").forEach(function (button) {
-      button.disabled = busy || timerAtZeroSync || !canChoose;
+    var showChoices = window.StoryBridge.choicesVisible(story);
+    $("child-choice-area").classList.toggle("hidden", !showChoices);
+    $("choice-audio-row").classList.toggle("hidden", !showChoices || !$("child-choice-area").childElementCount);
+    var locked = busy || timerAtZeroSync || !canChoose;
+    $("child-choice-area").querySelectorAll("button").forEach(function (button, index) {
+      button.disabled = locked;
+      button.classList.toggle("locked", locked);
+      var icon = button.querySelector(".choice-icon");
+      if (icon) icon.textContent = locked ? "🔒" : index === 0 ? "✦" : "➜";
     });
   }
 

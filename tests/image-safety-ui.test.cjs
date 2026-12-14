@@ -17,7 +17,7 @@ function playerHarness() {
   const context = {
     window: {
       location: {search: ""},
-      StoryBridge: {canChoose: () => false, canChooseForSlot: () => false, activeTurnSlot: () => 0, choiceGateMessage: () => "Normal guidance"}
+      StoryBridge: {canChoose: () => false, canChooseForSlot: () => false, choicesVisible: () => false, activeTurnSlot: () => 0, choiceGateMessage: () => "Normal guidance"}
     },
     document: {getElementById: element}, URLSearchParams
   };

@@ -133,6 +133,11 @@
     return canChooseAtCurrentTime(story) && story.is_my_turn !== false;
   }
 
+  function choicesVisible(story) {
+    return Boolean(story && story.started && !story.ended && story.discussion_complete === true &&
+      Number(story.chapter) < chapterCount(story) - 1);
+  }
+
   function canChooseForSlot(story, slot) {
     return canChooseAtCurrentTime(story) && activeTurnSlot(story) === slot;
   }
@@ -373,6 +378,7 @@
     discussionNote: discussionNote,
     canChoose: canChoose,
     canChooseForSlot: canChooseForSlot,
+    choicesVisible: choicesVisible,
     hasPendingChallenge: hasPendingChallenge,
     activeTurnSlot: activeTurnSlot,
     chapterImage: chapterImage,

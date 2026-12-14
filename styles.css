@@ -245,6 +245,7 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .child-choice span:not(.choice-icon) { min-width: 0; }
 .child-choice:hover { transform: translateY(-2px); background: #edf5e6; border-color: #8cb28e; }
 .child-choice:disabled { cursor: not-allowed; opacity: .55; }
+.child-choice.locked { filter: grayscale(.6); border-style: dashed; transform: none; }
 .choice-icon { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 11px; display: grid; place-items: center; color: #527a5d; background: white; font-size: 17px; }
 .ending-card { text-align: center; padding: 22px; background: #fff9e9; border-radius: 17px; margin-top: 22px; }
 .ending-emoji { font-size: 42px; }

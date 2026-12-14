@@ -100,7 +100,8 @@ function playerHarness() {
       replaceChildren() { this.children = []; },
       appendChild(child) { this.children.push(child); },
       append(...children) { this.children.push(...children); },
-      querySelectorAll() { return this.children; }
+      querySelectorAll() { return this.children; },
+      querySelector() { return null; }
     };
     node.parentElement = {classList: {add() {}, remove() {}}};
     return node;
@@ -146,11 +147,11 @@ test("player stages reveal discussion, challenge, then timer-gated choices", () 
   player.show(session);
   assert.equal(visible("child-activity-card"), false);
   assert.equal(visible("child-challenge"), true);
-  assert.equal(visible("child-choice-area"), false);
+  assert.equal(visible("child-choice-area"), true);
   session.challenge_solved = true;
   player.show(session);
   assert.equal(visible("child-challenge"), false);
-  assert.equal(visible("child-choice-area"), false);
+  assert.equal(visible("child-choice-area"), true);
   session.remaining_seconds = 180;
   player.show(session);
   assert.equal(visible("child-choice-area"), true);

@@ -63,6 +63,17 @@ test("a solved challenge still requires the normal timer and active turn", () =>
   assert.equal(storyBridge.canChooseForSlot(current, 1), false);
 });
 
+test("choices are shown (locked) once discussion is complete, before they can be used", () => {
+  const pending = story({});
+  assert.equal(storyBridge.choicesVisible(pending), true);
+  assert.equal(storyBridge.canChoose(pending), false);
+  const solved = story({ challenge_solved: true, remaining_seconds: 300 });
+  assert.equal(storyBridge.choicesVisible(solved), true);
+  assert.equal(storyBridge.canChoose(solved), false);
+  assert.equal(storyBridge.choicesVisible(story({ discussion_complete: false })), false);
+  assert.equal(storyBridge.choicesVisible(story({ ended: true })), false);
+});
+
 test("chapters without a challenge retain their choice behavior", () => {
   assert.equal(storyBridge.canChoose(story({ challenge: null })), true);
   assert.equal(storyBridge.canChoose(story({ challenge: null, chapter: 1 })), false);

@@ -14,8 +14,8 @@
 * { box-sizing: border-box; }
 html { min-width: 0; scrollbar-width: none; }
 html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
-html.player-document { scrollbar-width: auto; scroll-padding-top: 85px; }
-html.player-document::-webkit-scrollbar, .player-document body::-webkit-scrollbar { display: block; width: 10px; }
+html.player-document, html.story-document { scrollbar-width: auto; scroll-padding-top: 85px; }
+html.player-document::-webkit-scrollbar, .player-document body::-webkit-scrollbar, html.story-document::-webkit-scrollbar, .story-document body::-webkit-scrollbar { display: block; width: 10px; }
 body { margin: 0; min-width: 0; min-height: 100vh; min-height: 100dvh; overflow-x: hidden; background: #f5f2eb; color: var(--ink); }
 body:not(.landing) { display: flex; flex-direction: column; }
 a { color: inherit; text-decoration: none; }

@@ -259,6 +259,17 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .landing-about { margin-top: 40px; padding: clamp(22px, 5vw, 36px); text-align: left; }
 .landing-about h2 { font: 700 clamp(24px, 4vw, 30px)/1.2 Georgia, "Times New Roman", serif; }
 .landing-about p:not(.eyebrow) { color: var(--muted); font-size: 14px; line-height: 1.7; margin: 14px 0 0; }
+.landing-about .button { margin-top: 18px; }
+.story-page { max-width: 860px; }
+.story-article { padding: clamp(24px, 5vw, 52px); }
+.story-article p:not(.eyebrow) { color: #e2def3; font-size: 16px; line-height: 1.8; margin: 16px 0 0; }
+.story-article .story-lead { font-size: 19px; }
+.story-article .story-closing { font-size: 18px; margin-top: 26px; }
+.story-article .story-tagline { color: #ffe09a; }
+.story-article .story-signoff { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--line); font-family: Georgia, "Times New Roman", serif; }
+.story-article .story-signoff strong { color: #fff; font-size: 22px; }
+.story-article .story-signoff span { color: var(--muted); font-size: 13px; }
+.story-article .button { margin-top: 26px; }
 .landing-footer { text-align: center; color: #8b9188; padding: 20px; font-size: 10px; }
 .dark-theme {
   color-scheme: dark;

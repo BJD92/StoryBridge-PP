@@ -1737,7 +1737,19 @@
         throw new Error("Please enter your first and last name.");
       }
       var metadata = { first_name: firstName, last_name: lastName, display_name: firstName + " " + lastName };
-      if (mobileNumber) metadata.phone = mobileNumber;
+      if (authMode === "sign-up" && mobileNumber) {
+        var digits = mobileNumber.replace(/\D/g, "");
+        if (/^00/.test(mobileNumber)) digits = digits.slice(2);
+        if (digits.length < 7 || digits.length > 15) {
+          throw new Error("Please enter a valid mobile number including the country code, e.g. +64 21 123 4567.");
+        }
+        var phoneCheck = await client.rpc("signup_phone_available", { p_phone: mobileNumber });
+        if (phoneCheck.error) throw new Error("Couldn't check the mobile number. Please try again.");
+        if (phoneCheck.data !== true) {
+          throw new Error("An account already uses this mobile number. Try signing in instead.");
+        }
+        metadata.phone = mobileNumber;
+      }
       var result = authMode === "sign-up" ?
         await client.auth.signUp({
           email: email,
@@ -1748,7 +1760,19 @@
           }
         }) :
         await client.auth.signInWithPassword({ email: email, password: password });
-      if (result.error) throw result.error;
+      if (result.error) {
+        if (authMode === "sign-up" && /already registered/i.test(result.error.message || "")) {
+          throw new Error("An account with this email address already exists. Try signing in instead.");
+        }
+        if (authMode === "sign-up" && /database error saving new user/i.test(result.error.message || "")) {
+          throw new Error("The account couldn't be created. The mobile number may already be in use. Try signing in instead.");
+        }
+        throw result.error;
+      }
+      if (authMode === "sign-up" && result.data && result.data.user &&
+          Array.isArray(result.data.user.identities) && result.data.user.identities.length === 0) {
+        throw new Error("An account with this email address already exists. Try signing in instead.");
+      }
       if (authMode === "sign-up" && !result.data.session) {
         setAuthMode("sign-in");
         $("first-name").value = "";

@@ -10,7 +10,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=discussion-flow1" defer></script>
-  <script src="js/host.js?v=discussion-flow1" defer></script>
+  <script src="js/host.js?v=dupcheck1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -35,7 +35,7 @@
           <input id="first-name" name="first-name" type="text" autocomplete="given-name" maxlength="100" required disabled>
           <label class="field-label" for="last-name">Last name</label>
           <input id="last-name" name="last-name" type="text" autocomplete="family-name" maxlength="100" required disabled>
-          <label class="field-label" for="mobile-number">Mobile number <small>Optional</small></label>
+          <label class="field-label" for="mobile-number">Mobile number <small>Optional · include country code, e.g. +64 21 123 4567</small></label>
           <input id="mobile-number" name="mobile-number" type="tel" autocomplete="tel" maxlength="32" disabled>
         </div>
         <label class="field-label" for="email">Email address</label>

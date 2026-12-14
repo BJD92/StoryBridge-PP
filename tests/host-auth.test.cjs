@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function harness(auth) {
+function harness(auth, rpc) {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const marker = '  $("auth-form").addEventListener("submit", authenticate);';
   assert.ok(source.includes(marker));
@@ -24,12 +24,12 @@ function harness(auth) {
   vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
     setAuthenticated = function (value) { window.authenticated = value; };
     window.testAuth = {
-      setup: function (api) { client = {auth: api}; },
+      setup: function (api, rpc) { client = {auth: api, rpc: rpc || (async function () { return {data: true, error: null}; })}; },
       submit: authenticate,
       switchMode: switchAuthMode
     };
   }());`, context);
-  context.window.testAuth.setup(auth);
+  context.window.testAuth.setup(auth, rpc);
   element("email").value = " gm@example.test ";
   element("password").value = "example-password";
   element("first-name").value = " Ada ";
@@ -89,6 +89,34 @@ test("sign-up supports immediate sessions and reports provider errors", async ()
   assert.match(failure.element("auth-message").textContent, /signups not allowed/i);
   assert.equal(failure.element("sign-in").disabled, false);
   assert.equal(failure.element("auth-switch").disabled, false);
+});
+
+test("sign-up flags a mobile number or email address that already has an account", async () => {
+  let signUps = 0;
+  const taken = harness({signUp: async () => { signUps++; }}, async () => ({data: false, error: null}));
+  taken.api.switchMode();
+  taken.element("mobile-number").value = "+64 21 123 4567";
+  await submit(taken.api);
+  assert.equal(signUps, 0);
+  assert.match(taken.element("auth-message").textContent, /already uses this mobile number/i);
+
+  const invalid = harness({signUp: async () => { signUps++; }});
+  invalid.api.switchMode();
+  invalid.element("mobile-number").value = "12345";
+  await submit(invalid.api);
+  assert.equal(signUps, 0);
+  assert.match(invalid.element("auth-message").textContent, /valid mobile number/i);
+
+  for (const response of [
+    {data: {user: {identities: []}, session: null}, error: null},
+    {data: null, error: {message: "User already registered"}}
+  ]) {
+    const existing = harness({signUp: async () => response});
+    existing.api.switchMode();
+    await submit(existing.api);
+    assert.match(existing.element("auth-message").textContent, /email address already exists/i);
+    assert.equal(existing.element("sign-in").textContent, "Create account");
+  }
 });
 
 test("sign-up rejects whitespace-only names without calling the provider", async () => {

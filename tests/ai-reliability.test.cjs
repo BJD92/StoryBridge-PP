@@ -192,6 +192,8 @@ function prepareImageAdvance(mock) {
     getSession = async () => ({session: testSession, participantSlot: 0});
     getStoryTwist = async () => null;
     generateNextChapter = async () => ({title: "Next", scene: "Alice continues.", activity: "How?", choices: ["Go", "Stay"]});
+    assertNotBanned = async () => {};
+    screenContent = async () => {};
     sha256 = async () => "a".repeat(64);
     getSupabaseConfig = () => ({url: "https://example.test", serviceKey: "test"});
   `, mock.context);
@@ -267,6 +269,8 @@ test("a rejected next illustration pauses the same story and explains the result
       getSession = async () => ({session: testSession, participantSlot: 0});
       getStoryTwist = async () => null;
       generateNextChapter = async () => ({title: "Next", scene: "Alice continues.", activity: "How?", choices: ["Go", "Stay"]});
+    assertNotBanned = async () => {};
+    screenContent = async () => {};
       generateChapterImage = async () => { throw new ImageModerationError(); };
       getSupabaseConfig = () => ({url: "https://example.test", serviceKey: "test"});
     `, mock.context);
@@ -315,6 +319,8 @@ test("chapter illustrations are retained when a save outcome is uncertain", asyn
       getSession = async () => ({session: testSession, participantSlot: 0});
       getStoryTwist = async () => null;
       generateNextChapter = async () => ({title: "Next", scene: "Alice continues.", activity: "How?", choices: ["Go", "Stay"]});
+    assertNotBanned = async () => {};
+    screenContent = async () => {};
       generateChapterImage = async () => "generated-image";
       removeStoredImages = async paths => cleaned.push(...paths);
       getSupabaseConfig = () => ({url: "https://example.test", serviceKey: "test"});
@@ -368,4 +374,32 @@ test("players cannot pick their own face on a dice chapter", async () => {
   vm.runInNewContext("verifyPlayerConnection = async () => {};", mock.context);
   await assert.rejects(mock.advance("a".repeat(64), 3, "conn", null, 0), /Roll the dice/);
   assert.equal(mock.calls.length, 0);
+});
+
+test("flagged content is kept, reported, and rejected with a warning; repeated flags suspend the host", async () => {
+  const calls = [];
+  const rpc = (name, args) => { calls.push([name, args]); return name === "record_moderation_incident" ?
+    {incident_id: "i1", strikes: args.p_counts ? 3 : 1, banned: args.p_counts, host_email: "h@example.test"} : null; };
+  const mock = service([
+    new Response(JSON.stringify({results: [{flagged: true, categories: {violence: true, hate: false}}]})),
+    new Response(JSON.stringify({results: [{flagged: true, categories: {violence: true}}]})),
+    new Response(JSON.stringify({results: [{flagged: true, categories: {violence: true}}]})),
+    new Response(JSON.stringify({results: [{flagged: false, categories: {}}]}))
+  ]);
+  mock.context.testRpc = rpc;
+  vm.runInNewContext(`
+    serviceRpc = async (name, args) => testRpc(name, args);
+    hostEmail = async () => "h@example.test";
+    sendModerationEmail = async (incident) => { testEmail = incident; return true; };
+  `, mock.context);
+  const screen = vm.runInNewContext("screenContent", mock.context);
+  const options = {text: "bad idea", parentId: "owner", sessionId: null, stage: "story concept",
+    audience: "children", countsTowardBan: false, hostFacing: true};
+  await assert.rejects(screen(options), /Content warning.*reported to our support team/);
+  assert.equal(calls[0][0], "record_moderation_incident");
+  assert.deepEqual(Array.from(mock.context.testEmail.categories), ["violence"]);
+  assert.equal(calls[1][0], "mark_moderation_emailed");
+  await assert.rejects(screen({...options, countsTowardBan: true}), /suspended/);
+  await assert.rejects(screen({...options, hostFacing: false}), /Ask your Game Master/);
+  await screen({...options, text: "a friendly dragon"});
 });

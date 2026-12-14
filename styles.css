@@ -55,7 +55,7 @@ input, select { height: 44px; }
 textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 #auth-form input { margin-bottom: 16px; }
 .auth-switch { margin-top: 12px; }
-.tiny-note { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 16px 0 0; }
+.tiny-note { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 16px 0 0; }
 .tiny-note a { color: inherit; text-decoration: underline; }
 .terms-check { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; font-size: 12px; line-height: 1.45; color: var(--muted); cursor: pointer; }
 #auth-form .terms-check input { width: 20px; height: 20px; flex: 0 0 20px; margin: 1px 0 0; padding: 0; accent-color: #70ebd8; }
@@ -556,7 +556,7 @@ body.landing .landing-footer { color: #e5e0ff; text-shadow: 0 1px 8px rgba(8, 7,
   body.dark-theme:not(.child-body) .studio-form input,
   body.dark-theme:not(.child-body) .studio-form select { height: clamp(36px, 5vh, 44px); padding: 7px 10px; font-size: 12px; }
   body.dark-theme:not(.child-body) .studio-form textarea { min-height: clamp(48px, 9vh, 76px); max-height: 15vh; padding: 8px 10px; font-size: 12px; }
-  body.dark-theme:not(.child-body) .studio-form .tiny-note { margin-top: clamp(5px, .8vh, 9px); font-size: 9px; line-height: 1.35; }
+  body.dark-theme:not(.child-body) .studio-form .tiny-note { margin-top: clamp(5px, .8vh, 9px); font-size: 12px; line-height: 1.4; }
   body.dark-theme:not(.child-body) #participant-name-inputs .participant-entry { margin-bottom: clamp(5px, .8vh, 9px); }
   body.dark-theme:not(.child-body) #participant-name-inputs .field-label { font-size: 9px; margin-bottom: 3px; }
   body.dark-theme:not(.child-body) #participant-name-inputs input,

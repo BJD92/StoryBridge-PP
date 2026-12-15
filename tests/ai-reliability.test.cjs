@@ -126,7 +126,7 @@ test("cloud narration sessions require the active player connection and use save
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({
       action: "narration_session", token: "a".repeat(64), connection: "b".repeat(64),
-      sdp: "v=0\r\no=- offer", text: "Bonjour, Mia."
+      sdp: "v=0\r\no=- offer\r\n", text: "Bonjour, Mia."
     })
   }));
   assert.equal(result.status, 200);
@@ -134,6 +134,7 @@ test("cloud narration sessions require the active player connection and use save
   assert.match(mock.calls[0][0], /rpc\/lock_player_connection$/);
   assert.match(mock.calls[4][0], /rpc\/claim_player_narration$/);
   const realtimeForm = mock.calls[5][1].body;
+  assert.equal(realtimeForm.get("sdp"), "v=0\r\no=- offer\r\n");
   assert.match(JSON.parse(realtimeForm.get("session")).instructions, /French/);
 });
 

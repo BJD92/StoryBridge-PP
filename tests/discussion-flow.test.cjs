@@ -179,6 +179,7 @@ test("a device voice error falls back to cloud narration", async () => {
     speak(value) { utterance = value; }
   };
   window.RTCPeerConnection = function () {
+    this.iceGatheringState = "complete";
     this.addTransceiver = () => {};
     this.createDataChannel = () => ({send() {}, close() {}});
     this.createOffer = async () => ({type: "offer", sdp: "v=0\r\no=- test"});
@@ -204,6 +205,7 @@ test("a device voice error falls back to cloud narration", async () => {
   }
   assert.equal(invocation.body.action, "narration_session");
   assert.equal(invocation.body.text, "Bonjour, Mia.");
+  player.stopSpeechPlayback();
 });
 
 test("missing language voices use the authenticated cloud narration session", async () => {
@@ -212,6 +214,7 @@ test("missing language voices use the authenticated cloud narration session", as
   window.StoryBridge.toast = () => {};
   window.speechSynthesis = {getVoices: () => [{lang: "en-US"}], cancel() {}, speak() {}};
   window.RTCPeerConnection = function () {
+    this.iceGatheringState = "complete";
     this.addTransceiver = () => {};
     this.createDataChannel = () => ({send() {}, close() {}});
     this.createOffer = async () => ({type: "offer", sdp: "v=0\r\no=- test"});
@@ -239,6 +242,57 @@ test("missing language voices use the authenticated cloud narration session", as
   player.stopSpeechPlayback();
 });
 
+test("cloud narration sends the gathered offer and cancels cleanly while gathering", async () => {
+  for (const cancel of [false, true]) {
+    const {player, window} = playerHarness();
+    player.setStory({story_language: "mi"});
+    window.StoryBridge.toast = () => {};
+    window.speechSynthesis = {getVoices: () => [], cancel() {}};
+    let peer;
+    let listener;
+    let invocation;
+    window.RTCPeerConnection = function () {
+      peer = this;
+      this.iceGatheringState = "gathering";
+      this.addTransceiver = () => {};
+      this.createDataChannel = () => ({send() {}, close() {}});
+      this.createOffer = async () => ({type: "offer", sdp: "v=0\r\n"});
+      this.setLocalDescription = async offer => { this.localDescription = offer; };
+      this.setRemoteDescription = async answer => { this.remoteDescription = answer; };
+      this.addEventListener = (_name, callback) => { listener = callback; };
+      this.removeEventListener = (_name, callback) => { if (listener === callback) listener = null; };
+      this.close = () => {};
+    };
+    window.MediaStream = function () {};
+    player.setClient({functions: {invoke: async (_name, options) => {
+      invocation = options;
+      return {data: {sdp: "v=0\r\no=- answer"}, error: null};
+    }}});
+    player.speak("Kia ora.");
+    for (let attempt = 0; attempt < 10 && !listener; attempt++) {
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.ok(listener);
+    assert.equal(invocation, undefined);
+    if (cancel) {
+      player.stopSpeechPlayback();
+      assert.equal(listener, null);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(invocation, undefined);
+    } else {
+      peer.localDescription = {type: "offer", sdp: "v=0\r\na=candidate:completed\r\n"};
+      peer.iceGatheringState = "complete";
+      listener();
+      for (let attempt = 0; attempt < 10 && !invocation; attempt++) {
+        await new Promise(resolve => setImmediate(resolve));
+      }
+      assert.equal(invocation.body.sdp, "v=0\r\na=candidate:completed\r\n");
+      assert.equal(listener, null);
+      player.stopSpeechPlayback();
+    }
+  }
+});
+
 test("browser autoplay restrictions keep cloud narration resumable", async () => {
   const {player, window, element, context} = playerHarness();
   player.setStory({story_language: "fr"});
@@ -248,6 +302,7 @@ test("browser autoplay restrictions keep cloud narration resumable", async () =>
   let peer;
   window.RTCPeerConnection = function () {
     peer = this;
+    this.iceGatheringState = "complete";
     this.channel = {send() {}, close() {}};
     this.addTransceiver = () => {};
     this.createDataChannel = () => this.channel;
@@ -312,6 +367,7 @@ test("cloud audio supports pause, resume, and explicit stopping", async () => {
   let peer;
   window.RTCPeerConnection = function () {
     peer = this;
+    this.iceGatheringState = "complete";
     this.channel = {sent: [], send(value) { this.sent.push(JSON.parse(value)); }, close() {}};
     this.addTransceiver = () => {};
     this.createDataChannel = () => this.channel;
@@ -354,6 +410,7 @@ test("restarting cloud narration reuses its in-memory audio without another API 
   let peer;
   window.RTCPeerConnection = function () {
     peer = this;
+    this.iceGatheringState = "complete";
     this.channel = {send() {}, close() {}};
     this.addTransceiver = () => {};
     this.createDataChannel = () => this.channel;

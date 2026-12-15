@@ -1259,6 +1259,7 @@
 
   function closeCloudPlayback(playback) {
     if (playback.timeout) window.clearTimeout(playback.timeout);
+    if (playback.cancelIceGathering) playback.cancelIceGathering();
     stopCloudRecording(playback);
     if (playback.audio) {
       playback.audio.pause();
@@ -1319,6 +1320,32 @@
     document.body.appendChild(audio);
     audio.onended = function () { finishSpeech(playback, null); };
     playCloudAudio(playback);
+  }
+
+  function waitForNarrationIce(playback, peer) {
+    if (peer.iceGatheringState === "complete") return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var timeout = window.setTimeout(function () {
+        cleanup();
+        reject(new Error("Timed out gathering narration connection candidates."));
+      }, 10000);
+      function cleanup() {
+        window.clearTimeout(timeout);
+        peer.removeEventListener("icegatheringstatechange", onStateChange);
+        playback.cancelIceGathering = null;
+      }
+      function onStateChange() {
+        if (peer.iceGatheringState !== "complete") return;
+        cleanup();
+        resolve();
+      }
+      playback.cancelIceGathering = function () {
+        cleanup();
+        reject(new Error("Narration connection was cancelled."));
+      };
+      peer.addEventListener("icegatheringstatechange", onStateChange);
+      onStateChange();
+    });
   }
 
   function startCloudSpeech(text, language, control) {
@@ -1444,6 +1471,10 @@
       peer.createOffer().then(function (offer) {
         if (speechPlayback !== playback) return;
         return peer.setLocalDescription(offer).then(function () {
+          if (speechPlayback !== playback) return;
+          return waitForNarrationIce(playback, peer);
+        }).then(function () {
+          if (speechPlayback !== playback) return;
           return client.functions.invoke("story-ai", {
             body: {
               action: "narration_session",

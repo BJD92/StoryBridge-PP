@@ -197,10 +197,14 @@
     return chapter && typeof chapter === "object" ? chapter : null;
   }
 
+  function isBilingualLanguage(language) {
+    return ["vi", "mi", "fr", "es", "it"].indexOf(language) !== -1;
+  }
+
   function renderBilingual(element, source, english, language) {
     element.replaceChildren();
     var primary = document.createElement("span");
-    primary.lang = language === "mi" ? "mi" : "vi";
+    primary.lang = language === "mi" ? "mi" : isBilingualLanguage(language) ? language : "vi";
     primary.textContent = source;
     var translation = document.createElement("span");
     translation.lang = "en";
@@ -287,7 +291,7 @@
     if (index < 1 || !previous || !Array.isArray(previous.choices) || previous.choices.length !== 6 ||
         !Number.isInteger(face) || face < 0 || face > 5) return null;
     var note = { face: face + 1, text: String(previous.choices[face]) };
-    if (story.story_language === "vi" || story.story_language === "mi") {
+    if (isBilingualLanguage(story.story_language)) {
       note.english = previous.english && previous.english.choices && previous.english.choices[face];
     }
     return note;
@@ -516,6 +520,7 @@
     generatedChapter: generatedChapter,
     renderBilingual: renderBilingual,
     renderBilingualScene: renderBilingualScene,
+    isBilingualLanguage: isBilingualLanguage,
     choices: choices,
     defaultConcept: defaultConcept,
     discussionNote: discussionNote,

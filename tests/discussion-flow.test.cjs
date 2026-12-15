@@ -88,15 +88,19 @@ function playerHarness() {
   const elements = new Map();
   function makeElement() {
     const classes = new Set();
+    const attributes = {};
     const node = {
-      style: {}, dataset: {}, children: [], textContent: "",
+      id: "", style: {}, dataset: {}, children: [], textContent: "", title: "",
       classList: {
         add: name => classes.add(name),
         remove: name => classes.delete(name),
         toggle: (name, force) => force ? classes.add(name) : classes.delete(name),
         contains: name => classes.has(name)
       },
-      setAttribute() {}, removeAttribute() {}, addEventListener() {},
+      setAttribute(name, value) { attributes[name] = String(value); },
+      getAttribute(name) { return Object.prototype.hasOwnProperty.call(attributes, name) ? attributes[name] : null; },
+      removeAttribute(name) { delete attributes[name]; },
+      addEventListener() {},
       replaceChildren() { this.children = []; },
       appendChild(child) { this.children.push(child); },
       append(...children) { this.children.push(...children); },
@@ -107,7 +111,11 @@ function playerHarness() {
     return node;
   }
   const element = id => {
-    if (!elements.has(id)) elements.set(id, makeElement());
+    if (!elements.has(id)) {
+      const node = makeElement();
+      node.id = id;
+      elements.set(id, node);
+    }
     return elements.get(id);
   };
   const context = {
@@ -127,7 +135,9 @@ function playerHarness() {
     window.testPlayer = {
       show: function (value) { story = value; render(); },
       setStory: function (value) { story = value; },
-      speak: speak
+      speak: speak,
+      readAloud: readAloud,
+      restartReadAloud: restartReadAloud
     };
   }());`, context);
   return {player: context.window.testPlayer, element, window: context.window, context};
@@ -149,6 +159,62 @@ test("te reo Māori read-aloud requires and selects a Māori voice", () => {
   player.speak("Kia ora");
   assert.equal(spoken.lang, "mi-NZ");
   assert.equal(spoken.voice, voice);
+});
+
+test("French, Spanish, and Italian read-aloud use the selected language voice", () => {
+  const {player, window, context} = playerHarness();
+  const expected = {fr: "fr-FR", es: "es-ES", it: "it-IT"};
+  let spoken = null;
+  window.StoryBridge.toast = () => {};
+  window.speechSynthesis = {getVoices: () => [], cancel() {}, speak: value => { spoken = value; }};
+  context.SpeechSynthesisUtterance = function (text) { this.text = text; };
+  for (const language of Object.keys(expected)) {
+    player.setStory({story_language: language});
+    player.speak("Bonjour");
+    assert.equal(spoken.lang, expected[language]);
+  }
+});
+
+test("the story reader pauses, resumes, and restarts in the selected story language", () => {
+  const {player, window, context, element} = playerHarness();
+  const utterances = [];
+  const synthesis = {
+    paused: false,
+    cancelCalls: 0,
+    cancel() { this.cancelCalls++; this.paused = false; },
+    pause() { this.paused = true; },
+    resume() { this.paused = false; },
+    speak(utterance) { utterances.push(utterance); }
+  };
+  window.StoryBridge.toast = () => {};
+  window.speechSynthesis = synthesis;
+  element("read-aloud").textContent = "🔊  Read to me";
+  context.SpeechSynthesisUtterance = function (text) { this.text = text; };
+  player.setStory({
+    story_language: "fr", audience: "children", chapter: 0, chapter_count: 1,
+    hero: "Mia", concept: "A forest adventure", tone: "wonder",
+    generated_story: {chapters: [{
+      title: "La forêt", scene: "Bonjour Mia.", activity: "Que vois-tu?",
+      choices: ["Avancer", "Attendre"],
+      english: {title: "The forest", sentences: [{source: "Bonjour Mia.", translation: "Hello Mia."}]}
+    }]}
+  });
+  player.readAloud();
+  assert.equal(utterances[0].text, "Bonjour Mia.");
+  assert.equal(utterances[0].lang, "fr-FR");
+  assert.equal(element("read-aloud").textContent, "Ⅱ  Pause reading");
+  player.readAloud();
+  assert.equal(synthesis.paused, true);
+  assert.equal(element("read-aloud").textContent, "▶  Resume reading");
+  player.readAloud();
+  assert.equal(synthesis.paused, false);
+  player.restartReadAloud();
+  assert.equal(synthesis.cancelCalls, 1);
+  assert.equal(utterances.length, 2);
+  assert.equal(utterances[1].text, "Bonjour Mia.");
+  assert.equal(utterances[1].lang, "fr-FR");
+  utterances[1].onend();
+  assert.equal(element("read-aloud").textContent, "🔊  Read to me");
 });
 
 test("player stages reveal discussion, challenge, then timer-gated choices", () => {

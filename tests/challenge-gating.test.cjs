@@ -37,6 +37,15 @@ test("bilingual story renders each sentence followed by its English translation"
   }, "mi");
   assert.equal(target.children[0].children[0].lang, "mi");
   assert.equal(target.children[0].children[1].textContent, "Welcome.");
+  for (const language of ["fr", "es", "it"]) {
+    storyBridge.renderBilingual(target, "Bonjour.", "Hello.", language);
+    assert.equal(target.children[0].lang, language);
+    assert.equal(target.children[1].lang, "en");
+  }
+  for (const language of ["vi", "mi", "fr", "es", "it"]) {
+    assert.equal(storyBridge.isBilingualLanguage(language), true);
+  }
+  assert.equal(storyBridge.isBilingualLanguage("en"), false);
 });
 
 function story(overrides) {

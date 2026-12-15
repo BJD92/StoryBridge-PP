@@ -796,7 +796,7 @@
     $("preview-title").textContent = window.StoryBridge.chapterTitle(story, index);
     $("preview-copy").textContent = window.StoryBridge.sceneText(story);
     $("preview-activity").textContent = window.StoryBridge.chapterActivity(story);
-    var bilingualChapter = story.story_language === "vi" || story.story_language === "mi" ?
+    var bilingualChapter = window.StoryBridge.isBilingualLanguage(story.story_language) ?
       window.StoryBridge.generatedChapter(story, index) : null;
     if (bilingualChapter) {
       var englishChapter = bilingualChapter.english || {};
@@ -828,14 +828,14 @@
         skipped ? "The Game Master skipped this challenge." :
         generating ? "Preparing a story-inspired challenge..." :
         failed ? "The AI challenge couldn't be generated." : "This challenge couldn't be displayed.";
-      if (validChallenge && (story.story_language === "vi" || story.story_language === "mi")) {
+      if (validChallenge && window.StoryBridge.isBilingualLanguage(story.story_language)) {
         window.StoryBridge.renderBilingual($("preview-challenge-question"), challenge.question,
           challenge.english && challenge.english.question, story.story_language);
       }
       if (validChallenge) challenge.options.forEach(function (option, optionIndex) {
         var item = document.createElement("li");
         item.textContent = option;
-        if (story.story_language === "vi" || story.story_language === "mi") window.StoryBridge.renderBilingual(item, option,
+        if (window.StoryBridge.isBilingualLanguage(story.story_language)) window.StoryBridge.renderBilingual(item, option,
           challenge.english && challenge.english.options && challenge.english.options[optionIndex], story.story_language);
         $("preview-challenge-options").appendChild(item);
       });

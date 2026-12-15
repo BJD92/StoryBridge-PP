@@ -1217,10 +1217,6 @@
     if (error && playback.kind === "cloud" && playback.audio &&
         playError && playError.name === "NotAllowedError") {
       playback.paused = true;
-      if (playback.responseDone && playback.timeout) {
-        window.clearTimeout(playback.timeout);
-        playback.timeout = null;
-      }
       updateSpeechControl(playback);
       window.StoryBridge.toast("Your browser blocked audio playback. Tap Resume reading to try again.");
       return;
@@ -1250,15 +1246,22 @@
   }
 
   function scheduleCloudFinish(playback) {
-    if (!playback.responseDone || playback.paused) return;
+    if (!playback.responseDone || !playback.audioDrained ||
+        playback.drainTimeout || playback.drainFinished) return;
     if (playback.timeout) window.clearTimeout(playback.timeout);
-    playback.timeout = window.setTimeout(function () {
-      if (speechPlayback === playback && !playback.paused) finishSpeech(playback, null);
+    playback.timeout = null;
+    playback.drainTimeout = window.setTimeout(function () {
+      playback.drainTimeout = null;
+      if (speechPlayback !== playback) return;
+      playback.drainFinished = true;
+      stopCloudRecording(playback);
+      if (!playback.paused) finishSpeech(playback, null);
     }, 1500);
   }
 
   function closeCloudPlayback(playback) {
     if (playback.timeout) window.clearTimeout(playback.timeout);
+    if (playback.drainTimeout) window.clearTimeout(playback.drainTimeout);
     if (playback.cancelIceGathering) playback.cancelIceGathering();
     stopCloudRecording(playback);
     if (playback.audio) {
@@ -1368,6 +1371,9 @@
       timeout: null,
       responseStarted: false,
       responseDone: false,
+      audioDrained: false,
+      drainFinished: false,
+      drainTimeout: null,
       cacheKey: language + "\n" + text
     };
     speechPlayback = playback;
@@ -1396,7 +1402,7 @@
               if (recorded.data && recorded.data.size > 0) chunks.push(recorded.data);
             };
             recorder.onstop = function () {
-              if (!playback.responseDone || !chunks.length) return;
+              if (!playback.responseDone || !playback.drainFinished || !chunks.length) return;
               var recordedAudio = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
               if (recordedAudio.size) rememberSpeechAudio(playback.cacheKey, recordedAudio);
             };
@@ -1405,7 +1411,9 @@
             console.warn("Could not cache cloud narration audio", error);
           }
         }
-        audio.onended = function () { finishSpeech(playback, null); };
+        audio.onended = function () {
+          if (!playback.audioDrained) finishSpeech(playback, {error: "audio-ended"});
+        };
         if (!playback.paused && typeof audio.play === "function") {
           playCloudAudio(playback);
         }
@@ -1451,9 +1459,15 @@
             return;
           }
           playback.responseDone = true;
-          stopCloudRecording(playback);
           window.clearTimeout(playback.timeout);
-          playback.timeout = null;
+          playback.timeout = window.setTimeout(function () {
+            if (speechPlayback === playback && !playback.audioDrained) {
+              finishSpeech(playback, {error: "audio-drain-timeout"});
+            }
+          }, 600000);
+          scheduleCloudFinish(playback);
+        } else if (event.type === "output_audio_buffer.stopped") {
+          playback.audioDrained = true;
           scheduleCloudFinish(playback);
         } else if (event.type === "error") {
           finishSpeech(playback, {
@@ -1510,23 +1524,20 @@
           startCachedCloudSpeech(speechAudioCache.get(speechPlayback.cacheKey), control);
           return;
         }
+        if (speechPlayback.paused && speechPlayback.peer && speechPlayback.drainFinished) {
+          window.StoryBridge.toast("The recording isn't ready to resume. Please wait a moment or restart reading.");
+          return;
+        }
         speechPlayback.paused = !speechPlayback.paused;
         if (speechPlayback.audio) {
           if (speechPlayback.paused) {
             speechPlayback.audio.pause();
-            if (speechPlayback.responseDone && speechPlayback.timeout) {
-              window.clearTimeout(speechPlayback.timeout);
-              speechPlayback.timeout = null;
-            }
           }
           else {
             var playback = speechPlayback;
             playCloudAudio(playback);
             scheduleCloudFinish(playback);
           }
-        } else if (speechPlayback.paused && speechPlayback.responseDone && speechPlayback.timeout) {
-          window.clearTimeout(speechPlayback.timeout);
-          speechPlayback.timeout = null;
         } else if (!speechPlayback.paused) {
           scheduleCloudFinish(speechPlayback);
         }

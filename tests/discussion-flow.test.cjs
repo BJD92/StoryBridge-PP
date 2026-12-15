@@ -152,6 +152,26 @@ function playerHarness() {
   return {player: context.window.testPlayer, element, window: context.window, context};
 }
 
+function fakeSpeechTimers(window) {
+  const timers = new Map();
+  let nextId = 0;
+  window.setTimeout = (callback, delay) => {
+    const id = ++nextId;
+    timers.set(id, {callback, delay});
+    return id;
+  };
+  window.clearTimeout = id => timers.delete(id);
+  return {
+    run(delay) {
+      const entry = [...timers.entries()].find(([, timer]) => timer.delay === delay);
+      assert.ok(entry, `Expected a ${delay}ms timer`);
+      timers.delete(entry[0]);
+      entry[1].callback();
+    },
+    has(delay) { return [...timers.values()].some(timer => timer.delay === delay); }
+  };
+}
+
 test("te reo Māori read-aloud uses a matching device voice when installed", () => {
   const {player, window, context} = playerHarness();
   player.setStory({story_language: "mi"});
@@ -295,6 +315,7 @@ test("cloud narration sends the gathered offer and cancels cleanly while gatheri
 
 test("browser autoplay restrictions keep cloud narration resumable", async () => {
   const {player, window, element, context} = playerHarness();
+  const timers = fakeSpeechTimers(window);
   player.setStory({story_language: "fr"});
   const messages = [];
   window.StoryBridge.toast = text => { messages.push(text); };
@@ -351,6 +372,8 @@ test("browser autoplay restrictions keep cloud narration resumable", async () =>
   assert.equal(control.textContent, "▶  Resume reading");
   assert.match(messages.join(" "), /Tap Resume reading/);
   peer.channel.onmessage({data: JSON.stringify({type: "response.done", response: {status: "completed"}})});
+  peer.channel.onmessage({data: JSON.stringify({type: "output_audio_buffer.stopped"})});
+  timers.run(1500);
   assert.equal(control.textContent, "▶  Resume reading");
   player.speak("Bonjour, Mia.", control);
   assert.equal(playAttempts, 2);
@@ -404,6 +427,7 @@ test("cloud audio supports pause, resume, and explicit stopping", async () => {
 
 test("restarting cloud narration reuses its in-memory audio without another API request", async () => {
   const {player, window, element, context} = playerHarness();
+  const timers = fakeSpeechTimers(window);
   player.setStory({story_language: "es"});
   window.StoryBridge.toast = () => {};
   window.speechSynthesis = {getVoices: () => [], cancel() {}};
@@ -446,12 +470,75 @@ test("restarting cloud narration reuses its in-memory audio without another API 
   }
   peer.channel.onmessage({data: JSON.stringify({type: "session.created"})});
   peer.channel.onmessage({data: JSON.stringify({type: "response.done", response: {status: "completed"}})});
-  context.document.body.children[0].onended();
+  peer.channel.onmessage({data: JSON.stringify({type: "output_audio_buffer.stopped"})});
+  timers.run(1500);
   assert.equal(requests, 1);
   player.speak("Hola, Mia.", control);
   assert.equal(requests, 1);
   assert.match(context.document.body.children[1].src, /^blob:/);
   player.stopSpeechPlayback();
+});
+
+test("cloud narration waits for the audio buffer to drain before ending or caching", async () => {
+  for (const order of ["done-first", "stop-first", "missing-stop"]) {
+    const {player, window, element} = playerHarness();
+    const timers = fakeSpeechTimers(window);
+    player.setStory({story_language: "mi"});
+    const messages = [];
+    window.StoryBridge.toast = message => { messages.push(message); };
+    window.speechSynthesis = {getVoices: () => [], cancel() {}};
+    let peer;
+    let recorder;
+    window.RTCPeerConnection = function () {
+      peer = this;
+      this.iceGatheringState = "complete";
+      this.channel = {send() {}};
+      this.addTransceiver = () => {};
+      this.createDataChannel = () => this.channel;
+      this.createOffer = async () => ({sdp: "v=0\r\n"});
+      this.setLocalDescription = async offer => { this.localDescription = offer; };
+      this.setRemoteDescription = async () => { this.ontrack({streams: [{}]}); this.ready = true; };
+      this.close = () => { this.closed = true; };
+    };
+    window.MediaStream = function () {};
+    window.MediaRecorder = function () {
+      recorder = this;
+      this.state = "inactive";
+      this.mimeType = "audio/webm";
+      this.start = () => { this.state = "recording"; };
+      this.stop = () => {
+        this.state = "inactive";
+        this.ondataavailable({data: new Blob(["complete audio"])});
+        this.onstop();
+      };
+    };
+    player.setClient({functions: {invoke: async () => ({data: {sdp: "v=0\r\n"}, error: null})}});
+    const control = element("read-aloud");
+    control.textContent = "🔊 Read to me";
+    player.speak("Kia ora.", control);
+    for (let attempt = 0; attempt < 10 && (!peer || !peer.ready); attempt++) {
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    const done = {type: "response.done", response: {status: "completed"}};
+    const stopped = {type: "output_audio_buffer.stopped"};
+    peer.channel.onmessage({data: JSON.stringify(order === "stop-first" ? stopped : done)});
+    assert.equal(peer.closed, undefined);
+    assert.equal(recorder.state, "recording");
+    assert.equal(timers.has(1500), false);
+    if (order === "missing-stop") {
+      timers.run(600000);
+      assert.equal(peer.closed, true);
+      assert.match(messages.join(" "), /stopped unexpectedly/);
+      continue;
+    }
+    peer.channel.onmessage({data: JSON.stringify(order === "stop-first" ? done : stopped)});
+    assert.equal(recorder.state, "recording");
+    assert.equal(timers.has(1500), true);
+    timers.run(1500);
+    assert.equal(recorder.state, "inactive");
+    assert.equal(peer.closed, true);
+    assert.equal(control.textContent, "🔊 Read to me");
+  }
 });
 
 test("French, Spanish, and Italian read-aloud use the selected language voice", () => {

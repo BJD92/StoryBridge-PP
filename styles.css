@@ -23,6 +23,17 @@ button { cursor: pointer; }
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid #e8ad55; outline-offset: 3px; }
 .hidden { display: none !important; }
 .topbar { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px clamp(18px, 4vw, 58px); background: rgba(251,250,246,.94); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; backdrop-filter: blur(12px); }
+.service-status { width: min(100% - 28px, 900px); margin: 12px auto 0; color: #f5f0ff; font-size: 13px; line-height: 1.5; }
+.service-status details { padding: 10px 14px; border: 1px solid #8277b7; border-radius: 12px; background: #292450; }
+.service-status summary { cursor: pointer; font-weight: 750; }
+.service-status p { margin: 8px 0; }
+.service-status a { color: #8feee1; text-decoration: underline; }
+.service-status-provider { padding-top: 10px; border-top: 1px solid #ffffff30; }
+.service-status-provider h3 { margin: 0; font-size: 14px; }
+.service-status-provider a { margin-left: 6px; color: #8feee1; font-size: 12px; text-decoration: underline; }
+.service-status-provider ul { padding-left: 20px; }
+.service-status-provider li { margin: 8px 0; overflow-wrap: anywhere; }
+.service-status-update { white-space: pre-wrap; }
 .brand { display: inline-flex; gap: 11px; align-items: center; font-weight: 800; letter-spacing: -.04em; font-size: 19px; }
 .brand-mark { width: 42px; height: 42px; flex: 0 0 42px; display: block; border-radius: 14px; filter: drop-shadow(0 4px 8px #132a2533); }
 .brand small { display: block; font-size: 10px; font-weight: 650; color: var(--muted); letter-spacing: .11em; line-height: 1.2; text-transform: uppercase; margin-top: 1px; }

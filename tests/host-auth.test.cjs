@@ -26,7 +26,10 @@ function harness(auth, rpc) {
     window.testAuth = {
       setup: function (api, rpc) { client = {auth: api, rpc: rpc || (async function () { return {data: true, error: null}; })}; },
       submit: authenticate,
-      switchMode: switchAuthMode
+      switchMode: switchAuthMode,
+      setLanguageSession: function (session) { currentSession = session; },
+      setEndHandler: function (handler) { startNewSession = async function () { if (await handler()) currentSession = null; }; },
+      changeLanguage: changeStoryLanguage
     };
   }());`, context);
   context.window.testAuth.setup(auth, rpc);
@@ -38,6 +41,30 @@ function harness(auth, rpc) {
   element("accept-terms").checked = true;
   return {api: context.window.testAuth, element, window: context.window};
 }
+
+test("changing story language confirms and only keeps the new language after ending succeeds", async () => {
+  const mock = harness({});
+  const select = mock.element("story-language");
+  mock.api.setLanguageSession({id: "s1", ended: false, story_language: "en"});
+  let endCalls = 0;
+  mock.api.setEndHandler(async () => { endCalls++; return false; });
+  mock.window.confirm = () => false;
+  select.value = "vi";
+  await mock.api.changeLanguage();
+  assert.equal(select.value, "en");
+  assert.equal(endCalls, 0);
+  mock.window.confirm = () => true;
+  select.value = "vi";
+  await mock.api.changeLanguage();
+  assert.equal(endCalls, 1);
+  assert.equal(select.value, "en");
+  mock.api.setEndHandler(async () => { endCalls++; return true; });
+  select.value = "vi";
+  await mock.api.changeLanguage();
+  assert.equal(endCalls, 2);
+  assert.equal(select.value, "vi");
+  assert.equal(select.disabled, false);
+});
 
 function submit(api) {
   return api.submit({preventDefault() {}});

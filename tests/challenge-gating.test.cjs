@@ -8,6 +8,37 @@ const context = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), context);
 const storyBridge = context.window.StoryBridge;
 
+test("bilingual story renders each sentence followed by its English translation", () => {
+  function element() {
+    return {
+      children: [], textContent: "",
+      replaceChildren() { this.children = []; },
+      append(...children) { this.children.push(...children); },
+      appendChild(child) { this.children.push(child); }
+    };
+  }
+  context.document = {createElement: element};
+  const target = element();
+  storyBridge.renderBilingualScene(target, {
+    scene: "Xin chào. Đi thôi.",
+    english: {sentences: [
+      {source: "Xin chào.", translation: "Hello."},
+      {source: "Đi thôi.", translation: "Let's go."}
+    ]}
+  });
+  assert.equal(target.children.length, 2);
+  assert.equal(target.children[0].children[0].textContent, "Xin chào.");
+  assert.equal(target.children[0].children[1].textContent, "Hello.");
+  assert.equal(target.children[1].children[0].lang, "vi");
+  assert.equal(target.children[1].children[1].lang, "en");
+  storyBridge.renderBilingualScene(target, {
+    scene: "Haere mai.",
+    english: {sentences: [{source: "Haere mai.", translation: "Welcome."}]}
+  }, "mi");
+  assert.equal(target.children[0].children[0].lang, "mi");
+  assert.equal(target.children[0].children[1].textContent, "Welcome.");
+});
+
 function story(overrides) {
   return Object.assign({
     chapter_count: 2,

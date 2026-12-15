@@ -197,6 +197,34 @@
     return chapter && typeof chapter === "object" ? chapter : null;
   }
 
+  function renderBilingual(element, source, english, language) {
+    element.replaceChildren();
+    var primary = document.createElement("span");
+    primary.lang = language === "mi" ? "mi" : "vi";
+    primary.textContent = source;
+    var translation = document.createElement("span");
+    translation.lang = "en";
+    translation.className = "english-translation";
+    translation.textContent = typeof english === "string" && english.trim() ?
+      english : "English translation unavailable.";
+    element.append(primary, translation);
+  }
+
+  function renderBilingualScene(element, chapter, language) {
+    element.replaceChildren();
+    var sentences = chapter && chapter.english && chapter.english.sentences;
+    if (!Array.isArray(sentences) || !sentences.length) {
+      renderBilingual(element, chapter ? chapter.scene : "", "", language);
+      return;
+    }
+    sentences.forEach(function (sentence) {
+      var pair = document.createElement("span");
+      pair.className = "bilingual-sentence";
+      renderBilingual(pair, sentence.source, sentence.translation, language);
+      element.appendChild(pair);
+    });
+  }
+
   function chapterImage(story, index) {
     var chapter = generatedChapter(story, index);
     if (!chapter || typeof chapter.image_path !== "string") return "";
@@ -258,7 +286,11 @@
     var face = story && story.last_choice_index;
     if (index < 1 || !previous || !Array.isArray(previous.choices) || previous.choices.length !== 6 ||
         !Number.isInteger(face) || face < 0 || face > 5) return null;
-    return { face: face + 1, text: String(previous.choices[face]) };
+    var note = { face: face + 1, text: String(previous.choices[face]) };
+    if (story.story_language === "vi" || story.story_language === "mi") {
+      note.english = previous.english && previous.english.choices && previous.english.choices[face];
+    }
+    return note;
   }
 
   function chapterChoices(story) {
@@ -482,6 +514,8 @@
     adventureStage: adventureStage,
     chapterTitle: chapterTitle,
     generatedChapter: generatedChapter,
+    renderBilingual: renderBilingual,
+    renderBilingualScene: renderBilingualScene,
     choices: choices,
     defaultConcept: defaultConcept,
     discussionNote: discussionNote,

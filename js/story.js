@@ -281,6 +281,9 @@
     badge.textContent = String(note.face);
     var text = document.createElement("span");
     text.textContent = "The dice landed on " + note.face + ": " + note.text;
+    if (story.story_language === "vi" || story.story_language === "mi") window.StoryBridge.renderBilingual(text,
+      (story.story_language === "mi" ? "I tau te mataono ki te " : "Xúc xắc dừng ở số ") + note.face + ": " + note.text,
+      "The dice landed on " + note.face + ": " + (note.english || "English translation unavailable."), story.story_language);
     box.append(badge, text);
   }
 
@@ -307,6 +310,13 @@
         (teamworkClueNumber === null ? "Finding your private clue..." :
           "Clue " + (Number(story.participant_slot) + 1) + ": your private number is " +
           teamworkClueNumber + ". Share it with the other players.");
+      if ((story.story_language === "vi" || story.story_language === "mi") && teamworkClueNumber !== null && !teamworkClueError) {
+        window.StoryBridge.renderBilingual($("teamwork-clue"),
+          story.story_language === "mi" ?
+            "Tau huna: " + teamworkClueNumber + ". Kōrerohia ki ērā atu kaitākaro." :
+            "Gợi ý " + (Number(story.participant_slot) + 1) + ": số bí mật của bạn là " + teamworkClueNumber + ". Hãy chia sẻ với mọi người.",
+          "Clue " + (Number(story.participant_slot) + 1) + ": your private number is " + teamworkClueNumber + ". Share it with the other players.", story.story_language);
+      }
       if (teamworkClueNumber === null && !teamworkClueLoading && !teamworkClueError) loadTeamworkClue();
     }
     $("retry-teamwork-clue").classList.toggle("hidden", !isTeamwork || !teamworkClueError);
@@ -335,6 +345,10 @@
       challengeFeedbackId = challenge.id;
     }
     $("child-challenge-question").textContent = challenge.question;
+    if (story.story_language === "vi" || story.story_language === "mi") {
+      window.StoryBridge.renderBilingual($("child-challenge-question"), challenge.question,
+        challenge.english && challenge.english.question, story.story_language);
+    }
     $("child-challenge-status").textContent = story.challenge_solved ?
       (story.choice_override ? "Challenge solved! Your Game Master unlocked the timer." :
         "Challenge solved! The story choice still follows the adventure timer.") :
@@ -347,6 +361,8 @@
       button.type = "button";
       button.className = "child-choice";
       button.textContent = option;
+      if (story.story_language === "vi" || story.story_language === "mi") window.StoryBridge.renderBilingual(button, option,
+        challenge.english && challenge.english.options && challenge.english.options[index], story.story_language);
       button.disabled = Boolean(busy || challengeBusy || timerAtZeroSync ||
         story.challenge_solved || story.is_my_turn === false);
       button.addEventListener("click", function () { answerChallenge(index); });
@@ -492,6 +508,14 @@
     $("child-narrative").textContent = window.StoryBridge.sceneText(story);
     renderDiceResult();
     $("child-activity").textContent = window.StoryBridge.chapterActivity(story);
+    var bilingualChapter = story.story_language === "vi" || story.story_language === "mi" ?
+      window.StoryBridge.generatedChapter(story, chapter) : null;
+    if (bilingualChapter) {
+      var englishChapter = bilingualChapter.english || {};
+      window.StoryBridge.renderBilingual($("child-title"), bilingualChapter.title, englishChapter.title, story.story_language);
+      window.StoryBridge.renderBilingualScene($("child-narrative"), bilingualChapter, story.story_language);
+      window.StoryBridge.renderBilingual($("child-activity"), bilingualChapter.activity, englishChapter.activity, story.story_language);
+    }
     $("child-activity-card").classList.toggle("hidden", Boolean(story.discussion_complete));
     renderChallenge();
     maybeGenerateChallenge(story);
@@ -579,6 +603,8 @@
         face.textContent = String(index + 1);
         var text = document.createElement("span");
         text.textContent = choice;
+        if (bilingualChapter) window.StoryBridge.renderBilingual(text, choice,
+          bilingualChapter.english && bilingualChapter.english.choices && bilingualChapter.english.choices[index], story.story_language);
         item.append(face, text);
         legend.appendChild(item);
       });
@@ -609,6 +635,8 @@
       icon.textContent = index === 0 ? "✦" : "➜";
       var label = document.createElement("span");
       label.textContent = choice;
+      if (bilingualChapter) window.StoryBridge.renderBilingual(label, choice,
+        bilingualChapter.english && bilingualChapter.english.choices && bilingualChapter.english.choices[index], story.story_language);
       button.append(icon, label);
       button.addEventListener("click", function () { choose(index); });
       $("child-choice-area").appendChild(button);
@@ -972,7 +1000,16 @@
       var item = document.createElement("li");
       var title = document.createElement("strong");
       title.textContent = window.StoryBridge.chapterTitle(story, i);
-      item.append(title, document.createTextNode(" " + text));
+      if (story.story_language === "vi" || story.story_language === "mi") {
+        var translated = generated.english || {};
+        var first = translated.sentences && translated.sentences[0];
+        window.StoryBridge.renderBilingual(title, generated.title, translated.title, story.story_language);
+        var summary = document.createElement("span");
+        window.StoryBridge.renderBilingual(summary, first ? first.source : text, first && first.translation, story.story_language);
+        item.append(title, summary);
+      } else {
+        item.append(title, document.createTextNode(" " + text));
+      }
       items.push(item);
     }
     list.replaceChildren.apply(list, items);
@@ -1052,7 +1089,14 @@
     text.textContent = "";
     var head = document.createElement("strong");
     head.textContent = "You rolled a " + note.face + "!";
-    text.append(head, document.createElement("br"), document.createTextNode(note.text));
+    text.append(head, document.createElement("br"));
+    if (story && (story.story_language === "vi" || story.story_language === "mi")) {
+      var outcome = document.createElement("span");
+      window.StoryBridge.renderBilingual(outcome, note.text, note.english, story.story_language);
+      text.appendChild(outcome);
+    } else {
+      text.appendChild(document.createTextNode(note.text));
+    }
     return new Promise(function (resolve) { window.setTimeout(resolve, 3800); });
   }
 
@@ -1132,15 +1176,29 @@
       window.StoryBridge.toast("Read aloud isn't available in this browser.");
       return;
     }
+    var language = story && story.story_language;
+    var maoriVoice = null;
+    if (language === "mi") {
+      var voices = typeof window.speechSynthesis.getVoices === "function" ?
+        window.speechSynthesis.getVoices() : [];
+      maoriVoice = voices.find(function (voice) { return /^mi(?:-|$)/i.test(voice.lang); });
+      if (!maoriVoice) {
+        window.StoryBridge.toast("No te reo Māori voice is currently available. You can still read the story.");
+        return;
+      }
+    }
     window.speechSynthesis.cancel();
     var utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = language === "mi" ? "mi-NZ" : language === "vi" ? "vi-VN" : "en";
+    if (maoriVoice) utterance.voice = maoriVoice;
     utterance.rate = 0.9;
     utterance.pitch = 1.05;
     window.speechSynthesis.speak(utterance);
   }
 
   function readAloud() {
-    speak($("child-narrative").textContent);
+    speak(story && (story.story_language === "vi" || story.story_language === "mi") ?
+      window.StoryBridge.sceneText(story) : $("child-narrative").textContent);
   }
 
   function readChallengeAloud() {
@@ -1151,20 +1209,30 @@
     }
     var question = challenge.question;
     if (challenge.source === "scramble") {
-      question = question.replace(/: ([A-Za-z]+)$/, function (_match, letters) { return ": " + letters.split("").join(", "); });
+      question = question.replace(/: (\S+)$/, function (_match, letters) {
+        var tiles = story.story_language === "mi" ? letters.match(/ng|wh|./giu) : Array.from(letters);
+        return ": " + tiles.join(", ");
+      });
     }
-    var text = "Chapter challenge: " + question + " Options: " + challenge.options.join(". ") + ".";
+    var text = (story.story_language === "mi" ? "Wero: " : story.story_language === "vi" ? "Thử thách: " : "Chapter challenge: ") + question +
+      (story.story_language === "mi" ? " Ngā kōwhiringa: " : story.story_language === "vi" ? " Các lựa chọn: " : " Options: ") + challenge.options.join(". ") + ".";
     if (challenge.source === "teamwork" && teamworkClueId === challenge.id && teamworkClueNumber !== null) {
-      text += " Your private number is " + teamworkClueNumber + ".";
+      text += (story.story_language === "mi" ? " Tau huna: " :
+        story.story_language === "vi" ? " Số bí mật của bạn là " : " Your private number is ") + teamworkClueNumber + ".";
     }
     speak(text);
   }
 
   function readActivityAloud() {
-    speak(($("activity-title").textContent + ". " + $("child-activity").textContent));
+    speak(story && (story.story_language === "vi" || story.story_language === "mi") ? window.StoryBridge.chapterActivity(story) :
+      ($("activity-title").textContent + ". " + $("child-activity").textContent));
   }
 
   function readChoicesAloud() {
+    if (story && (story.story_language === "vi" || story.story_language === "mi")) {
+      speak(window.StoryBridge.chapterChoices(story).join(". "));
+      return;
+    }
     var labels = Array.from($("child-choice-area").querySelectorAll(".dice-legend li, .child-choice:not(.dice-roll-button)"), function (button) {
       return button.textContent.replace(/^[✦➜⚀-⚅]\s*/, "");
     });
@@ -1185,7 +1253,14 @@
     setRecapOpen($("recap-panel").classList.contains("hidden"));
   });
   $("read-recap").addEventListener("click", function () {
-    speak("The story so far. " + Array.from($("recap-list").children, function (item) { return item.textContent; }).join(" "));
+    if (story && (story.story_language === "vi" || story.story_language === "mi")) {
+      var previous = story.generated_story && story.generated_story.chapters || [];
+      speak(previous.slice(0, Number(story.chapter)).map(function (chapter) {
+        return chapter.title + ". " + recapSentence(chapter.scene);
+      }).join(" "));
+    } else {
+      speak("The story so far. " + Array.from($("recap-list").children, function (item) { return item.textContent; }).join(" "));
+    }
   });
   applyTextSize();
   $("read-activity").addEventListener("click", readActivityAloud);

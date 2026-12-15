@@ -159,7 +159,8 @@
       }
       var values = {
         hero: participants[0].name, hero_gender: participants[0].gender, participants: participants,
-        concept: currentSession.concept, audience: currentSession.audience, difficulty: currentSession.difficulty || "medium", tone: currentSession.tone,
+        concept: currentSession.concept, audience: currentSession.audience, difficulty: currentSession.difficulty || "medium",
+        story_language: currentSession.story_language || "en", tone: currentSession.tone,
         chapter_count: Number(currentSession.chapter_count), personalized_ending: currentSession.personalized_ending
       };
       generated = await generateStory(values, sessionId);
@@ -642,6 +643,7 @@
       concept: $("concept").value.trim() || window.StoryBridge.defaultConcept,
       audience: $("story-audience").value,
       difficulty: $("story-difficulty").value,
+      story_language: $("story-language").value,
       tone: $("story-tone").value,
       chapter_count: count,
       challenge_count: getChallengeCount(count),
@@ -678,6 +680,7 @@
         concept: values.concept,
         audience: values.audience,
         difficulty: values.difficulty,
+        story_language: values.story_language,
         tone: values.tone,
         chapter_count: values.chapter_count,
         personalized_ending: values.personalized_ending
@@ -793,6 +796,14 @@
     $("preview-title").textContent = window.StoryBridge.chapterTitle(story, index);
     $("preview-copy").textContent = window.StoryBridge.sceneText(story);
     $("preview-activity").textContent = window.StoryBridge.chapterActivity(story);
+    var bilingualChapter = story.story_language === "vi" || story.story_language === "mi" ?
+      window.StoryBridge.generatedChapter(story, index) : null;
+    if (bilingualChapter) {
+      var englishChapter = bilingualChapter.english || {};
+      window.StoryBridge.renderBilingual($("preview-title"), bilingualChapter.title, englishChapter.title, story.story_language);
+      window.StoryBridge.renderBilingualScene($("preview-copy"), bilingualChapter, story.story_language);
+      window.StoryBridge.renderBilingual($("preview-activity"), bilingualChapter.activity, englishChapter.activity, story.story_language);
+    }
     $("preview-activity-card").classList.toggle("hidden", Boolean(story.discussion_complete || story.ended));
     $("complete-discussion").disabled = Boolean(!story.started || story.ended || discussionBusy || endingSession || updatingStory);
     $("complete-discussion").textContent = discussionBusy ? "Continuing..." :
@@ -817,9 +828,15 @@
         skipped ? "The Game Master skipped this challenge." :
         generating ? "Preparing a story-inspired challenge..." :
         failed ? "The AI challenge couldn't be generated." : "This challenge couldn't be displayed.";
-      if (validChallenge) challenge.options.forEach(function (option) {
+      if (validChallenge && (story.story_language === "vi" || story.story_language === "mi")) {
+        window.StoryBridge.renderBilingual($("preview-challenge-question"), challenge.question,
+          challenge.english && challenge.english.question, story.story_language);
+      }
+      if (validChallenge) challenge.options.forEach(function (option, optionIndex) {
         var item = document.createElement("li");
         item.textContent = option;
+        if (story.story_language === "vi" || story.story_language === "mi") window.StoryBridge.renderBilingual(item, option,
+          challenge.english && challenge.english.options && challenge.english.options[optionIndex], story.story_language);
         $("preview-challenge-options").appendChild(item);
       });
       $("preview-challenge-status").textContent = skipped ? "Skipped." :
@@ -855,6 +872,8 @@
         faceButton.className = "choice dice-override";
         faceButton.dataset.face = String(face);
         faceButton.textContent = "🎲 " + (face + 1) + " — " + choice;
+        if (bilingualChapter) window.StoryBridge.renderBilingual(faceButton, "🎲 " + (face + 1) + " — " + choice,
+          bilingualChapter.english && bilingualChapter.english.choices && bilingualChapter.english.choices[face], story.story_language);
         faceButton.addEventListener("click", function () { selectPreviewChoice(face); });
         $("preview-choices").appendChild(faceButton);
       });
@@ -872,6 +891,8 @@
       button.type = "button";
       button.className = "choice";
       button.textContent = (choiceIndex === 0 ? "✦  " : "➜  ") + choice;
+      if (bilingualChapter) window.StoryBridge.renderBilingual(button, (choiceIndex === 0 ? "✦  " : "➜  ") + choice,
+        bilingualChapter.english && bilingualChapter.english.choices && bilingualChapter.english.choices[choiceIndex], story.story_language);
       button.disabled = choiceBusy || !window.StoryBridge.canChoose(story);
       button.addEventListener("click", function () { selectPreviewChoice(choiceIndex); });
       $("preview-choices").appendChild(button);
@@ -1308,6 +1329,7 @@
       characterStatus = "";
       $("story-audience").value = story.audience;
       $("story-difficulty").value = story.difficulty || "medium";
+      $("story-language").value = story.story_language || "en";
       updateDifficultyGuide();
     }
     currentSession = story;
@@ -1703,6 +1725,7 @@
         concept: values.concept,
         audience: values.audience,
         difficulty: values.difficulty,
+        story_language: values.story_language,
         tone: values.tone,
         chapter_count: values.chapter_count,
         challenge_count: values.challenge_count,
@@ -2023,6 +2046,26 @@
     setMessage("studio-message", (sessionId ?
       "The adventure has ended. Players will return to the code page when connected. Create a new session when you're ready." :
       "Create a new session when you're ready.") + cleanupNote, !cleanupNote);
+  }
+
+  async function changeStoryLanguage() {
+    if (!currentSession || currentSession.ended) return;
+    var sessionId = currentSession.id;
+    var oldLanguage = currentSession.story_language || "en";
+    var selectedLanguage = $("story-language").value;
+    if (selectedLanguage === oldLanguage) return;
+    if (!window.confirm("Changing the story language will end this adventure for everyone. Start a new session with the selected language?")) {
+      $("story-language").value = oldLanguage;
+      return;
+    }
+    $("story-language").disabled = true;
+    try {
+      await startNewSession();
+      if (currentSession && currentSession.id === sessionId) $("story-language").value = oldLanguage;
+      else if (!currentSession) $("story-language").value = selectedLanguage;
+    } finally {
+      $("story-language").disabled = false;
+    }
   }
 
   async function authenticate(event) {
@@ -2467,6 +2510,7 @@
     previewDraft();
   });
   $("story-difficulty").addEventListener("change", previewDraft);
+  $("story-language").addEventListener("change", changeStoryLanguage);
   $("character-setup").addEventListener("change", updateParticipantFields);
   $("child-count-input").addEventListener("input", function () {
     playersConfirmed = false;

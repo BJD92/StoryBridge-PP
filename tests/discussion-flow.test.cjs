@@ -125,11 +125,31 @@ function playerHarness() {
   assert.ok(source.includes(marker));
   vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
     window.testPlayer = {
-      show: function (value) { story = value; render(); }
+      show: function (value) { story = value; render(); },
+      setStory: function (value) { story = value; },
+      speak: speak
     };
   }());`, context);
-  return {player: context.window.testPlayer, element};
+  return {player: context.window.testPlayer, element, window: context.window, context};
 }
+
+test("te reo Māori read-aloud requires and selects a Māori voice", () => {
+  const {player, window, context} = playerHarness();
+  player.setStory({story_language: "mi"});
+  let message = "";
+  let spoken = null;
+  const voice = {lang: "mi-NZ"};
+  window.StoryBridge.toast = text => { message = text; };
+  window.speechSynthesis = {getVoices: () => [], cancel() {}, speak: value => { spoken = value; }};
+  context.SpeechSynthesisUtterance = function (text) { this.text = text; };
+  player.speak("Kia ora");
+  assert.match(message, /Māori voice is currently available/);
+  assert.equal(spoken, null);
+  window.speechSynthesis.getVoices = () => [{lang: "en-NZ"}, voice];
+  player.speak("Kia ora");
+  assert.equal(spoken.lang, "mi-NZ");
+  assert.equal(spoken.voice, voice);
+});
 
 test("player stages reveal discussion, challenge, then timer-gated choices", () => {
   const {player, element} = playerHarness();

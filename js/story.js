@@ -39,6 +39,7 @@
   var feedbackSession = "";
   var lastConnectionToast = 0;
   var speechPlayback = null;
+  var speechAudioCache = new Map();
 
   function showMessage(title, message) {
     $("child-message").classList.remove("hidden");
@@ -141,7 +142,7 @@
     if (!/Player (link already in use|connection released|connection expired)/i.test(message)) return false;
     connectionBlocked = true;
     stopLocalTimer();
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    stopSpeechPlayback();
     story = null;
     var inUse = /link already in use/i.test(message);
     showMessage(inUse ? "This player link is already in use." : "Your connection has ended.",
@@ -161,7 +162,7 @@
     connectionBlocked = true;
     stopLocalTimer();
     if (poller !== null) window.clearInterval(poller);
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    stopSpeechPlayback();
     try {
       if (window.localStorage.getItem("storybridge.last-joined-token") === token) {
         window.localStorage.removeItem("storybridge.last-joined-token");
@@ -1202,58 +1203,273 @@
   function finishSpeech(playback, error) {
     if (speechPlayback !== playback) return;
     speechPlayback = null;
+    closeCloudPlayback(playback);
     resetSpeechControl(playback.control, playback);
-    if (error && error.error !== "canceled" && error.error !== "interrupted") {
-      window.StoryBridge.toast("Read aloud stopped unexpectedly. Please try again.");
+    if (error) {
+      window.StoryBridge.toast("Read aloud stopped unexpectedly. You can still read the story on screen.");
     }
+  }
+
+  function closeCloudPlayback(playback) {
+    if (playback.timeout) window.clearTimeout(playback.timeout);
+    if (playback.recorder && playback.recorder.state === "recording") playback.recorder.stop();
+    if (playback.audio) {
+      playback.audio.pause();
+      playback.audio.srcObject = null;
+      playback.audio.removeAttribute("src");
+      if (playback.audio.parentNode) playback.audio.parentNode.removeChild(playback.audio);
+    }
+    if (playback.objectUrl) URL.revokeObjectURL(playback.objectUrl);
+    if (playback.peer) playback.peer.close();
   }
 
   function stopSpeechPlayback() {
     if (!speechPlayback) return;
     var playback = speechPlayback;
     speechPlayback = null;
+    closeCloudPlayback(playback);
     resetSpeechControl(playback.control, playback);
-    window.speechSynthesis.cancel();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  }
+
+  function cloudNarrationUnavailable(control) {
+    if (control) {
+      window.StoryBridge.toast("No matching voice is installed, and cloud narration isn't available in this browser. You can still read the story.");
+    } else {
+      window.StoryBridge.toast("No matching voice is installed, and cloud narration isn't available in this browser.");
+    }
+  }
+
+  function rememberSpeechAudio(key, audio) {
+    speechAudioCache.delete(key);
+    speechAudioCache.set(key, audio);
+    while (speechAudioCache.size > 5) speechAudioCache.delete(speechAudioCache.keys().next().value);
+  }
+
+  function startCachedCloudSpeech(audioBlob, control) {
+    stopSpeechPlayback();
+    var playback = {
+      kind: "cloud",
+      control: control || null,
+      originalText: control ? control.textContent : "",
+      originalTitle: control ? control.title : "",
+      originalLabel: control ? control.getAttribute("aria-label") : null,
+      paused: false,
+      audio: null,
+      objectUrl: URL.createObjectURL(audioBlob)
+    };
+    speechPlayback = playback;
+    updateSpeechControl(playback);
+    var audio = document.createElement("audio");
+    audio.playsInline = true;
+    audio.style.display = "none";
+    audio.src = playback.objectUrl;
+    playback.audio = audio;
+    document.body.appendChild(audio);
+    audio.onended = function () { finishSpeech(playback, null); };
+    var playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(function () { finishSpeech(playback, {error: "playback"}); });
+    }
+  }
+
+  function startCloudSpeech(text, language, control) {
+    if (typeof window.RTCPeerConnection !== "function" ||
+        typeof window.MediaStream !== "function" || !client ||
+        typeof client.functions.invoke !== "function") {
+      cloudNarrationUnavailable(control);
+      return;
+    }
+    stopSpeechPlayback();
+    var playback = {
+      kind: "cloud",
+      control: control || null,
+      originalText: control ? control.textContent : "",
+      originalTitle: control ? control.title : "",
+      originalLabel: control ? control.getAttribute("aria-label") : null,
+      paused: false,
+      peer: null,
+      audio: null,
+      timeout: null,
+      responseStarted: false,
+      responseDone: false,
+      cacheKey: language + "\n" + text
+    };
+    speechPlayback = playback;
+    updateSpeechControl(playback);
+    try {
+      var peer = new window.RTCPeerConnection();
+      playback.peer = peer;
+      peer.addTransceiver("audio", {direction: "recvonly"});
+      var channel = peer.createDataChannel("oai-events");
+      peer.ontrack = function (event) {
+        if (speechPlayback !== playback) return;
+        var stream = event.streams && event.streams[0] || new window.MediaStream([event.track]);
+        var audio = document.createElement("audio");
+        audio.autoplay = true;
+        audio.playsInline = true;
+        audio.style.display = "none";
+        audio.srcObject = stream;
+        playback.audio = audio;
+        document.body.appendChild(audio);
+        if (typeof window.MediaRecorder === "function") {
+          try {
+            var recorder = new window.MediaRecorder(stream);
+            var chunks = [];
+            playback.recorder = recorder;
+            recorder.ondataavailable = function (recorded) {
+              if (recorded.data && recorded.data.size > 0) chunks.push(recorded.data);
+            };
+            recorder.onstop = function () {
+              if (!playback.responseDone || !chunks.length) return;
+              var recordedAudio = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
+              if (recordedAudio.size) rememberSpeechAudio(playback.cacheKey, recordedAudio);
+            };
+            recorder.start();
+          } catch (error) {
+            console.warn("Could not cache cloud narration audio", error);
+          }
+        }
+        audio.onended = function () { finishSpeech(playback, null); };
+        if (!playback.paused && typeof audio.play === "function") {
+          var playPromise = audio.play();
+          if (playPromise && typeof playPromise.catch === "function") {
+            playPromise.catch(function () {
+              finishSpeech(playback, {error: "playback"});
+            });
+          }
+        }
+      };
+      peer.onconnectionstatechange = function () {
+        if (speechPlayback === playback && peer.connectionState === "failed") {
+          finishSpeech(playback, {error: "connection"});
+        }
+      };
+      channel.onmessage = function (message) {
+        var event;
+        try {
+          event = JSON.parse(message.data);
+        } catch (error) {
+          finishSpeech(playback, {error: "invalid-event"});
+          return;
+        }
+        if (event.type === "session.created" || event.type === "session.updated") {
+          if (playback.responseStarted || speechPlayback !== playback) return;
+          playback.responseStarted = true;
+          channel.send(JSON.stringify({
+            type: "conversation.item.create",
+            item: {
+              type: "message",
+              role: "user",
+              content: [{type: "input_text", text: text}]
+            }
+          }));
+          channel.send(JSON.stringify({type: "response.create"}));
+        } else if (event.type === "response.done") {
+          if (event.response && event.response.status && event.response.status !== "completed") {
+            finishSpeech(playback, {error: "response"});
+            return;
+          }
+          playback.responseDone = true;
+          window.clearTimeout(playback.timeout);
+          playback.timeout = window.setTimeout(function () {
+            if (speechPlayback !== playback) return;
+            finishSpeech(playback, null);
+          }, 1500);
+        } else if (event.type === "error") {
+          finishSpeech(playback, {error: "response"});
+        }
+      };
+      playback.timeout = window.setTimeout(function () {
+        if (speechPlayback === playback && !playback.responseDone) {
+          finishSpeech(playback, {error: "timeout"});
+        }
+      }, 90000);
+      peer.createOffer().then(function (offer) {
+        if (speechPlayback !== playback) return;
+        return peer.setLocalDescription(offer).then(function () {
+          return client.functions.invoke("story-ai", {
+            body: {
+              action: "narration_session",
+              token: token,
+              connection: connection,
+              sdp: peer.localDescription.sdp,
+              text: text
+            }
+          });
+        });
+      }).then(function (result) {
+        if (speechPlayback !== playback || !result) return;
+        if (result.error) throw result.error;
+        if (!result.data || typeof result.data.sdp !== "string" || !result.data.sdp.trim()) {
+          throw new Error("Invalid narration session response.");
+        }
+        return peer.setRemoteDescription({type: "answer", sdp: result.data.sdp});
+      }).catch(function () {
+        if (speechPlayback === playback) {
+          finishSpeech(playback, {error: "request"});
+        }
+      });
+    } catch (error) {
+      finishSpeech(playback, {error: "setup"});
+    }
   }
 
   function speak(text, control) {
-    if (!("speechSynthesis" in window)) {
-      window.StoryBridge.toast("Read aloud isn't available in this browser.");
-      return;
-    }
     if (control && speechPlayback && speechPlayback.control === control) {
-      if (typeof window.speechSynthesis.pause !== "function" ||
-          typeof window.speechSynthesis.resume !== "function") {
-        window.StoryBridge.toast("Pause and resume aren't available in this browser.");
-        return;
-      }
-      if (speechPlayback.paused || window.speechSynthesis.paused) {
-        window.speechSynthesis.resume();
-        speechPlayback.paused = false;
+      if (speechPlayback.kind === "cloud") {
+        speechPlayback.paused = !speechPlayback.paused;
+        if (speechPlayback.audio) {
+          if (speechPlayback.paused) speechPlayback.audio.pause();
+          else {
+            var playback = speechPlayback;
+            var cloudPlay = playback.audio.play();
+            if (cloudPlay && typeof cloudPlay.catch === "function") {
+              cloudPlay.catch(function () { finishSpeech(playback, {error: "playback"}); });
+            }
+          }
+        }
       } else {
-        window.speechSynthesis.pause();
-        speechPlayback.paused = true;
+        if (!("speechSynthesis" in window) ||
+            typeof window.speechSynthesis.pause !== "function" ||
+            typeof window.speechSynthesis.resume !== "function") {
+          window.StoryBridge.toast("Pause and resume aren't available in this browser.");
+          return;
+        }
+        if (speechPlayback.paused || window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+          speechPlayback.paused = false;
+        } else {
+          window.speechSynthesis.pause();
+          speechPlayback.paused = true;
+        }
       }
       updateSpeechControl(speechPlayback);
       return;
     }
     if (typeof text !== "string" || !text.trim()) return;
     var language = story && story.story_language;
-    var maoriVoice = null;
-    if (language === "mi") {
-      var voices = typeof window.speechSynthesis.getVoices === "function" ?
-        window.speechSynthesis.getVoices() : [];
-      maoriVoice = voices.find(function (voice) { return /^mi(?:-|$)/i.test(voice.lang); });
-      if (!maoriVoice) {
-        window.StoryBridge.toast("No te reo Māori voice is currently available. You can still read the story.");
+    var languageTags = {en: "en", vi: "vi-VN", mi: "mi-NZ", fr: "fr-FR", es: "es-ES", it: "it-IT"};
+    var languageTag = languageTags[language] || "en";
+    var languagePrefix = languageTag.split("-")[0].toLowerCase();
+    var voices = "speechSynthesis" in window && typeof window.speechSynthesis.getVoices === "function" ?
+      window.speechSynthesis.getVoices() : [];
+    var matchingVoice = voices.find(function (voice) {
+      return typeof voice.lang === "string" && voice.lang.toLowerCase().split("-")[0] === languagePrefix;
+    });
+    if (!matchingVoice) {
+      var cacheKey = (language || "en") + "\n" + text;
+      if (speechAudioCache.has(cacheKey)) {
+        startCachedCloudSpeech(speechAudioCache.get(cacheKey), control);
         return;
       }
+      startCloudSpeech(text, language || "en", control);
+      return;
     }
     stopSpeechPlayback();
     var utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = language === "mi" ? "mi-NZ" : language === "vi" ? "vi-VN" :
-      language === "fr" ? "fr-FR" : language === "es" ? "es-ES" : language === "it" ? "it-IT" : "en";
-    if (maoriVoice) utterance.voice = maoriVoice;
+    utterance.lang = languageTag;
+    utterance.voice = matchingVoice;
     utterance.rate = 0.9;
     utterance.pitch = 1.05;
     var playback = {

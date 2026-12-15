@@ -3,16 +3,26 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const {webcrypto} = require("node:crypto");
 const {stripTypeScriptTypes} = require("node:module");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "supabase", "functions", "story-ai", "index.ts"), "utf8");
 
 function service(responses) {
   const calls = [];
+  let handler = null;
   const context = {
-    Deno: {serve() {}, env: {get: key => key === "OPENAI_API_KEY" ? "test-key" : undefined}},
-    Response, TypeError, atob, setTimeout: fn => { fn(); return 1; },
-    crypto: {randomUUID: () => "11111111-1111-4111-8111-111111111111"},
+    Deno: {
+      serve(value) { handler = value; },
+      env: {get: key => ({
+        OPENAI_API_KEY: "test-key",
+        SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_ANON_KEY: "anon-key",
+        SUPABASE_SERVICE_ROLE_KEY: "service-key"
+      })[key]}
+    },
+    Response, FormData, URL, TextEncoder, TypeError, atob, setTimeout: fn => { fn(); return 1; },
+    crypto: {subtle: webcrypto.subtle, randomUUID: () => "11111111-1111-4111-8111-111111111111"},
     console: {error() {}, warn() {}},
     fetch: async (...args) => {
       calls.push(args);
@@ -26,7 +36,10 @@ function service(responses) {
   return {
     calls,
     context,
+    handler: () => handler,
     request: vm.runInNewContext("requestOpenAi", context),
+    claimNarration: vm.runInNewContext("claimPlayerNarration", context),
+    narrationAnswer: vm.runInNewContext("createRealtimeNarrationAnswer", context),
     chapter: vm.runInNewContext("generateNextChapter", context),
     image: vm.runInNewContext("generateChapterImage", context),
     advance: vm.runInNewContext("advanceSession", context)
@@ -48,6 +61,110 @@ function moderation(flagged = false) {
 function description(text) {
   return completion(JSON.stringify({description: text}));
 }
+
+test("cloud narration rejects invalid player links before any provider request", async () => {
+  const mock = service([]);
+  const handler = mock.handler();
+  const result = await handler(new Request("https://storybridge.test/story-ai", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      action: "narration_session", token: "invalid", connection: "invalid",
+      sdp: "v=0\r\no=- offer", text: "Bonjour."
+    })
+  }));
+  assert.equal(result.status, 400);
+  assert.equal(mock.calls.length, 0);
+});
+
+test("cloud narration sessions require the active player connection and use saved story language", async () => {
+  const sessionId = "22222222-2222-4222-8222-222222222222";
+  const session = {
+    id: sessionId,
+    parent_id: "33333333-3333-4333-8333-333333333333",
+    child_token_hash: "a".repeat(64),
+    hero: "Mia",
+    hero_gender: "girl",
+    choice_override: false,
+    challenge: null,
+    challenge_solved: false,
+    concept: "A forest adventure",
+    audience: "children",
+    difficulty: "medium",
+    story_language: "fr",
+    discussion_notes: {},
+    discussion_complete: true,
+    tone: "wonder",
+    chapter_count: 1,
+    chapter: 0,
+    participant_count: 1,
+    turn_order: [0],
+    turn_position: 0,
+    last_choice_index: null,
+    dice_chapters: [],
+    started: true,
+    paused: false,
+    image_safety_paused: false,
+    remaining_seconds: 180,
+    choice_unlock_remaining: null,
+    timer_updated_at: null,
+    ended: false,
+    generated_story: {},
+    personalized_ending: false,
+    character_setup: false
+  };
+  const mock = service([
+    new Response(null, {status: 204}),
+    Response.json([{session_id: sessionId, slot: 0}]),
+    Response.json([session]),
+    Response.json([{slot: 0, label: "Mia", gender: "girl"}]),
+    new Response(null, {status: 204}),
+    new Response("v=0\r\no=- answer", {status: 201})
+  ]);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      action: "narration_session", token: "a".repeat(64), connection: "b".repeat(64),
+      sdp: "v=0\r\no=- offer", text: "Bonjour, Mia."
+    })
+  }));
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).sdp, "v=0\r\no=- answer");
+  assert.match(mock.calls[0][0], /rpc\/lock_player_connection$/);
+  assert.match(mock.calls[4][0], /rpc\/claim_player_narration$/);
+  const realtimeForm = mock.calls[5][1].body;
+  assert.match(JSON.parse(realtimeForm.get("session")).instructions, /French/);
+});
+
+test("the narration database limit is surfaced as a throttled request", async () => {
+  const mock = service([new Response(JSON.stringify({message: "Narration rate limit reached"}), {status: 400})]);
+  await assert.rejects(mock.claimNarration("a".repeat(64), "b".repeat(64)), error =>
+    error.status === 429 && /too often/.test(error.message));
+  assert.equal(mock.calls.length, 1);
+  assert.match(mock.calls[0][0], /rpc\/claim_player_narration$/);
+});
+
+test("cloud narration creates a Realtime audio session for the saved story language", async () => {
+  const mock = service([new Response("v=0\r\no=- answer", {status: 201})]);
+  const answer = await mock.narrationAnswer("v=0\r\no=- offer", "mi");
+  assert.equal(answer, "v=0\r\no=- answer");
+  assert.equal(mock.calls[0][0], "https://api.openai.com/v1/realtime/calls");
+  const form = mock.calls[0][1].body;
+  assert.equal(form.get("sdp"), "v=0\r\no=- offer");
+  const session = JSON.parse(form.get("session"));
+  assert.equal(session.model, "gpt-realtime-2.1-mini");
+  assert.deepEqual(session.output_modalities, ["audio"]);
+  assert.equal(session.max_response_output_tokens, 1200);
+  assert.match(session.instructions, /te reo Māori/);
+  assert.equal(session.audio.output.voice, "marin");
+});
+
+test("cloud narration reports provider throttling without retrying a billable request", async () => {
+  const mock = service([failure(429, "rate_limit_exceeded")]);
+  await assert.rejects(mock.narrationAnswer("v=0\r\no=- offer", "fr"), /temporarily busy/);
+  assert.equal(mock.calls.length, 1);
+});
 
 test("Vietnamese chapters retain sentence-aligned English translations", async () => {
   const mock = service([]);

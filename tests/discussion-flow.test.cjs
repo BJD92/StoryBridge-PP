@@ -91,6 +91,9 @@ function playerHarness() {
     const attributes = {};
     const node = {
       id: "", style: {}, dataset: {}, children: [], textContent: "", title: "",
+      playCalls: 0, pauseCalls: 0,
+      play() { this.playCalls++; return Promise.resolve(); },
+      pause() { this.pauseCalls++; },
       classList: {
         add: name => classes.add(name),
         remove: name => classes.delete(name),
@@ -119,12 +122,16 @@ function playerHarness() {
     return elements.get(id);
   };
   const context = {
-    window: {location: {search: ""}},
+    window: {location: {search: ""}, setTimeout, clearTimeout},
     document: {
       getElementById: element, createElement: makeElement,
       body: makeElement(), querySelector: () => makeElement()
     },
-    URLSearchParams
+    URLSearchParams,
+    URL,
+    Blob,
+    setTimeout,
+    clearTimeout
   };
   const common = fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8");
   vm.runInNewContext(common, context);
@@ -135,7 +142,9 @@ function playerHarness() {
     window.testPlayer = {
       show: function (value) { story = value; render(); },
       setStory: function (value) { story = value; },
+      setClient: function (value) { client = value; token = "a".repeat(64); connection = "b".repeat(64); },
       speak: speak,
+      stopSpeechPlayback: stopSpeechPlayback,
       readAloud: readAloud,
       restartReadAloud: restartReadAloud
     };
@@ -143,22 +152,145 @@ function playerHarness() {
   return {player: context.window.testPlayer, element, window: context.window, context};
 }
 
-test("te reo Māori read-aloud requires and selects a Māori voice", () => {
+test("te reo Māori read-aloud uses a matching device voice when installed", () => {
   const {player, window, context} = playerHarness();
   player.setStory({story_language: "mi"});
   let message = "";
   let spoken = null;
   const voice = {lang: "mi-NZ"};
   window.StoryBridge.toast = text => { message = text; };
-  window.speechSynthesis = {getVoices: () => [], cancel() {}, speak: value => { spoken = value; }};
+  window.speechSynthesis = {getVoices: () => [voice], cancel() {}, speak: value => { spoken = value; }};
   context.SpeechSynthesisUtterance = function (text) { this.text = text; };
   player.speak("Kia ora");
-  assert.match(message, /Māori voice is currently available/);
-  assert.equal(spoken, null);
-  window.speechSynthesis.getVoices = () => [{lang: "en-NZ"}, voice];
-  player.speak("Kia ora");
+  assert.equal(message, "");
   assert.equal(spoken.lang, "mi-NZ");
   assert.equal(spoken.voice, voice);
+});
+
+test("missing language voices use the authenticated cloud narration session", async () => {
+  const {player, window, context, element} = playerHarness();
+  player.setStory({story_language: "fr"});
+  window.StoryBridge.toast = () => {};
+  window.speechSynthesis = {getVoices: () => [{lang: "en-US"}], cancel() {}, speak() {}};
+  window.RTCPeerConnection = function () {
+    this.addTransceiver = () => {};
+    this.createDataChannel = () => ({send() {}, close() {}});
+    this.createOffer = async () => ({type: "offer", sdp: "v=0\r\no=- test"});
+    this.setLocalDescription = async offer => { this.localDescription = offer; };
+    this.setRemoteDescription = async answer => { this.remoteDescription = answer; };
+    this.close = () => {};
+  };
+  window.MediaStream = function () {};
+  let invocation;
+  player.setClient({functions: {invoke: async (name, options) => {
+    invocation = {name, options};
+    return {data: {sdp: "v=0\r\no=- answer"}, error: null};
+  }}});
+  context.SpeechSynthesisUtterance = function (text) { this.text = text; };
+  element("read-aloud").textContent = "🔊 Read to me";
+  player.speak("Bonjour, Mia.", element("read-aloud"));
+  for (let attempt = 0; attempt < 10 && !invocation; attempt++) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(invocation.name, "story-ai");
+  assert.equal(invocation.options.body.action, "narration_session");
+  assert.equal(invocation.options.body.token, "a".repeat(64));
+  assert.equal(invocation.options.body.connection, "b".repeat(64));
+  assert.equal(invocation.options.body.text, "Bonjour, Mia.");
+  player.stopSpeechPlayback();
+});
+
+test("cloud audio supports pause, resume, and explicit stopping", async () => {
+  const {player, window, element, context} = playerHarness();
+  player.setStory({story_language: "fr"});
+  window.StoryBridge.toast = () => {};
+  window.speechSynthesis = {getVoices: () => [], cancel() {}};
+  let peer;
+  window.RTCPeerConnection = function () {
+    peer = this;
+    this.channel = {sent: [], send(value) { this.sent.push(JSON.parse(value)); }, close() {}};
+    this.addTransceiver = () => {};
+    this.createDataChannel = () => this.channel;
+    this.createOffer = async () => ({type: "offer", sdp: "v=0\r\no=- test"});
+    this.setLocalDescription = async offer => { this.localDescription = offer; };
+    this.setRemoteDescription = async answer => {
+      this.remoteDescription = answer;
+      this.ontrack({streams: [{}], track: {}});
+    };
+    this.close = () => { this.closed = true; };
+  };
+  window.MediaStream = function () {};
+  player.setClient({functions: {invoke: async () => ({data: {sdp: "v=0\r\no=- answer"}, error: null})}});
+  const control = element("read-aloud");
+  control.textContent = "🔊 Read to me";
+  player.speak("Bonjour, Mia.", control);
+  for (let attempt = 0; attempt < 10 && (!peer || !peer.remoteDescription); attempt++) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.ok(peer.remoteDescription);
+  peer.channel.onmessage({data: JSON.stringify({type: "session.created"})});
+  assert.deepEqual(peer.channel.sent.map(event => event.type), ["conversation.item.create", "response.create"]);
+  const audio = context.document.body.children[0];
+  player.speak("Bonjour, Mia.", control);
+  assert.equal(audio.pauseCalls, 1);
+  assert.equal(control.textContent, "▶  Resume reading");
+  player.speak("Bonjour, Mia.", control);
+  assert.equal(audio.playCalls, 2);
+  assert.equal(control.textContent, "Ⅱ  Pause reading");
+  player.stopSpeechPlayback();
+  assert.equal(peer.closed, true);
+  assert.equal(control.textContent, "🔊 Read to me");
+});
+
+test("restarting cloud narration reuses its in-memory audio without another API request", async () => {
+  const {player, window, element, context} = playerHarness();
+  player.setStory({story_language: "es"});
+  window.StoryBridge.toast = () => {};
+  window.speechSynthesis = {getVoices: () => [], cancel() {}};
+  let peer;
+  window.RTCPeerConnection = function () {
+    peer = this;
+    this.channel = {send() {}, close() {}};
+    this.addTransceiver = () => {};
+    this.createDataChannel = () => this.channel;
+    this.createOffer = async () => ({type: "offer", sdp: "v=0\r\no=- test"});
+    this.setLocalDescription = async offer => { this.localDescription = offer; };
+    this.setRemoteDescription = async answer => {
+      this.remoteDescription = answer;
+      this.ontrack({streams: [{}], track: {}});
+    };
+    this.close = () => {};
+  };
+  window.MediaStream = function () {};
+  window.MediaRecorder = function () {
+    this.state = "inactive";
+    this.mimeType = "audio/webm";
+    this.start = () => { this.state = "recording"; };
+    this.stop = () => {
+      this.state = "inactive";
+      this.ondataavailable({data: new Blob(["spoken audio"])});
+      this.onstop();
+    };
+  };
+  let requests = 0;
+  player.setClient({functions: {invoke: async () => {
+    requests++;
+    return {data: {sdp: "v=0\r\no=- answer"}, error: null};
+  }}});
+  const control = element("read-aloud");
+  control.textContent = "🔊 Read to me";
+  player.speak("Hola, Mia.", control);
+  for (let attempt = 0; attempt < 10 && (!peer || !peer.remoteDescription); attempt++) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  peer.channel.onmessage({data: JSON.stringify({type: "session.created"})});
+  peer.channel.onmessage({data: JSON.stringify({type: "response.done", response: {status: "completed"}})});
+  context.document.body.children[0].onended();
+  assert.equal(requests, 1);
+  player.speak("Hola, Mia.", control);
+  assert.equal(requests, 1);
+  assert.match(context.document.body.children[1].src, /^blob:/);
+  player.stopSpeechPlayback();
 });
 
 test("French, Spanish, and Italian read-aloud use the selected language voice", () => {
@@ -166,7 +298,8 @@ test("French, Spanish, and Italian read-aloud use the selected language voice", 
   const expected = {fr: "fr-FR", es: "es-ES", it: "it-IT"};
   let spoken = null;
   window.StoryBridge.toast = () => {};
-  window.speechSynthesis = {getVoices: () => [], cancel() {}, speak: value => { spoken = value; }};
+  window.speechSynthesis = {getVoices: () => Object.values(expected).map(lang => ({lang})),
+    cancel() {}, speak: value => { spoken = value; }};
   context.SpeechSynthesisUtterance = function (text) { this.text = text; };
   for (const language of Object.keys(expected)) {
     player.setStory({story_language: language});
@@ -187,7 +320,7 @@ test("the story reader pauses, resumes, and restarts in the selected story langu
     speak(utterance) { utterances.push(utterance); }
   };
   window.StoryBridge.toast = () => {};
-  window.speechSynthesis = synthesis;
+  window.speechSynthesis = Object.assign(synthesis, {getVoices: () => [{lang: "fr-FR"}]});
   element("read-aloud").textContent = "🔊  Read to me";
   context.SpeechSynthesisUtterance = function (text) { this.text = text; };
   player.setStory({

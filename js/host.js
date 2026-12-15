@@ -159,7 +159,7 @@
       }
       var values = {
         hero: participants[0].name, hero_gender: participants[0].gender, participants: participants,
-        concept: currentSession.concept, audience: currentSession.audience, tone: currentSession.tone,
+        concept: currentSession.concept, audience: currentSession.audience, difficulty: currentSession.difficulty || "medium", tone: currentSession.tone,
         chapter_count: Number(currentSession.chapter_count), personalized_ending: currentSession.personalized_ending
       };
       generated = await generateStory(values, sessionId);
@@ -641,6 +641,7 @@
       hero_gender: participants[0].gender,
       concept: $("concept").value.trim() || window.StoryBridge.defaultConcept,
       audience: $("story-audience").value,
+      difficulty: $("story-difficulty").value,
       tone: $("story-tone").value,
       chapter_count: count,
       challenge_count: getChallengeCount(count),
@@ -676,6 +677,7 @@
         hero_gender: values.hero_gender,
         concept: values.concept,
         audience: values.audience,
+        difficulty: values.difficulty,
         tone: values.tone,
         chapter_count: values.chapter_count,
         personalized_ending: values.personalized_ending
@@ -751,6 +753,7 @@
         firstGenderInput ? firstGenderInput.value : currentSession.hero_gender,
       concept: $("concept").value.trim() || window.StoryBridge.defaultConcept,
       audience: $("story-audience").value,
+      difficulty: $("story-difficulty").value,
       tone: $("story-tone").value,
       challenge_count: Number($("challenge-count-input").value) + (Number($("scramble-count-input").value) || 0),
       scramble_count: Number($("scramble-count-input").value) || 0,
@@ -760,6 +763,7 @@
     });
     var changed = draft.hero !== currentSession.hero || draft.concept !== currentSession.concept ||
       draft.hero_gender !== currentSession.hero_gender || draft.audience !== currentSession.audience ||
+      draft.difficulty !== (currentSession.difficulty || "medium") ||
       draft.tone !== currentSession.tone || draft.challenge_count !== currentSession.challenge_count ||
       draft.scramble_count !== Number(currentSession.scramble_count || 0) ||
       draft.challenge_source !== (currentSession.challenge_source || "builtin") ||
@@ -1302,6 +1306,9 @@
     if (!currentSession || currentSession.id !== story.id) {
       characterGenerationFailed = false;
       characterStatus = "";
+      $("story-audience").value = story.audience;
+      $("story-difficulty").value = story.difficulty || "medium";
+      updateDifficultyGuide();
     }
     currentSession = story;
     renderStoryTwist();
@@ -1695,6 +1702,7 @@
         hero_gender: values.hero_gender,
         concept: values.concept,
         audience: values.audience,
+        difficulty: values.difficulty,
         tone: values.tone,
         chapter_count: values.chapter_count,
         challenge_count: values.challenge_count,
@@ -2448,10 +2456,17 @@
   $("story-tone").addEventListener("change", function () {
     previewDraft();
   });
+  function updateDifficultyGuide() {
+    $("difficulty-guide").textContent = $("story-audience").value === "adult" ?
+      "Adults: Easy is gentle, Medium is moderate, Hard is more demanding." :
+      "Children: Easy ages 5–7, Medium ages 8–10, Hard ages 11+. These are guides, not limits.";
+  }
   $("story-audience").addEventListener("change", function () {
+    updateDifficultyGuide();
     updateParticipantFields();
     previewDraft();
   });
+  $("story-difficulty").addEventListener("change", previewDraft);
   $("character-setup").addEventListener("change", updateParticipantFields);
   $("child-count-input").addEventListener("input", function () {
     playersConfirmed = false;

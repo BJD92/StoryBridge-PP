@@ -49,6 +49,27 @@ function description(text) {
   return completion(JSON.stringify({description: text}));
 }
 
+test("AI challenge generation uses the saved audience and difficulty", async () => {
+  const chapter = {title: "Start", scene: "Alice explores.", activity: "Why?", choices: ["Go", "Stay"]};
+  const mock = service([new Response(JSON.stringify([{
+    concept: "A quest", audience: "children", difficulty: "hard", chapter: 0, chapter_count: 2,
+    generated_story: {chapters: [chapter], choice_history: []}
+  }]))]);
+  mock.context.URL = URL;
+  mock.context.crypto.getRandomValues = values => values.fill(0);
+  vm.runInNewContext(`
+    getSupabaseConfig = () => ({url: "https://example.test", serviceKey: "test"});
+    challengeRpc = async name => name === "claim_ai_challenge" ?
+      {claimed: true, generation_id: "job"} : {applied: true};
+    generateJson = async prompt => {
+      capturedPrompt = prompt;
+      return {question: "Which?", options: ["One", "Two", "Three"], correct_index: 0};
+    };
+  `, mock.context);
+  await vm.runInNewContext("generateChallenge", mock.context)("session", "challenge", "owner");
+  assert.match(mock.context.capturedPrompt, /aged 11 and over/);
+});
+
 test("temporary provider failures are retried once", async () => {
   const mock = service([failure(429, "rate_limit_exceeded", {"retry-after": "0"}), completion("{}")]);
   const result = await mock.request("https://example.test", {method: "POST", body: "{}"}, "story generation");

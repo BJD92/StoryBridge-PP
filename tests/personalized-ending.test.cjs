@@ -13,6 +13,17 @@ const initialPrompt = vm.runInNewContext("initialPrompt", context);
 const validateStory = vm.runInNewContext("validateStory", context);
 const storyImagePrompt = vm.runInNewContext("storyImagePrompt", context);
 
+test("difficulty guides the opening and subsequent chapters for the selected audience", () => {
+  const players = [{name: "Alice", gender: "girl"}];
+  assert.match(initialPrompt(players, "A quest", "children", "wonder", 3, false, "easy"), /ages 5 to 7/);
+  assert.match(initialPrompt(players, "A quest", "adult", "wonder", 3, false, "hard"), /demanding multi-step/);
+  const adventure = session(false);
+  adventure.difficulty = "hard";
+  assert.match(prompt(adventure, story(), "Cross", "Alice", undefined), /aged 11 and over/);
+  delete adventure.difficulty;
+  assert.match(prompt(adventure, story(), "Cross", "Alice", undefined), /ages 8 to 10/);
+});
+
 function session(personalized) {
   return {
     chapter: 1, chapter_count: 3, personalized_ending: personalized,

@@ -160,6 +160,8 @@ test("cloud narration creates a Realtime audio session for the saved story langu
   assert.equal(Object.hasOwn(session, "max_response_output_tokens"), false);
   assert.match(session.instructions, /te reo Māori/);
   assert.equal(session.audio.output.voice, "marin");
+  assert.equal(session.audio.output.speed, 0.9);
+  assert.match(session.instructions, /natural pauses/);
 });
 
 test("cloud narration reports provider throttling without retrying a billable request", async () => {
@@ -236,6 +238,30 @@ test("French, Spanish, and Italian chapters request the chosen language and keep
   assert.equal(isStoryLanguage("xx"), false);
 });
 
+test("copied choice translations are rechecked without changing valid shared words", async () => {
+  const chapter = {title: "Te ngahere", scene: "Ka haere a Mia ki te ngahere.", activity: "He aha tō whakaaro?",
+    choices: ["Haere tonu", "Mia"]};
+  const english = {title: "The forest", sentences: [{source: chapter.scene, translation: "Mia goes into the forest."}],
+    activity: "What do you think?", choices: ["Haere tonu", "Mia"]};
+  const mock = service([completion(JSON.stringify(chapter)), completion(JSON.stringify(english)),
+    completion(JSON.stringify({translations: ["Keep going", "Mia"]}))]);
+  const generated = await mock.chapter("Create a story.", ["Mia"], "children", 2, "mi");
+  assert.deepEqual(Array.from(generated.english.choices), ["Keep going", "Mia"]);
+  const checkPrompt = JSON.parse(mock.calls[2][1].body).messages[1].content;
+  assert.match(checkPrompt, /correct English/);
+  assert.match(checkPrompt, /Haere tonu/);
+});
+
+test("matching numeric answers need no translation recheck and malformed rechecks fail", async () => {
+  const mock = service([]);
+  const recheck = vm.runInNewContext("recheckMatchingTranslations", mock.context);
+  const numeric = await recheck(["1", "2"], ["1", "2"], "children", "mi");
+  assert.deepEqual(Array.from(numeric), ["1", "2"]);
+  assert.equal(mock.calls.length, 0);
+  vm.runInNewContext("generateJson = async () => ({translations: []})", mock.context);
+  await assert.rejects(recheck(["Haere tonu"], ["Haere tonu"], "children", "mi"), /could not be checked/);
+});
+
 test("AI challenge generation uses the saved audience and difficulty", async () => {
   const chapter = {title: "Start", scene: "Alice explores.", activity: "Why?", choices: ["Go", "Stay"]};
   const mock = service([new Response(JSON.stringify([{
@@ -308,6 +334,33 @@ test("te reo Māori AI challenges request Māori and preserve English option pai
   assert.match(mock.context.capturedPrompt, /te reo Māori/);
   assert.equal(mock.context.savedPuzzle.options[mock.context.savedPuzzle.correct_index], "Tahi");
   assert.equal(mock.context.savedPuzzle.english.options[mock.context.savedPuzzle.correct_index], "One");
+});
+
+test("copied AI challenge translations are rechecked before answers are shuffled", async () => {
+  const chapter = {title: "Start", scene: "Alice explores.", activity: "Why?", choices: ["Go", "Stay"]};
+  const mock = service([Response.json([{
+    concept: "A quest", audience: "children", difficulty: "medium", story_language: "mi", chapter: 0,
+    chapter_count: 2, generated_story: {chapters: [chapter], choice_history: []}
+  }])]);
+  mock.context.crypto.getRandomValues = values => values.fill(0);
+  vm.runInNewContext(`
+    getSupabaseConfig = () => ({url: "https://example.test", serviceKey: "test"});
+    challengeRpc = async (name, args) => {
+      if (name === "claim_ai_challenge") return {claimed: true, generation_id: "job"};
+      savedPuzzle = args.p_puzzle;
+      return {applied: true};
+    };
+    generateJson = async prompt => {
+      if (prompt.startsWith("Check")) return {translations: ["Which number?", "One", "Two", "Three"]};
+      if (prompt.startsWith("Translate")) return {question: "He aha te tau?", options: ["Tahi", "Rua", "Toru"]};
+      return {question: "He aha te tau?", options: ["Tahi", "Rua", "Toru"], correct_index: 0};
+    };
+  `, mock.context);
+  await vm.runInNewContext("generateChallenge", mock.context)("session", "challenge", "owner");
+  const saved = mock.context.savedPuzzle;
+  assert.equal(saved.english.question, "Which number?");
+  assert.equal(saved.options[saved.correct_index], "Tahi");
+  assert.equal(saved.english.options[saved.correct_index], "One");
 });
 
 test("French, Spanish, and Italian AI challenges keep English answers paired after shuffling", async () => {

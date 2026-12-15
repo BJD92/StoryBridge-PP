@@ -185,6 +185,7 @@ test("te reo Māori read-aloud uses a matching device voice when installed", () 
   assert.equal(message, "");
   assert.equal(spoken.lang, "mi-NZ");
   assert.equal(spoken.voice, voice);
+  assert.equal(spoken.rate, 0.8);
 });
 
 test("a device voice error falls back to cloud narration", async () => {

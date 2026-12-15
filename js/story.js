@@ -1582,7 +1582,7 @@
     var utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = languageTag;
     utterance.voice = matchingVoice;
-    utterance.rate = 0.9;
+    utterance.rate = 0.8;
     utterance.pitch = 1.05;
     var playback = {
       kind: "device",

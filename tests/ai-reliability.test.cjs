@@ -155,7 +155,7 @@ test("cloud narration creates a Realtime audio session for the saved story langu
   const session = JSON.parse(form.get("session"));
   assert.equal(session.model, "gpt-realtime-2.1-mini");
   assert.deepEqual(session.output_modalities, ["audio"]);
-  assert.equal(session.max_response_output_tokens, 1200);
+  assert.equal(session.max_response_output_tokens, 4096);
   assert.match(session.instructions, /te reo Māori/);
   assert.equal(session.audio.output.voice, "marin");
 });

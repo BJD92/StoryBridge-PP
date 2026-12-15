@@ -167,6 +167,45 @@ test("te reo Māori read-aloud uses a matching device voice when installed", () 
   assert.equal(spoken.voice, voice);
 });
 
+test("a device voice error falls back to cloud narration", async () => {
+  const {player, window, context} = playerHarness();
+  player.setStory({story_language: "fr"});
+  const messages = [];
+  window.StoryBridge.toast = text => { messages.push(text); };
+  let utterance;
+  window.speechSynthesis = {
+    getVoices: () => [{lang: "fr-FR"}],
+    cancel() {},
+    speak(value) { utterance = value; }
+  };
+  window.RTCPeerConnection = function () {
+    this.addTransceiver = () => {};
+    this.createDataChannel = () => ({send() {}, close() {}});
+    this.createOffer = async () => ({type: "offer", sdp: "v=0\r\no=- test"});
+    this.setLocalDescription = async offer => { this.localDescription = offer; };
+    this.setRemoteDescription = async answer => { this.remoteDescription = answer; };
+    this.close = () => {};
+  };
+  window.MediaStream = function () {};
+  let invocation;
+  player.setClient({functions: {invoke: async (_name, options) => {
+    invocation = options;
+    return {data: {sdp: "v=0\r\no=- answer"}, error: null};
+  }}});
+  context.SpeechSynthesisUtterance = function (text) { this.text = text; };
+  player.speak("Bonjour, Mia.");
+  utterance.onerror({error: "interrupted"});
+  assert.equal(messages.length, 0);
+  assert.equal(invocation, undefined);
+  player.speak("Bonjour, Mia.");
+  utterance.onerror({error: "voice-unavailable"});
+  for (let attempt = 0; attempt < 10 && !invocation; attempt++) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(invocation.body.action, "narration_session");
+  assert.equal(invocation.body.text, "Bonjour, Mia.");
+});
+
 test("missing language voices use the authenticated cloud narration session", async () => {
   const {player, window, context, element} = playerHarness();
   player.setStory({story_language: "fr"});
@@ -197,6 +236,71 @@ test("missing language voices use the authenticated cloud narration session", as
   assert.equal(invocation.options.body.token, "a".repeat(64));
   assert.equal(invocation.options.body.connection, "b".repeat(64));
   assert.equal(invocation.options.body.text, "Bonjour, Mia.");
+  player.stopSpeechPlayback();
+});
+
+test("browser autoplay restrictions keep cloud narration resumable", async () => {
+  const {player, window, element, context} = playerHarness();
+  player.setStory({story_language: "fr"});
+  const messages = [];
+  window.StoryBridge.toast = text => { messages.push(text); };
+  window.speechSynthesis = {getVoices: () => [], cancel() {}};
+  let peer;
+  window.RTCPeerConnection = function () {
+    peer = this;
+    this.channel = {send() {}, close() {}};
+    this.addTransceiver = () => {};
+    this.createDataChannel = () => this.channel;
+    this.createOffer = async () => ({type: "offer", sdp: "v=0\r\no=- test"});
+    this.setLocalDescription = async offer => { this.localDescription = offer; };
+    this.setRemoteDescription = async answer => {
+      this.remoteDescription = answer;
+      this.ontrack({streams: [{}], track: {}});
+    };
+    this.close = () => {};
+  };
+  window.MediaStream = function () {};
+  window.MediaRecorder = function () {
+    this.state = "inactive";
+    this.mimeType = "audio/webm";
+    this.start = () => { this.state = "recording"; };
+    this.stop = () => {
+      this.state = "inactive";
+      this.ondataavailable({data: new Blob(["spoken audio"])});
+      this.onstop();
+    };
+  };
+  let audio;
+  let playAttempts = 0;
+  const createElement = context.document.createElement;
+  context.document.createElement = function (name) {
+    audio = createElement(name);
+    if (name === "audio") {
+      audio.play = function () {
+        playAttempts++;
+        return playAttempts === 1 ?
+          Promise.reject(Object.assign(new Error("Playback requires a user gesture"), {name: "NotAllowedError"})) :
+          Promise.resolve();
+      };
+    }
+    return audio;
+  };
+  player.setClient({functions: {invoke: async () => ({data: {sdp: "v=0\r\no=- answer"}, error: null})}});
+  const control = element("read-aloud");
+  control.textContent = "🔊 Read to me";
+  player.speak("Bonjour, Mia.", control);
+  for (let attempt = 0; attempt < 10 && (!peer || !peer.remoteDescription); attempt++) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(control.textContent, "▶  Resume reading");
+  assert.match(messages.join(" "), /Tap Resume reading/);
+  peer.channel.onmessage({data: JSON.stringify({type: "response.done", response: {status: "completed"}})});
+  assert.equal(control.textContent, "▶  Resume reading");
+  player.speak("Bonjour, Mia.", control);
+  assert.equal(playAttempts, 2);
+  assert.match(audio.src, /^blob:/);
+  assert.equal(control.textContent, "Ⅱ  Pause reading");
   player.stopSpeechPlayback();
 });
 

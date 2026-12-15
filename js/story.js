@@ -1202,17 +1202,64 @@
 
   function finishSpeech(playback, error) {
     if (speechPlayback !== playback) return;
+    if (error && playback.kind === "device" &&
+        (error.error === "canceled" || error.error === "interrupted")) {
+      error = null;
+    }
+    if (error && playback.kind === "device") {
+      speechPlayback = null;
+      resetSpeechControl(playback.control, playback);
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      startCloudSpeech(playback.text, playback.language, playback.control);
+      return;
+    }
+    var playError = error && (error.cause || error);
+    if (error && playback.kind === "cloud" && playback.audio &&
+        playError && playError.name === "NotAllowedError") {
+      playback.paused = true;
+      if (playback.responseDone && playback.timeout) {
+        window.clearTimeout(playback.timeout);
+        playback.timeout = null;
+      }
+      updateSpeechControl(playback);
+      window.StoryBridge.toast("Your browser blocked audio playback. Tap Resume reading to try again.");
+      return;
+    }
     speechPlayback = null;
     closeCloudPlayback(playback);
     resetSpeechControl(playback.control, playback);
     if (error) {
+      console.warn("Narration playback failed", {
+        kind: playback.kind || "device",
+        reason: error.error || null,
+        status: error.status || null,
+        name: playError && playError.name || null,
+        message: playError && playError.message || error.message || null
+      });
       window.StoryBridge.toast("Read aloud stopped unexpectedly. You can still read the story on screen.");
     }
   }
 
+  function playCloudAudio(playback) {
+    var playPromise = playback.audio.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(function (error) {
+        finishSpeech(playback, {error: "playback", cause: error});
+      });
+    }
+  }
+
+  function scheduleCloudFinish(playback) {
+    if (!playback.responseDone || playback.paused) return;
+    if (playback.timeout) window.clearTimeout(playback.timeout);
+    playback.timeout = window.setTimeout(function () {
+      if (speechPlayback === playback && !playback.paused) finishSpeech(playback, null);
+    }, 1500);
+  }
+
   function closeCloudPlayback(playback) {
     if (playback.timeout) window.clearTimeout(playback.timeout);
-    if (playback.recorder && playback.recorder.state === "recording") playback.recorder.stop();
+    stopCloudRecording(playback);
     if (playback.audio) {
       playback.audio.pause();
       playback.audio.srcObject = null;
@@ -1221,6 +1268,10 @@
     }
     if (playback.objectUrl) URL.revokeObjectURL(playback.objectUrl);
     if (playback.peer) playback.peer.close();
+  }
+
+  function stopCloudRecording(playback) {
+    if (playback.recorder && playback.recorder.state === "recording") playback.recorder.stop();
   }
 
   function stopSpeechPlayback() {
@@ -1267,10 +1318,7 @@
     playback.audio = audio;
     document.body.appendChild(audio);
     audio.onended = function () { finishSpeech(playback, null); };
-    var playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === "function") {
-      playPromise.catch(function () { finishSpeech(playback, {error: "playback"}); });
-    }
+    playCloudAudio(playback);
   }
 
   function startCloudSpeech(text, language, control) {
@@ -1332,12 +1380,7 @@
         }
         audio.onended = function () { finishSpeech(playback, null); };
         if (!playback.paused && typeof audio.play === "function") {
-          var playPromise = audio.play();
-          if (playPromise && typeof playPromise.catch === "function") {
-            playPromise.catch(function () {
-              finishSpeech(playback, {error: "playback"});
-            });
-          }
+          playCloudAudio(playback);
         }
       };
       peer.onconnectionstatechange = function () {
@@ -1366,18 +1409,31 @@
           }));
           channel.send(JSON.stringify({type: "response.create"}));
         } else if (event.type === "response.done") {
-          if (event.response && event.response.status && event.response.status !== "completed") {
-            finishSpeech(playback, {error: "response"});
+          var responseStatus = event.response && event.response.status;
+          var incompleteReason = event.response && event.response.status_details &&
+            event.response.status_details.reason;
+          if (responseStatus === "incomplete" && incompleteReason === "max_output_tokens") {
+            console.warn("Cloud narration reached its configured length limit");
+            window.StoryBridge.toast("Narration reached its length limit. The remaining text is still on screen.");
+          } else if (responseStatus && responseStatus !== "completed") {
+            finishSpeech(playback, {
+              error: "response",
+              status: responseStatus,
+              message: incompleteReason
+            });
             return;
           }
           playback.responseDone = true;
+          stopCloudRecording(playback);
           window.clearTimeout(playback.timeout);
-          playback.timeout = window.setTimeout(function () {
-            if (speechPlayback !== playback) return;
-            finishSpeech(playback, null);
-          }, 1500);
+          playback.timeout = null;
+          scheduleCloudFinish(playback);
         } else if (event.type === "error") {
-          finishSpeech(playback, {error: "response"});
+          finishSpeech(playback, {
+            error: "response",
+            name: event.error && event.error.code,
+            message: event.error && event.error.message
+          });
         }
       };
       playback.timeout = window.setTimeout(function () {
@@ -1405,9 +1461,9 @@
           throw new Error("Invalid narration session response.");
         }
         return peer.setRemoteDescription({type: "answer", sdp: result.data.sdp});
-      }).catch(function () {
+      }).catch(function (error) {
         if (speechPlayback === playback) {
-          finishSpeech(playback, {error: "request"});
+          finishSpeech(playback, {error: "request", cause: error});
         }
       });
     } catch (error) {
@@ -1418,16 +1474,30 @@
   function speak(text, control) {
     if (control && speechPlayback && speechPlayback.control === control) {
       if (speechPlayback.kind === "cloud") {
+        if (speechPlayback.paused && speechPlayback.responseDone &&
+            speechAudioCache.has(speechPlayback.cacheKey)) {
+          startCachedCloudSpeech(speechAudioCache.get(speechPlayback.cacheKey), control);
+          return;
+        }
         speechPlayback.paused = !speechPlayback.paused;
         if (speechPlayback.audio) {
-          if (speechPlayback.paused) speechPlayback.audio.pause();
-          else {
-            var playback = speechPlayback;
-            var cloudPlay = playback.audio.play();
-            if (cloudPlay && typeof cloudPlay.catch === "function") {
-              cloudPlay.catch(function () { finishSpeech(playback, {error: "playback"}); });
+          if (speechPlayback.paused) {
+            speechPlayback.audio.pause();
+            if (speechPlayback.responseDone && speechPlayback.timeout) {
+              window.clearTimeout(speechPlayback.timeout);
+              speechPlayback.timeout = null;
             }
           }
+          else {
+            var playback = speechPlayback;
+            playCloudAudio(playback);
+            scheduleCloudFinish(playback);
+          }
+        } else if (speechPlayback.paused && speechPlayback.responseDone && speechPlayback.timeout) {
+          window.clearTimeout(speechPlayback.timeout);
+          speechPlayback.timeout = null;
+        } else if (!speechPlayback.paused) {
+          scheduleCloudFinish(speechPlayback);
         }
       } else {
         if (!("speechSynthesis" in window) ||
@@ -1473,7 +1543,10 @@
     utterance.rate = 0.9;
     utterance.pitch = 1.05;
     var playback = {
+      kind: "device",
       utterance: utterance,
+      text: text,
+      language: language || "en",
       control: control || null,
       originalText: control ? control.textContent : "",
       originalTitle: control ? control.title : "",

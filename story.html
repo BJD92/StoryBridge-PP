@@ -7,13 +7,13 @@
   <meta name="referrer" content="no-referrer">
   <title>StoryBridge Play - Player Adventure</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=reference1">
+  <link rel="stylesheet" href="styles.css?v=player-ribbon1">
   <script src="js/service-status.js?v=3" defer></script>
-  <script src="js/reference-viewer.js?v=1" defer></script>
+  <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=setup1" defer></script>
-  <script src="js/story.js?v=reviews2" defer></script>
+  <script src="js/story.js?v=player-ribbon1" defer></script>
 </head>
 <body class="child-body dark-theme">
   <header class="topbar child-topbar">
@@ -26,7 +26,8 @@
     </div>
     <div class="topbar-tools">
       <button type="button" class="text-size-button" id="text-size" aria-label="Change text size" title="Change text size">Aa</button>
-      <div class="timer" id="timer-pill" aria-label="Adventure timer"><span class="timer-dot" id="timer-dot"></span><strong id="timer-display">30:00</strong><span id="timer-caption">to play</span></div>
+      <div class="timer hidden" id="timer-pill" aria-label="Adventure timer"><span class="timer-dot" id="timer-dot"></span><strong id="timer-display">30:00</strong><span id="timer-caption">to play</span></div>
+      <a class="button button-outline" href="language-device-help.html?from=player" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
       <section class="service-status" aria-label="Service status">
         <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>
         <details id="service-status-fallback">

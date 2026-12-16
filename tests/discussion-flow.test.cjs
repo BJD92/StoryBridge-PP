@@ -727,6 +727,23 @@ test("the story reader pauses, resumes, and restarts in the selected story langu
   assert.equal(element("read-aloud").textContent, "🔊  Read to me");
 });
 
+test("the player timer appears for a current adventure and disappears when it ends", () => {
+  const {player, element} = playerHarness();
+  const session = {
+    id: "session", started: false, ended: false, chapter: 0, chapter_count: 2,
+    remaining_seconds: 360, discussion_complete: false, challenge: null
+  };
+  for (const [started, paused] of [[false, true], [true, false], [true, true]]) {
+    session.started = started;
+    session.paused = paused;
+    player.show(session);
+    assert.equal(element("timer-pill").classList.contains("hidden"), false);
+  }
+  session.ended = true;
+  player.show(session);
+  assert.equal(element("timer-pill").classList.contains("hidden"), true);
+});
+
 test("player stages reveal discussion, challenge, then timer-gated choices", () => {
   const {player, element} = playerHarness();
   const session = {

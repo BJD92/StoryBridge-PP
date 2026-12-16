@@ -31,7 +31,7 @@ function viewer(supportsDialog = true, confirmResult = false) {
     querySelectorAll() { return [link]; }
   };
   vm.runInNewContext(script("reference-viewer.js"), { document, window: { confirm: () => confirmResult }, URL });
-  return { link, dialog, frame, title, back };
+  return { link, dialog, frame, title, back, events };
 }
 
 function click(overrides = {}) {
@@ -52,6 +52,11 @@ test("reference panel preserves the page and returns focus to its link", () => {
   assert.equal(app.dialog.open, false);
   assert.equal(app.frame.src, "about:blank");
   assert.equal(app.link.focused, true);
+  app.link.click(click());
+  let prevented = false;
+  app.events.keydown({ key: "Escape", preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(app.dialog.open, false);
 });
 
 test("unsupported dialogs warn before leaving; modified clicks retain browser behavior", () => {
@@ -88,4 +93,14 @@ test("reference pages return to their source and reject unknown destinations", (
   assert.deepEqual(embedded.classes, ["reference-embedded"]);
   assert.equal(run("?from=__proto__&embedded=1", false).links[0].href, "index.html");
   assert.deepEqual(run("?embedded=1", false).classes, []);
+});
+
+test("language and device help opens from each requested page without leaving it", () => {
+  for (const [page, source] of [["index.html", "home"], ["host.html", "studio"], ["story.html", "player"]]) {
+    const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
+    const header = html.slice(html.indexOf('<header class="topbar'), html.indexOf("<main"));
+    assert.ok(header.includes(`href="language-device-help.html?from=${source}" data-reference-title="Language &amp; Device Help"`), page);
+    assert.match(html, /js\/reference-viewer\.js\?v=2/);
+    assert.match(html, /id="reference-dialog"/);
+  }
 });

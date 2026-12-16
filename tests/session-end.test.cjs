@@ -78,6 +78,7 @@ test("a manually released connection still offers reconnection instead of ending
   assert.equal(player.window.destination, undefined);
   assert.equal(player.values.get("storybridge.last-joined-token"), token);
   assert.equal(player.element("retry-connection").classList.contains("hidden"), false);
+  assert.equal(player.element("timer-pill").classList.contains("hidden"), true);
 });
 
 test("storage failure shows a useful ending message rather than hiding the code form", async () => {
@@ -85,4 +86,5 @@ test("storage failure shows a useful ending message rather than hiding the code 
   assert.equal(player.window.destination, undefined);
   assert.match(player.element("child-message.lead").textContent, /browser storage/i);
   assert.equal(player.element("join-form").classList.contains("hidden"), false);
+  assert.equal(player.element("timer-pill").classList.contains("hidden"), true);
 });

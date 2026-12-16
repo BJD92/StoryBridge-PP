@@ -549,7 +549,6 @@ body.landing .landing-footer { color: #e5e0ff; text-shadow: 0 1px 8px rgba(8, 7,
   .brand { font-size: 15px; }
   .brand-mark { width: 32px; height: 32px; flex-basis: 32px; }
   .brand small { max-width: 100px; font-size: 8px; letter-spacing: .02em; }
-  .child-topbar .timer { gap: 5px; padding: 8px; font-size: 10px; }
   .topbar .button { padding: 10px 11px; }
   .secure-chip { font-size: 10px; }
   .top-actions .secure-chip { display: none; }
@@ -710,6 +709,12 @@ body#parent-page:has(#studio.hidden) .page-main { flex: 1 0 auto; min-height: au
 /* Friendlier player extras */
 .topbar-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; min-width: 0; gap: 8px; }
 .text-size-button { min-width: 44px; min-height: 40px; padding: 0 10px; border-radius: 12px; border: 1px solid #70639e; background: #29234f; color: #fff0a5; font: 800 var(--button-text-size)/1 Georgia, serif; cursor: pointer; }
+.child-topbar .topbar-tools > .button,
+.child-topbar .text-size-button,
+.child-topbar .timer,
+.child-topbar .service-status-trigger,
+.child-topbar .service-status summary { min-height: 44px; padding: 12px; font-size: var(--button-text-size); line-height: 1.2; }
+.child-topbar .timer { white-space: nowrap; }
 body.text-large { --button-text-size: 17px; }
 body.text-xlarge { --button-text-size: 20px; }
 body.text-large .child-narrative { font-size: 21px; }

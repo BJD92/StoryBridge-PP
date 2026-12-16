@@ -27,6 +27,12 @@
   });
 
   back.addEventListener("click", function () { dialog.close(); });
+  dialog.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dialog.close();
+    }
+  });
   dialog.addEventListener("close", function () {
     frame.src = "about:blank";
     if (opener) opener.focus();

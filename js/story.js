@@ -44,6 +44,7 @@
   var speechAudioCache = new Map();
 
   function showMessage(title, message) {
+    $("timer-pill").classList.add("hidden");
     $("child-message").classList.remove("hidden");
     $("child-message").querySelector("h1").textContent = title;
     $("child-message").querySelector(".lead").textContent = message;
@@ -162,6 +163,7 @@
 
   function returnToJoin() {
     connectionBlocked = true;
+    $("timer-pill").classList.add("hidden");
     stopLocalTimer();
     if (poller !== null) window.clearInterval(poller);
     stopSpeechPlayback();
@@ -473,6 +475,7 @@
     var scene = window.StoryBridge.sceneForChapter(story, chapter);
     $("child-message").classList.add("hidden");
     $("child-story").classList.remove("hidden");
+    $("timer-pill").classList.toggle("hidden", Boolean(story.ended));
     document.body.classList.toggle("adult-audience", adultAudience);
     var characterPending = Boolean(story.character_setup && !story.started && !story.ended && !story.generated_story);
     document.body.classList.toggle("character-setup", characterPending);
@@ -1827,7 +1830,6 @@
     client = window.StoryBridge.getClient();
     if (!token || !/^[a-f0-9]{64}$/i.test(token)) {
       showMessage("Ready for an adventure?", "Ask your Game Master for your private player code.");
-      $("timer-pill").classList.add("hidden");
       $("join-form").classList.remove("hidden");
       var savedToken = window.localStorage.getItem("storybridge.last-joined-token") || "";
       $("resume-adventure").classList.toggle("hidden", !/^[a-f0-9]{64}$/.test(savedToken));

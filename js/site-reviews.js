@@ -1,0 +1,241 @@
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var client = null;
+  var authVersion = 0;
+  var admin = false;
+  var busy = false;
+  var feedbackBusy = false;
+
+  function reviewCard(review) {
+    var item = document.createElement("article");
+    item.className = "review-entry";
+    var stars = document.createElement("strong");
+    stars.className = "review-stars";
+    stars.textContent = "★".repeat(review.rating) + "☆".repeat(5 - review.rating);
+    stars.setAttribute("aria-label", review.rating + " out of 5 stars");
+    var name = document.createElement("strong");
+    name.textContent = " " + review.first_name + " " + review.last_initial + ".";
+    var comment = document.createElement("p");
+    comment.textContent = review.comment;
+    item.append(stars, name, comment);
+    return item;
+  }
+
+  async function loadPublicReviews() {
+    var target = $("public-reviews");
+    if (!target) return;
+    try {
+      var result = await client.rpc("public_site_reviews");
+      if (result.error) throw result.error;
+      if (!Array.isArray(result.data)) throw new Error("Invalid reviews response.");
+      target.replaceChildren();
+      if ($("review-navigation")) $("review-navigation").classList.toggle("hidden", result.data.length < 2);
+      if (!result.data.length) {
+        target.textContent = "No reviews have been approved yet.";
+        return;
+      }
+      result.data.forEach(function (review) { target.appendChild(reviewCard(review)); });
+    } catch (error) {
+      console.error("Could not load site reviews", error);
+      if ($("review-navigation")) $("review-navigation").classList.add("hidden");
+      target.textContent = "Reviews couldn't be loaded. Please try again later.";
+    }
+  }
+
+  async function loadAdminReviews() {
+    if (!admin) return;
+    var version = authVersion;
+    var message = $("review-admin-message");
+    message.textContent = "Loading reviews...";
+    try {
+      var result = await client.rpc("admin_site_reviews");
+      if (version !== authVersion || !admin) return;
+      if (result.error) throw result.error;
+      if (!Array.isArray(result.data)) throw new Error("Invalid reviews response.");
+      var target = $("admin-reviews");
+      target.replaceChildren();
+      result.data.forEach(function (review) {
+        var item = reviewCard(review);
+        var status = document.createElement("p");
+        status.textContent = "Status: " + review.status + (review.email_sent ? "" : " · Email notification not confirmed");
+        item.appendChild(status);
+        [["approved", "Approve"], ["rejected", "Remove from public view"]].forEach(function (action) {
+          if (review.status === action[0]) return;
+          var button = document.createElement("button");
+          button.type = "button";
+          button.className = "button button-outline";
+          button.textContent = action[1];
+          button.addEventListener("click", async function () {
+            button.disabled = true;
+            message.textContent = "Saving...";
+            try {
+              var update = await client.rpc("moderate_site_review", {p_id: review.id, p_status: action[0]});
+              if (update.error) throw update.error;
+              await loadAdminReviews();
+            } catch (error) {
+              console.error("Could not moderate review", error);
+              message.textContent = "Couldn't update the review. Please try again.";
+              button.disabled = false;
+            }
+          });
+          item.appendChild(button);
+        });
+        target.appendChild(item);
+      });
+      message.textContent = result.data.length ? "" : "No reviews yet.";
+    } catch (error) {
+      console.error("Could not load review moderation", error);
+      if (version === authVersion && admin) message.textContent = "Couldn't load reviews. Please try again.";
+    }
+  }
+
+  async function updateAuth(session) {
+    var version = ++authVersion;
+    var signedIn = Boolean(session && session.user);
+    if ($("site-review-form")) {
+      $("site-review-form").classList.toggle("hidden", !signedIn);
+      if (!signedIn) {
+        $("site-review-form").reset();
+        $("review-message").textContent = "";
+      }
+    }
+    if ($("site-feedback-form")) {
+      $("site-feedback-form").classList.toggle("hidden", !signedIn);
+      if (!signedIn) {
+        $("site-feedback-form").reset();
+        $("site-feedback-message").textContent = "";
+      }
+    }
+    if (!$("review-admin")) return;
+    admin = false;
+    $("review-admin").classList.add("hidden");
+    $("admin-reviews").replaceChildren();
+    if (!signedIn) {
+      $("review-admin-state").textContent = "Sign in with the administrator account to access this portal.";
+      return;
+    }
+    $("review-admin-state").textContent = "Checking administrator access...";
+    try {
+      var result = await client.rpc("is_site_review_admin");
+      if (version !== authVersion) return;
+      if (result.error) throw result.error;
+      admin = result.data === true;
+      $("review-admin").classList.toggle("hidden", !admin);
+      $("review-admin-state").textContent = admin ? "Administrator access confirmed." :
+        "This account doesn't have administrator access.";
+      if (admin) await loadAdminReviews();
+    } catch (error) {
+      console.error("Could not check review administrator access", error);
+      if (version === authVersion) $("review-admin-state").textContent =
+        "Couldn't check administrator access. Refresh or contact support.";
+    }
+  }
+
+  async function invokeAction(body) {
+    var result = await client.functions.invoke("story-ai", {body: body});
+    if (result.error) {
+      var details = result.error.context;
+      if (details && typeof details.json === "function") {
+        var responseBody = await details.json();
+        if (responseBody && typeof responseBody.error === "string") throw new Error(responseBody.error);
+      }
+      throw result.error;
+    }
+    return result.data;
+  }
+
+  async function submitReview(event) {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    $("review-submit").disabled = true;
+    $("review-message").textContent = "Submitting...";
+    try {
+      var result = await invokeAction({
+        action: "submit_site_review",
+        first_name: $("review-first-name").value,
+        last_initial: $("review-last-initial").value,
+        rating: Number($("review-rating").value),
+        comment: $("review-comment").value
+      });
+      if (!result || result.saved !== true || typeof result.email_sent !== "boolean") {
+        throw new Error("Your review may have been saved, but confirmation was unavailable. Contact support before retrying.");
+      }
+      $("site-review-form").reset();
+      $("review-message").textContent = result.email_sent ?
+        "Thank you! Your review was submitted for approval." :
+        "Your review was saved for approval, but the email notification could not be confirmed.";
+    } catch (error) {
+      console.error("Could not submit review", error);
+      $("review-message").textContent = error.message || "Submission could not be confirmed. Contact support before retrying.";
+    } finally {
+      busy = false;
+      $("review-submit").disabled = false;
+    }
+  }
+
+  async function submitFeedback(event) {
+    event.preventDefault();
+    if (feedbackBusy) return;
+    feedbackBusy = true;
+    $("site-feedback-submit").disabled = true;
+    $("site-feedback-message").textContent = "Sending...";
+    try {
+      var result = await invokeAction({action: "submit_site_feedback", comment: $("site-feedback-comment").value});
+      if (!result || result.sent !== true) {
+        throw new Error("Feedback delivery couldn't be confirmed. Contact support before retrying.");
+      }
+      $("site-feedback-form").reset();
+      $("site-feedback-message").textContent = "Thank you! Your feedback was sent privately.";
+    } catch (error) {
+      console.error("Could not submit feedback", error);
+      $("site-feedback-message").textContent = error.message || "Feedback delivery couldn't be confirmed. Contact support before retrying.";
+    } finally {
+      feedbackBusy = false;
+      $("site-feedback-submit").disabled = false;
+    }
+  }
+
+  function bind(api) {
+    client = api;
+    if ($("site-review-form")) $("site-review-form").addEventListener("submit", submitReview);
+    if ($("site-feedback-form")) $("site-feedback-form").addEventListener("submit", submitFeedback);
+    if ($("refresh-reviews")) $("refresh-reviews").addEventListener("click", loadAdminReviews);
+    if ($("review-previous")) $("review-previous").addEventListener("click", function () {
+      $("public-reviews").scrollBy({left: -$("public-reviews").clientWidth, behavior: "auto"});
+    });
+    if ($("review-next")) $("review-next").addEventListener("click", function () {
+      $("public-reviews").scrollBy({left: $("public-reviews").clientWidth, behavior: "auto"});
+    });
+    loadPublicReviews();
+    if (!$("site-review-form") && !$("site-feedback-form") && !$("review-admin")) return;
+    var initialVersion = authVersion;
+    client.auth.onAuthStateChange(function (_event, session) {
+      var version = ++authVersion;
+      window.setTimeout(function () { if (version === authVersion) updateAuth(session); }, 0);
+    });
+    client.auth.getSession().then(function (result) {
+      if (result.error) throw result.error;
+      if (initialVersion !== authVersion) return;
+      return updateAuth(result.data.session);
+    }).catch(function (error) {
+      console.error("Could not load review sign-in", error);
+      var target = $("review-admin-state") || $("review-load-error");
+      if (target) target.textContent = "Review sign-in couldn't be checked. Please refresh.";
+      if (target && target.id === "review-load-error") target.classList.remove("hidden");
+    });
+  }
+
+  window.StoryBridgeReviews = {bind: bind};
+  if ($("public-reviews") || $("review-admin")) {
+    try {
+      bind(window.StoryBridge.getClient());
+    } catch (error) {
+      console.error("Could not start site reviews", error);
+      var target = $("public-reviews") || $("review-admin-state");
+      target.textContent = "Reviews couldn't be loaded. Please try again later.";
+    }
+  }
+}());

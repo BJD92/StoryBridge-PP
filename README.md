@@ -18,6 +18,14 @@ The status requests omit credentials and referrers, but each status provider rec
 
 These checks do not send email notifications. If GitHub Pages is unavailable, the in-site notice cannot be loaded.
 
+## Website reviews
+
+Signed-in adult Game Masters can submit a star rating, first name, last initial and comment at the bottom of the Studio. Reviews are stored privately and emailed to `admin.storybridge@gmail.com`; only approved reviews appear in the welcome-page carousel. Sign into the Studio with the confirmed `nexuslink@live.com.au` account, then open the Admin Portal from the welcome page to approve a review or remove it from public view. The database checks the signed-in account server-side; other users cannot access the moderation queue even if they open the Admin Portal. One review per account per hour is allowed. The moderation queue reports when email delivery was not confirmed. If delivery fails, the review remains in the queue; check the Edge Function logs and Resend configuration.
+
+The Studio also offers private feedback, emailed with the authenticated Game Master's account email to `admin.storybridge@gmail.com` and never published. Feedback text is not stored in the database; a per-account counter limits attempts to three per hour. Email failures are shown to the sender.
+
+To deploy reviews and feedback, apply (or reapply) [`supabase/site-reviews.sql`](supabase/site-reviews.sql) after `ai.sql`, deploy `story-ai`, and publish `index.html`, `host.html`, `admin.html`, `story.html`, `terms.html`, `styles.css`, `js/host.js` and `js/site-reviews.js`. Reapplying changes the review administrator from the previous address to the confirmed `nexuslink@live.com.au` account. Configure the existing `RESEND_API_KEY` and, for delivery to the administrator, a `RESEND_FROM` sender verified with Resend. The default Resend test sender only delivers to the Resend account owner's email address. Verify the administrator's Supabase account email and test private feedback, review submission, email delivery and approval before use.
+
 The initial Game Master preview uses the bundled `example-story.jpg` illustration. It does not generate a new image or incur an AI request at login; created adventures use their own generated illustrations.
 
 ## Set up Supabase

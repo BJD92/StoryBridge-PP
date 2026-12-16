@@ -1,0 +1,145 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(path.join(__dirname, "..", "js", "site-reviews.js"), "utf8");
+
+function harness(ids, api) {
+  const elements = new Map();
+  function element() {
+    const classes = new Set(["hidden"]);
+    return {
+      children: [], listeners: {}, textContent: "", value: "", disabled: false,
+      classList: {
+        add: value => classes.add(value),
+        toggle(value, state) { if (state) classes.add(value); else classes.delete(value); },
+        contains: value => classes.has(value)
+      },
+      setAttribute() {},
+      append(...nodes) { this.children.push(...nodes); },
+      appendChild(node) { this.children.push(node); },
+      replaceChildren() { this.children = []; this.textContent = ""; },
+      addEventListener(name, callback) { this.listeners[name] = callback; },
+      reset() { this.wasReset = true; }
+    };
+  }
+  ids.forEach(id => elements.set(id, element()));
+  const document = {getElementById: id => elements.get(id) || null, createElement: element};
+  const window = {setTimeout: callback => callback(), StoryBridge: {getClient: () => api}};
+  vm.runInNewContext(source, {document, window, console});
+  return {elements, window};
+}
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test("public reviews render safely and signed-in hosts can submit a review", async () => {
+  const calls = [];
+  const api = {
+    rpc: async () => ({data: [{first_name: "Mia", last_initial: "B", rating: 5,
+      comment: "<img src=x onerror=alert(1)>"}], error: null}),
+    auth: {onAuthStateChange() {}, getSession: async () => ({data: {session: {user: {id: "host"}}}})},
+    functions: {invoke: async (name, args) => {
+      calls.push({name, body: args.body});
+      return {data: {saved: true, email_sent: false}};
+    }}
+  };
+  const {elements} = harness(["public-reviews"], api);
+  await flush();
+  const card = elements.get("public-reviews").children[0];
+  assert.equal(card.children[2].textContent, "<img src=x onerror=alert(1)>");
+  assert.equal(card.children[2].children.length, 0);
+  const studio = harness(["site-review-form", "review-submit", "review-message",
+    "review-first-name", "review-last-initial", "review-rating", "review-comment"], api);
+  studio.window.StoryBridgeReviews.bind(api);
+  await flush();
+  assert.equal(studio.elements.get("site-review-form").classList.contains("hidden"), false);
+  studio.elements.get("review-first-name").value = "Mia";
+  studio.elements.get("review-last-initial").value = "B";
+  studio.elements.get("review-rating").value = "5";
+  studio.elements.get("review-comment").value = "A great adventure";
+  await studio.elements.get("site-review-form").listeners.submit({preventDefault() {}});
+  assert.equal(calls[0].body.rating, 5);
+  assert.equal(calls[0].body.action, "submit_site_review");
+  assert.match(studio.elements.get("review-message").textContent, /saved.*email notification/i);
+});
+
+test("studio feedback sends a private message and reports success", async () => {
+  const calls = [];
+  const api = {
+    auth: {onAuthStateChange() {}, getSession: async () => ({data: {session: {user: {id: "host"}}}})},
+    functions: {invoke: async (name, args) => { calls.push(args.body); return {data: {sent: true}}; }}
+  };
+  const {elements, window} = harness(["site-feedback-form", "site-feedback-submit",
+    "site-feedback-message", "site-feedback-comment"], api);
+  window.StoryBridgeReviews.bind(api);
+  await flush();
+  elements.get("site-feedback-comment").value = "A suggestion";
+  await elements.get("site-feedback-form").listeners.submit({preventDefault() {}});
+  assert.equal(calls[0].action, "submit_site_feedback");
+  assert.equal(calls[0].comment, "A suggestion");
+  assert.match(elements.get("site-feedback-message").textContent, /sent privately/);
+});
+
+test("studio feedback retains its text when email delivery fails", async () => {
+  const api = {
+    auth: {onAuthStateChange() {}, getSession: async () => ({data: {session: {user: {id: "host"}}}})},
+    functions: {invoke: async () => ({error: {context: {json: async () => ({error: "Feedback couldn't be sent."})}}})}
+  };
+  const {elements, window} = harness(["site-feedback-form", "site-feedback-submit",
+    "site-feedback-message", "site-feedback-comment"], api);
+  window.StoryBridgeReviews.bind(api);
+  await flush();
+  elements.get("site-feedback-comment").value = "A suggestion";
+  await elements.get("site-feedback-form").listeners.submit({preventDefault() {}});
+  assert.equal(elements.get("site-feedback-comment").value, "A suggestion");
+  assert.match(elements.get("site-feedback-message").textContent, /couldn't be sent/);
+});
+
+test("moderation is hidden for non-admins and clears on sign-out", async () => {
+  let onAuth;
+  const calls = [];
+  const api = {
+    rpc: async (name, args) => {
+      calls.push({name, args});
+      if (name === "is_site_review_admin") return {data: true};
+      if (name === "moderate_site_review") return {data: null};
+      return {data: [{
+        id: "one", first_name: "Mia", last_initial: "B", rating: 5, comment: "Great",
+        status: "pending", email_sent: true
+      }]};
+    },
+    auth: {
+      onAuthStateChange(callback) { onAuth = callback; },
+      getSession: async () => ({data: {session: {user: {email: "nexuslink@live.com.au"}}}})
+    }
+  };
+  const {elements} = harness(["review-admin", "review-admin-state", "review-admin-message", "admin-reviews", "refresh-reviews"], api);
+  await flush();
+  assert.equal(elements.get("review-admin").classList.contains("hidden"), false);
+  assert.equal(elements.get("admin-reviews").children.length, 1);
+  const approve = elements.get("admin-reviews").children[0].children.find(node => node.textContent === "Approve");
+  await approve.listeners.click();
+  const update = calls.find(call => call.name === "moderate_site_review");
+  assert.equal(update.args.p_id, "one");
+  assert.equal(update.args.p_status, "approved");
+  onAuth("SIGNED_OUT", null);
+  await flush();
+  assert.equal(elements.get("review-admin").classList.contains("hidden"), true);
+  assert.equal(elements.get("admin-reviews").children.length, 0);
+});
+
+test("the admin portal denies signed-in accounts without server authorization", async () => {
+  const api = {
+    rpc: async name => {
+      assert.equal(name, "is_site_review_admin");
+      return {data: false};
+    },
+    auth: {onAuthStateChange() {}, getSession: async () => ({data: {session: {user: {id: "other"}}}})}
+  };
+  const {elements} = harness(["review-admin", "review-admin-state", "review-admin-message", "admin-reviews"], api);
+  await flush();
+  assert.equal(elements.get("review-admin").classList.contains("hidden"), true);
+  assert.match(elements.get("review-admin-state").textContent, /doesn't have administrator access/);
+});

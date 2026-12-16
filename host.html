@@ -6,12 +6,13 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge Studio - Game Master Portal</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=status1">
+  <link rel="stylesheet" href="styles.css?v=reviews2">
   <script src="js/service-status.js?v=1" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=dice20" defer></script>
-  <script src="js/host.js?v=status1" defer></script>
+  <script src="js/site-reviews.js?v=2" defer></script>
+  <script src="js/host.js?v=reviews2" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -49,7 +50,7 @@
           <input id="mobile-number" name="mobile-number" type="tel" autocomplete="tel" maxlength="32" disabled>
           <label class="terms-check" for="accept-terms">
             <input id="accept-terms" name="accept-terms" type="checkbox" required disabled>
-            <span>I am 18 or older and I accept the <a href="terms.html?v=2026-12-15" target="_blank" rel="noopener">Terms of Use and Privacy Notice</a>, including how AI is used and what information is collected about me and my players.</span>
+            <span>I am 18 or older and I accept the <a href="terms.html?v=2026-12-16" target="_blank" rel="noopener">Terms of Use and Privacy Notice</a>, including how AI is used and what information is collected about me and my players.</span>
           </label>
         </div>
         <label class="field-label" for="email">Email address</label>
@@ -61,7 +62,7 @@
         <p class="tiny-note" id="auth-script-status">Secure account access is loading. If this message stays visible, refresh later or contact the site owner.</p>
       </form>
       <button class="button button-outline button-wide auth-switch" id="auth-switch" type="button" disabled>Create a Game Master account</button>
-      <p class="tiny-note">Players join with private codes or links—no player accounts needed. <a href="terms.html?v=2026-12-15" target="_blank" rel="noopener">Terms &amp; Privacy</a></p>
+      <p class="tiny-note">Players join with private codes or links—no player accounts needed. <a href="terms.html?v=2026-12-16" target="_blank" rel="noopener">Terms &amp; Privacy</a></p>
       <a class="button button-outline button-wide auth-switch" href="index.html">Back to main screen</a>
     </section>
 
@@ -321,6 +322,44 @@
         </section>
       </div>
       </div>
+      <section class="panel site-reviews studio-feedback" aria-labelledby="studio-feedback-title">
+        <h2 id="studio-feedback-title">Share your thoughts</h2>
+        <p>Send private feedback or submit a review for the website.</p>
+        <p class="form-message hidden" id="review-load-error" role="status">Feedback and reviews couldn't load. Refresh the page or contact support.</p>
+        <details>
+          <summary>Send private feedback</summary>
+          <form id="site-feedback-form" class="hidden">
+            <label class="field-label" for="site-feedback-comment">Your feedback</label>
+            <textarea id="site-feedback-comment" maxlength="2000" required></textarea>
+            <p>Your feedback and account email will be emailed privately to the administrator. Please don't include children's names or sensitive information.</p>
+            <button class="button button-primary" id="site-feedback-submit" type="submit">Send feedback</button>
+            <p id="site-feedback-message" role="status" aria-live="polite"></p>
+          </form>
+        </details>
+        <details>
+          <summary>Submit a public review</summary>
+          <form id="site-review-form" class="hidden">
+            <label class="field-label" for="review-first-name">First name</label>
+            <input id="review-first-name" autocomplete="given-name" maxlength="50" required>
+            <label class="field-label" for="review-last-initial">Last initial</label>
+            <input id="review-last-initial" maxlength="1" required>
+            <label class="field-label" for="review-rating">Rating</label>
+            <select id="review-rating" required>
+              <option value="">Choose a rating</option>
+              <option value="5">★★★★★ — 5 stars</option>
+              <option value="4">★★★★ — 4 stars</option>
+              <option value="3">★★★ — 3 stars</option>
+              <option value="2">★★ — 2 stars</option>
+              <option value="1">★ — 1 star</option>
+            </select>
+            <label class="field-label" for="review-comment">Your review</label>
+            <textarea id="review-comment" maxlength="1000" required></textarea>
+            <p>Reviews are emailed to the administrator and may be published with your first name and last initial after approval. Please don't include children's names or other personal information.</p>
+            <button class="button button-primary" id="review-submit" type="submit">Submit review</button>
+            <p id="review-message" role="status" aria-live="polite"></p>
+          </form>
+        </details>
+      </section>
     </section>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

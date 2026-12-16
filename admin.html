@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171433">
+  <title>StoryBridge - Admin Portal</title>
+  <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
+  <link rel="stylesheet" href="styles.css?v=reviews2">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/common.js?v=dice20" defer></script>
+  <script src="js/site-reviews.js?v=2" defer></script>
+</head>
+<body class="dark-theme">
+  <header class="topbar">
+    <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>Admin Portal</small></span></a>
+    <a class="button button-outline" href="index.html">Back to home</a>
+  </header>
+  <main class="page-main">
+    <h1>Admin Portal</h1>
+    <p id="review-admin-state" role="status" aria-live="polite">Checking administrator access...</p>
+    <p><a class="button button-outline" href="host.html">Sign in to Game Master Studio</a></p>
+    <section class="panel site-reviews review-admin hidden" id="review-admin" aria-labelledby="review-admin-title">
+      <h2 id="review-admin-title">Review moderation</h2>
+      <p>Approve reviews before they appear publicly, or remove them from public view.</p>
+      <button class="button button-outline" id="refresh-reviews" type="button">Refresh reviews</button>
+      <p id="review-admin-message" role="status" aria-live="polite"></p>
+      <div id="admin-reviews"></div>
+    </section>
+  </main>
+</body>
+</html>

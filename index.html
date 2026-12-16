@@ -6,12 +6,17 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge Studio - Shared Adventures</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=status1">
+  <link rel="stylesheet" href="styles.css?v=reviews2">
   <script src="js/service-status.js?v=1" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/common.js?v=dice20" defer></script>
+  <script src="js/site-reviews.js?v=2" defer></script>
 </head>
 <body class="landing dark-theme">
   <header class="topbar">
     <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>Where Stories Connect</small></span></a>
+    <a class="button button-outline" href="admin.html">Admin Portal</a>
   </header>
   <section class="service-status" aria-label="Service status">
     <details>
@@ -39,8 +44,17 @@
       <p>StoryBridge was born from a simple idea: distance should never get in the way of sharing an adventure.</p>
       <a class="button button-outline" href="our-story.html">Read our story <span aria-hidden="true">→</span></a>
     </section>
+    <section class="landing-about panel site-reviews" aria-labelledby="reviews-title">
+      <h2 id="reviews-title">Reviews from Game Masters</h2>
+      <p>Experiences shared by our Game Masters.</p>
+      <div class="review-carousel" id="public-reviews" tabindex="0" role="region" aria-label="Approved reviews; scroll horizontally to see more">Loading reviews...</div>
+      <div class="review-navigation hidden" id="review-navigation" aria-label="Review navigation">
+        <button class="button button-outline" id="review-previous" type="button" aria-label="Previous reviews">← Previous</button>
+        <button class="button button-outline" id="review-next" type="button" aria-label="Next reviews">Next →</button>
+      </div>
+    </section>
   </main>
-  <footer class="landing-footer">A shared story space for players of every age.<br>Support contact: <a href="mailto:admin.storybridge@gmail.com">admin.storybridge@gmail.com</a> · <a href="terms.html?v=2026-12-15">Terms &amp; Privacy</a></footer>
+  <footer class="landing-footer">A shared story space for players of every age.<br>Support contact: <a href="mailto:admin.storybridge@gmail.com">admin.storybridge@gmail.com</a> · <a href="terms.html?v=2026-12-16">Terms &amp; Privacy</a></footer>
   <script src="js/landing.js?v=1" defer></script>
 </body>
 </html>

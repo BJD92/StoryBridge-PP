@@ -62,6 +62,125 @@ function description(text) {
   return completion(JSON.stringify({description: text}));
 }
 
+test("site reviews reject unsigned submissions before saving", async () => {
+  const mock = service([]);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action: "submit_site_review", first_name: "Mia", last_initial: "B",
+      rating: 5, comment: "A lovely adventure."})
+  }));
+  assert.equal(result.status, 401);
+  assert.equal(mock.calls.length, 0);
+});
+
+test("signed-in reviews are saved privately and emailed to the administrator", async () => {
+  const mock = service([Response.json({id: "review-id"}), Response.json({id: "email-id"}), Response.json(null)]);
+  const env = mock.context.Deno.env.get;
+  mock.context.Deno.env.get = key => key === "RESEND_API_KEY" ? "test-email-key" : env(key);
+  vm.runInNewContext('requireParent = async () => "author-id"', mock.context);
+  const request = new Request("https://storybridge.test/story-ai", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action: "submit_site_review", first_name: "Mia", last_initial: "b",
+      rating: 5, comment: "A lovely adventure."})
+  });
+  const result = await mock.handler()(request);
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), {saved: true, email_sent: true});
+  assert.match(mock.calls[0][0], /submit_site_review$/);
+  assert.equal(JSON.parse(mock.calls[0][1].body).p_author_id, "author-id");
+  assert.equal(mock.calls[1][0], "https://api.resend.com/emails");
+  const email = JSON.parse(mock.calls[1][1].body);
+  assert.deepEqual(email.to, ["admin.storybridge@gmail.com"]);
+  assert.match(email.text, /Mia B\..*5\/5/);
+  assert.match(email.text, /A lovely adventure/);
+  assert.match(mock.calls[2][0], /mark_site_review_emailed$/);
+});
+
+test("review email failure is reported without losing the saved review", async () => {
+  const mock = service([Response.json({id: "review-id"}), new Response("unavailable", {status: 503})]);
+  const env = mock.context.Deno.env.get;
+  mock.context.Deno.env.get = key => key === "RESEND_API_KEY" ? "test-email-key" : env(key);
+  vm.runInNewContext('requireParent = async () => "author-id"', mock.context);
+  const submit = vm.runInNewContext("submitSiteReview", mock.context);
+  const result = await submit(new Request("https://storybridge.test"), {
+    first_name: "Mia", last_initial: "B", rating: 4, comment: "Enjoyed it."
+  });
+  assert.equal(result.saved, true);
+  assert.equal(result.email_sent, false);
+  assert.equal(mock.calls.length, 2);
+});
+
+test("reviews require a valid name, initial and rating before saving", async () => {
+  const mock = service([]);
+  vm.runInNewContext('requireParent = async () => "author-id"', mock.context);
+  const submit = vm.runInNewContext("submitSiteReview", mock.context);
+  await assert.rejects(submit(new Request("https://storybridge.test"), {
+    first_name: "Mia", last_initial: "Brown", rating: 5, comment: "Great"
+  }), /Last initial/);
+  await assert.rejects(submit(new Request("https://storybridge.test"), {
+    first_name: "Mia", last_initial: "B", rating: 0, comment: "Great"
+  }), /rating/);
+  assert.equal(mock.calls.length, 0);
+});
+
+test("review rate limits are reported without attempting email", async () => {
+  const mock = service([Response.json({message: "Please wait an hour before submitting another review"}, {status: 400})]);
+  vm.runInNewContext('requireParent = async () => "author-id"', mock.context);
+  const submit = vm.runInNewContext("submitSiteReview", mock.context);
+  await assert.rejects(submit(new Request("https://storybridge.test"), {
+    first_name: "Mia", last_initial: "B", rating: 5, comment: "Great"
+  }), error => error.status === 429 && /wait an hour/.test(error.message));
+  assert.equal(mock.calls.length, 1);
+});
+
+test("private feedback emails the verified account address without storing its text", async () => {
+  const mock = service([Response.json({id: "email-id"})]);
+  const env = mock.context.Deno.env.get;
+  mock.context.Deno.env.get = key => key === "RESEND_API_KEY" ? "test-email-key" : env(key);
+  vm.runInNewContext(`
+    requireParent = async () => "author-id";
+    hostEmail = async () => "verified@example.test";
+    serviceRpc = async (name, args) => { feedbackClaim = {name, args}; return true; };
+  `, mock.context);
+  const result = await vm.runInNewContext("submitSiteFeedback", mock.context)(
+    new Request("https://storybridge.test"), {comment: "A private suggestion", email: "spoofed@example.test"});
+  assert.equal(result.sent, true);
+  assert.equal(mock.context.feedbackClaim.name, "claim_site_feedback");
+  assert.equal(mock.context.feedbackClaim.args.p_author_id, "author-id");
+  assert.equal(Object.keys(mock.context.feedbackClaim.args).length, 1);
+  const email = JSON.parse(mock.calls[0][1].body);
+  assert.deepEqual(email.to, ["admin.storybridge@gmail.com"]);
+  assert.match(email.text, /verified@example\.test/);
+  assert.match(email.text, /A private suggestion/);
+  assert.doesNotMatch(email.text, /spoofed/);
+});
+
+test("private feedback rejects unsigned, throttled and failed email requests", async () => {
+  const unsigned = service([]);
+  const response = await unsigned.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action: "submit_site_feedback", comment: "A suggestion"})
+  }));
+  assert.equal(response.status, 401);
+  assert.equal(unsigned.calls.length, 0);
+
+  const mock = service([new Response(null, {status: 503})]);
+  const env = mock.context.Deno.env.get;
+  mock.context.Deno.env.get = key => key === "RESEND_API_KEY" ? "test-email-key" : env(key);
+  vm.runInNewContext(`
+    requireParent = async () => "author-id";
+    hostEmail = async () => "verified@example.test";
+    serviceRpc = async () => false;
+  `, mock.context);
+  const submit = vm.runInNewContext("submitSiteFeedback", mock.context);
+  await assert.rejects(submit(new Request("https://storybridge.test"), {comment: "Hello"}),
+    error => error.status === 429);
+  assert.equal(mock.calls.length, 0);
+  vm.runInNewContext("serviceRpc = async () => true", mock.context);
+  await assert.rejects(submit(new Request("https://storybridge.test"), {comment: "Hello"}),
+    /delivery couldn't be confirmed/);
+});
+
 test("cloud narration rejects invalid player links before any provider request", async () => {
   const mock = service([]);
   const handler = mock.handler();

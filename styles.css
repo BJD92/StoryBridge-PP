@@ -320,6 +320,21 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .landing-about h2 { font: 700 clamp(24px, 4vw, 30px)/1.2 Georgia, "Times New Roman", serif; }
 .landing-about p:not(.eyebrow) { color: var(--muted); font-size: 14px; line-height: 1.7; margin: 14px 0 0; }
 .landing-about .button { margin-top: 18px; }
+.site-reviews form { display: grid; gap: 10px; margin-top: 20px; }
+.site-reviews .field-label { margin: 0; }
+.site-reviews form p { margin: 0; }
+.review-admin { padding: 22px; margin-bottom: 20px; }
+.review-entry { border-top: 1px solid #ffffff35; padding: 16px 0; overflow-wrap: anywhere; }
+.review-entry p { white-space: pre-wrap; }
+.review-entry button { margin: 6px 8px 0 0; }
+.review-stars { color: #ffd37a; letter-spacing: 2px; }
+.review-carousel { display: flex; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding: 14px 0; }
+.review-carousel .review-entry { flex: 0 0 min(100%, 300px); border: 1px solid #ffffff35; border-radius: 14px; padding: 16px; scroll-snap-align: start; }
+.review-navigation { display: flex; gap: 10px; }
+.landing-about .review-navigation .button { margin-top: 4px; }
+.studio-feedback { padding: 22px; margin-top: 24px; }
+.studio-feedback details { margin-top: 16px; }
+.studio-feedback summary { cursor: pointer; font-weight: 750; }
 .story-page { max-width: 860px; }
 .story-article { padding: clamp(24px, 5vw, 52px); }
 .story-article p:not(.eyebrow) { color: #e2def3; font-size: 16px; line-height: 1.8; margin: 16px 0 0; }

@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var TERMS_VERSION = "2026-12-15";
+  var TERMS_VERSION = "2026-12-16";
   var stageSignature = "";
   var stageChimeOn = true;
   var stageAudio = null;
@@ -2379,6 +2379,13 @@
 
   async function init() {    try {
       client = window.StoryBridge.getClient();
+      try {
+        if (!window.StoryBridgeReviews) throw new Error("Review script not loaded.");
+        window.StoryBridgeReviews.bind(client);
+      } catch (error) {
+        console.error("Could not start review moderation", error);
+        $("review-load-error").classList.remove("hidden");
+      }
       $("sign-in").disabled = false;
       $("auth-switch").disabled = false;
       $("auth-script-status").classList.add("hidden");

@@ -2450,9 +2450,6 @@
   $("auth-form").addEventListener("submit", authenticate);
   $("auth-switch").addEventListener("click", switchAuthMode);
   $("adventure-form").addEventListener("submit", createSession);
-  $("adventure-form").addEventListener("invalid", function (event) {
-    if ($("advanced-settings").contains(event.target)) $("advanced-settings").open = true;
-  }, true);
   $("update-session").addEventListener("click", updateAdventure);
   $("toggle-timer").addEventListener("click", toggleTimer);
   $("start-early").addEventListener("click", startEarly);

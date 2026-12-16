@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var TERMS_VERSION = "2026-12-16.3";
+  var TERMS_VERSION = "2026-12-16.4";
   var stageSignature = "";
   var stageChimeOn = true;
   var stageAudio = null;
@@ -91,10 +91,17 @@
       if (Array.from(select.options).some(function (option) { return option.value === selected; })) select.value = selected;
       select.dataset.optionsKey = optionsKey;
     }
+    renderSelectedCharacterPlayer();
     $("character-review-status").textContent = characterStatus;
     $("gm-save-character").disabled = characterBusy || Boolean(currentSession.characters_locked);
     $("retry-character-generation").classList.toggle("hidden", !pending || !characterGenerationFailed);
     $("retry-character-generation").disabled = characterBusy || Boolean(currentSession.characters_locked) || !charactersReady();
+  }
+
+  function renderSelectedCharacterPlayer() {
+    var selected = $("character-player").value;
+    var player = participantStatuses.find(function (item) { return String(item.slot) === selected; });
+    $("character-player-selected").textContent = player ? "Selected player: " + player.label : "";
   }
 
   function maybeCreateOpening() {
@@ -419,6 +426,7 @@
     var names = participants.filter(function (participant) {
       return participant.name;
     }).map(function (participant) {
+      if (currentSession ? currentSession.character_setup : $("character-setup").value === "yes") return participant.name;
       var appearance = participant.gender === "boy" ?
         ($("story-audience").value === "adult" ? "man" : "boy") :
         ($("story-audience").value === "adult" ? "woman" : "girl");
@@ -437,7 +445,7 @@
       playersConfirmed = true;
       updateParticipantFields();
       setMessage("studio-message", "Player details confirmed. Continue with the story settings.", true);
-      $("story-audience").focus();
+      $("concept").focus();
     } catch (error) {
       setMessage("player-setup-message", error.message);
       var firstNameInput = $("participant-name-0");
@@ -449,6 +457,7 @@
     var container = $("participant-name-inputs");
     var count = $("player-mode").value === "single" ? 1 : Number($("child-count-input").value);
     var adultAudience = $("story-audience").value === "adult";
+    var playersCreateCharacters = $("character-setup").value === "yes";
     container.replaceChildren();
     $("participant-names-note").textContent = currentSession ?
       "Player names, illustration choices, and links are set for this adventure. Start a new session to change them." :
@@ -463,6 +472,7 @@
       var row = document.createElement("div");
       row.className = "field-grid participant-entry";
       var nameField = document.createElement("div");
+      if (playersCreateCharacters) nameField.className = "field-grid-full";
       var nameLabel = document.createElement("label");
       nameLabel.className = "field-label";
       nameLabel.htmlFor = "participant-name-" + index;
@@ -486,6 +496,7 @@
       }(index));
       nameField.append(nameLabel, nameInput);
       var genderField = document.createElement("div");
+      if (playersCreateCharacters) genderField.className = "hidden";
       var genderLabel = document.createElement("label");
       genderLabel.className = "field-label";
       genderLabel.htmlFor = "participant-gender-" + index;
@@ -775,7 +786,7 @@
     var awaitingCharacters = Boolean(currentSession.character_setup && !currentSession.generated_story && !currentSession.ended);
     $("preview-generation-note").textContent = awaitingCharacters ?
       "The opening story will be generated when all characters are saved." :
-      changed ? "Showing the saved adventure. Select Update Story to apply your settings." : "";
+      changed ? "Showing the saved adventure. Select Apply changes & restart story to apply your settings and restart." : "";
     $("preview-generation-note").classList.toggle("hidden", !changed && !awaitingCharacters);
     showPreview(currentSession);
   }
@@ -930,7 +941,7 @@
       "AI is creating the next story moment and illustration..." :
       timerAtZeroSync ? "Checking the adventure timer..." :
       story.image_safety_paused ?
-        "The AI safety check blocked the picture for the next story moment, so the timer is paused. This can happen when an idea is too close to a copyrighted character, brand or story, or isn't suitable for the audience. Try rewording the storyline: resume and choose differently, or use Update Story to change the concept and restart." :
+        "The AI safety check blocked the picture for the next story moment, so the timer is paused. This can happen when an idea is too close to a copyrighted character, brand or story, or isn't suitable for the audience. Try rewording the storyline: resume and choose differently, or use Apply changes & restart story to change the concept and restart." :
       turnMessage;
     $("preview-choices").classList.toggle("hidden", !window.StoryBridge.choicesVisible(story));
     $("preview-choices").querySelectorAll("button").forEach(function (button, index) {
@@ -1347,7 +1358,7 @@
     $("studio-workspace").classList.add("has-session");
     $("studio").classList.add("session-active");
     $("update-session").disabled = false;
-    $("create-session").textContent = "✦  Create Another Linked Adventure";
+    $("create-session").textContent = "✦  Create another adventure";
     renderParticipantLinks(story.id);
     var turnLabel = Number(story.participant_count) > 1 && !story.ended &&
       Number(story.chapter) < window.StoryBridge.chapterCount(story) - 1 ?
@@ -1795,13 +1806,14 @@
     } finally {
       $("create-session").disabled = false;
       $("create-session").textContent = currentSession ?
-        "✦  Create Another Linked Adventure" : "✦  Create Linked Adventure";
+        "✦  Create another adventure" : "✦  Create adventure";
     }
   }
 
   async function updateAdventure() {
     if (!currentSession || currentSession.ended_by_parent || endingSession || updatingStory ||
         (currentSession.character_setup && !currentSession.generated_story)) return;
+    if (!window.confirm("Apply these changes and restart the adventure for everyone? Story progress and discussion notes will be cleared.")) return;
     setMessage("studio-message", "");
     $("update-session").disabled = true;
     updatingStory = true;
@@ -2041,7 +2053,7 @@
     $("update-session").disabled = true;
     $("new-session").disabled = false;
     $("create-session").disabled = false;
-    $("create-session").textContent = "✦  Create Linked Adventure";
+    $("create-session").textContent = "✦  Create adventure";
     loadActiveSessions();
     setMessage("studio-message", (sessionId ?
       "The adventure has ended. Players will return to the code page when connected. Create a new session when you're ready." :
@@ -2438,6 +2450,9 @@
   $("auth-form").addEventListener("submit", authenticate);
   $("auth-switch").addEventListener("click", switchAuthMode);
   $("adventure-form").addEventListener("submit", createSession);
+  $("adventure-form").addEventListener("invalid", function (event) {
+    if ($("advanced-settings").contains(event.target)) $("advanced-settings").open = true;
+  }, true);
   $("update-session").addEventListener("click", updateAdventure);
   $("toggle-timer").addEventListener("click", toggleTimer);
   $("start-early").addEventListener("click", startEarly);
@@ -2540,6 +2555,7 @@
   $("challenge-source").addEventListener("change", previewDraft);
   $("teamwork-challenges").addEventListener("change", previewDraft);
   $("personalized-ending").addEventListener("change", previewDraft);
+  $("character-player").addEventListener("change", renderSelectedCharacterPlayer);
   $("gm-save-character").addEventListener("click", saveGameMasterCharacter);
   $("retry-character-generation").addEventListener("click", retryCharacterGeneration);
   $("suggest-twist").addEventListener("click", suggestStoryTwist);

@@ -440,7 +440,7 @@
     var info = function (key, title, detail, extra) {
       return Object.assign({ key: key, title: title, detail: detail, steps: [], current: -1, notify: false, tone: "wait" }, extra || {});
     };
-    if (!story) return info("none", "No adventure yet", "Create a linked adventure to begin.");
+    if (!story) return info("none", "No adventure yet", "Create an adventure to begin.");
     if (story.ended) return info("ended", "Adventure finished", "Every story moment is complete. Start a new session when you're ready.", { tone: "done" });
     if (story.character_setup && !story.generated_story) {
       return info("characters", "Waiting for characters", "Players are creating their characters. The opening story is made once everyone has saved.");
@@ -465,14 +465,16 @@
     }
     if (story.image_safety_paused) {
       return make("blocked", "Picture blocked by the safety check",
-        "The timer is paused. Reword the storyline (Update Story) or resume and choose differently.", { tone: "alert", notify: true });
+        "The timer is paused. Reword the storyline and apply changes to restart, or resume and choose differently.", { tone: "alert", notify: true });
     }
     if (options.busy) {
       return make("creating", "Creating the next story moment", "The AI is writing the next chapter and painting its picture.");
     }
     if (!story.discussion_complete) {
+      var continueLabel = last ? "Finish discussion" :
+        hasChallenge && !story.challenge_solved ? "Continue to challenge" : "Continue to choices";
       return make("discuss", "Read and discuss the story",
-        "Read this chapter together. When you're ready, press “Discussion complete” to unlock the next step.", { tone: "action", notify: true });
+        "Read this chapter together. When you're ready, press “" + continueLabel + "” to continue.", { tone: "action", notify: true });
     }
     if (last) {
       return make("finish", "Final chapter",

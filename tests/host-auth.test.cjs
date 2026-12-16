@@ -29,7 +29,9 @@ function harness(auth, rpc) {
       switchMode: switchAuthMode,
       setLanguageSession: function (session) { currentSession = session; },
       setEndHandler: function (handler) { startNewSession = async function () { if (await handler()) currentSession = null; }; },
-      changeLanguage: changeStoryLanguage
+      changeLanguage: changeStoryLanguage,
+      diceCount: getDiceCount,
+      challengeCount: getChallengeCount
     };
   }());`, context);
   context.window.testAuth.setup(auth, rpc);
@@ -41,6 +43,18 @@ function harness(auth, rpc) {
   element("accept-terms").checked = true;
   return {api: context.window.testAuth, element, window: context.window};
 }
+
+test("invalid dice and challenge counts report errors without opening advanced options", () => {
+  const mock = harness({});
+  mock.element("advanced-settings").open = false;
+  mock.element("dice-count-input").value = "9";
+  assert.throws(() => mock.api.diceCount(10), /dice chapters/);
+  assert.equal(mock.element("advanced-settings").open, false);
+  mock.element("challenge-count-input").value = "9";
+  mock.element("scramble-count-input").value = "1";
+  assert.throws(() => mock.api.challengeCount(10), /challenges together/);
+  assert.equal(mock.element("advanced-settings").open, false);
+});
 
 test("changing story language confirms and only keeps the new language after ending succeeds", async () => {
   const mock = harness({});

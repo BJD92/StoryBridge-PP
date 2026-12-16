@@ -143,6 +143,10 @@ test("the host stage tracker names each step and flags when the next one is read
   const stage = overrides => storyBridge.adventureStage(story(overrides), {turnName: "Mia"});
   const discuss = stage({discussion_complete: false});
   assert.equal(discuss.key, "discuss");
+  assert.match(discuss.detail, /Continue to challenge/);
+  assert.match(stage({discussion_complete: false, challenge: null}).detail, /Continue to choices/);
+  assert.match(stage({discussion_complete: false, challenge_solved: true}).detail, /Continue to choices/);
+  assert.match(stage({discussion_complete: false, chapter: 1}).detail, /Finish discussion/);
   assert.equal(discuss.steps.map(s => s.key).join(","), "discuss,challenge,timer,choose");
   assert.equal(stage({}).key, "challenge");
   assert.equal(stage({challenge_solved: true, remaining_seconds: 300}).key, "timer");

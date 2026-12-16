@@ -84,6 +84,36 @@ test("a late discussion response cannot replace a different chapter or session",
   }
 });
 
+test("restarting an adventure requires confirmation before saving notes or changing the story", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
+  const marker = '  $("auth-form").addEventListener("submit", authenticate);';
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {disabled: false, classList: {toggle() {}}});
+    return elements.get(id);
+  };
+  const calls = [];
+  const context = {
+    window: {confirm: message => { calls.push(message); return false; }},
+    document: {getElementById: element}
+  };
+  vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
+    renderDiscussionNotes = function () {};
+    setMessage = function () {};
+    flushDiscussionNotes = async function () { window.flushes++; return false; };
+    currentSession = {id: "session", ended_by_parent: false};
+    window.restart = updateAdventure;
+  }());`, context);
+  context.window.flushes = 0;
+  await context.window.restart();
+  assert.match(calls[0], /restart.*cleared/i);
+  assert.equal(context.window.flushes, 0);
+  assert.equal(element("update-session").disabled, false);
+  context.window.confirm = () => true;
+  await context.window.restart();
+  assert.equal(context.window.flushes, 1);
+});
+
 function playerHarness() {
   const elements = new Map();
   function makeElement() {

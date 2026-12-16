@@ -4,6 +4,28 @@
   var summary = document.getElementById("service-status-summary");
   var content = document.getElementById("service-status-content");
   if (!summary || !content) return;
+  var fallback = document.getElementById("service-status-fallback");
+  var fallbackSummary = document.getElementById("service-status-fallback-summary");
+  var dialog = document.getElementById("service-status-dialog");
+  var dialogContent = document.getElementById("service-status-dialog-content");
+  var close = document.getElementById("service-status-close");
+  var announcement = document.getElementById("service-status-announcement");
+
+  if (fallback && dialog && dialogContent && close &&
+      typeof dialog.showModal === "function" && typeof dialog.close === "function") {
+    dialogContent.appendChild(content);
+    fallback.hidden = true;
+    summary.hidden = false;
+    summary.addEventListener("click", function () { dialog.showModal(); });
+    close.addEventListener("click", function () { dialog.close(); });
+    dialog.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        dialog.close();
+      }
+    });
+    dialog.addEventListener("close", function () { summary.focus(); });
+  }
 
   var providers = [
     {name: "Supabase", url: "https://status.supabase.com/api/v2/summary.json", page: "https://status.supabase.com/"},
@@ -67,11 +89,14 @@
 
   function render() {
     var reports = 0;
+    var critical = 0;
     var unknown = 0;
     var loading = 0;
     content.replaceChildren();
     add(content, "p", "Provider reports may be delayed or unrelated to StoryBridge. " +
       "Supabase project region: ap-northeast-1; reports can include other regions.");
+    add(content, "p", "Light: green = no reports; orange = warnings or maintenance; " +
+      "red = all three report critical outages; grey = checking or unavailable with no known warning.");
     providers.forEach(function (provider, index) {
       var state = states[index];
       var section = add(content, "section", "", "service-status-provider");
@@ -90,6 +115,7 @@
         var events = eventList(state.data);
         var indicator = state.data.status.indicator;
         if (events.length || indicator !== "none") reports++;
+        if (indicator === "critical") critical++;
         add(section, "p", "Provider reports: " + state.data.status.description + ".");
         if (events.length) {
           var list = add(section, "ul", "");
@@ -103,7 +129,20 @@
     if (reports) parts.push(reports + (reports === 1 ? " provider has reports" : " providers have reports"));
     if (unknown) parts.push(unknown + (unknown === 1 ? " status unavailable" : " statuses unavailable"));
     if (loading) parts.push("checking");
-    summary.textContent = "Service status: " + (parts.length ? parts.join(" · ") : "no reports listed");
+    var level = critical === providers.length ? "red" : reports ? "orange" :
+      (unknown || loading) ? "grey" : "green";
+    var description = (level === "red" ? "Critical: all three providers report critical outages" :
+      level === "orange" ? "Warning" : level === "green" ? "Stable" : "Unknown") +
+      ": " + (parts.length ? parts.join(" · ") : "no reports listed");
+    summary.dataset.level = level;
+    summary.setAttribute("aria-label", "Service Status: " + description);
+    summary.title = description;
+    if (fallbackSummary) {
+      fallbackSummary.dataset.level = level;
+      fallbackSummary.setAttribute("aria-label", "Service Status: " + description);
+      fallbackSummary.title = description;
+    }
+    if (announcement && !loading && announcement.textContent !== description) announcement.textContent = description;
   }
 
   async function check(provider) {
@@ -117,7 +156,7 @@
       });
       if (!response.ok) throw new Error("Status request failed: " + response.status);
       var data = await response.json();
-      if (!data || !data.status || typeof data.status.indicator !== "string" ||
+      if (!data || !data.status || !["none", "minor", "major", "critical", "maintenance"].includes(data.status.indicator) ||
           typeof data.status.description !== "string" ||
           (data.incidents !== undefined && !Array.isArray(data.incidents)) ||
           (data.scheduled_maintenances !== undefined && !Array.isArray(data.scheduled_maintenances))) {

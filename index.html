@@ -6,24 +6,32 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge Studio - Shared Adventures</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=reviews2">
-  <script src="js/service-status.js?v=1" defer></script>
+  <link rel="stylesheet" href="styles.css?v=status3">
+  <script src="js/service-status.js?v=3" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=dice20" defer></script>
+  <script src="js/common.js?v=setup1" defer></script>
   <script src="js/site-reviews.js?v=5" defer></script>
 </head>
 <body class="landing dark-theme">
   <header class="topbar">
     <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>Where Stories Connect</small></span></a>
-    <a class="button button-outline" href="admin.html">Admin Portal</a>
+    <div class="top-actions">
+      <a class="button button-outline" href="admin.html">Admin Portal</a>
+      <section class="service-status" aria-label="Service status">
+        <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>
+        <details id="service-status-fallback">
+          <summary id="service-status-fallback-summary" aria-label="Service Status: not checked">Service Status</summary>
+          <div id="service-status-content"><p>Check the official pages: <a href="https://status.supabase.com/">Supabase</a>, <a href="https://status.openai.com/">OpenAI</a>, <a href="https://www.githubstatus.com/">GitHub</a>.</p></div>
+        </details>
+        <dialog class="service-status-dialog" id="service-status-dialog" aria-labelledby="service-status-title">
+          <header class="service-status-header"><h2 id="service-status-title">Service status</h2><button class="service-status-close" id="service-status-close" type="button" autofocus>Close</button></header>
+          <div id="service-status-dialog-content"></div>
+        </dialog>
+        <span class="service-status-announcement" id="service-status-announcement" role="status"></span>
+      </section>
+    </div>
   </header>
-  <section class="service-status" aria-label="Service status">
-    <details>
-      <summary id="service-status-summary" aria-live="polite">Service status: Check not started</summary>
-      <div id="service-status-content"><p>Check the official pages: <a href="https://status.supabase.com/">Supabase</a>, <a href="https://status.openai.com/">OpenAI</a>, <a href="https://www.githubstatus.com/">GitHub</a>.</p></div>
-    </details>
-  </section>
   <main class="landing-main">
     <div class="landing-art"><img src="storybridge-adventure.svg?v=2" alt="StoryBridge logo: a friendly dragon above an open book and bridge."></div>
     <p class="eyebrow">For stories shared by a group</p>
@@ -32,8 +40,8 @@
     <div class="landing-actions">
       <a class="button button-primary" href="host.html">Open Game Master Studio <span aria-hidden="true">→</span></a>
       <a class="button button-outline" href="story.html">Join with a player code <span aria-hidden="true">→</span></a>
-      <button class="button button-outline" id="share-player-link" type="button">Share player link <span aria-hidden="true">🔗</span></button>
-      <p>Have a private player link? You can still open it on your iPad or laptop.</p>
+      <button class="button button-outline" id="share-player-link" type="button">Share join page <span aria-hidden="true">🔗</span></button>
+      <p>The join page needs each player’s private code. A private adventure link from the Game Master opens that player’s adventure directly.</p>
       <p class="share-status" id="share-status" role="status" aria-live="polite"></p>
     </div>
     <div class="landing-note"><span aria-hidden="true">🔒</span> The Game Master Studio requires sign-in; players join with private codes or links.</div>
@@ -55,7 +63,7 @@
       </div>
     </section>
   </main>
-  <footer class="landing-footer">A shared story space for players of every age.<br>Support contact: <a href="mailto:admin.storybridge@gmail.com">admin.storybridge@gmail.com</a> · <a href="terms.html?v=2026-12-16.3">Terms &amp; Privacy</a></footer>
+  <footer class="landing-footer">A shared story space for players of every age.<br>Support contact: <a href="mailto:admin.storybridge@gmail.com">admin.storybridge@gmail.com</a> · <a href="terms.html?v=2026-12-16.4">Terms &amp; Privacy</a></footer>
   <script src="js/landing.js?v=1" defer></script>
 </body>
 </html>

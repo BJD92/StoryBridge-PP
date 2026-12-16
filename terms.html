@@ -6,18 +6,33 @@
   <meta name="theme-color" content="#171433">
   <title>Terms of Use and Privacy Notice - StoryBridge</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=resume1">
+  <link rel="stylesheet" href="styles.css?v=status3">
   <link rel="stylesheet" href="guide.css?v=1">
+  <script src="js/service-status.js?v=3" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
     <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>Where Stories Connect</small></span></a>
-    <a class="button button-outline" href="host.html">← Game Master sign in</a>
+    <div class="top-actions">
+      <a class="button button-outline" href="host.html">← Game Master sign in</a>
+      <section class="service-status" aria-label="Service status">
+        <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>
+        <details id="service-status-fallback">
+          <summary id="service-status-fallback-summary" aria-label="Service Status: not checked">Service Status</summary>
+          <div id="service-status-content"><p>Check the official pages: <a href="https://status.supabase.com/">Supabase</a>, <a href="https://status.openai.com/">OpenAI</a>, <a href="https://www.githubstatus.com/">GitHub</a>.</p></div>
+        </details>
+        <dialog class="service-status-dialog" id="service-status-dialog" aria-labelledby="service-status-title">
+          <header class="service-status-header"><h2 id="service-status-title">Service status</h2><button class="service-status-close" id="service-status-close" type="button" autofocus>Close</button></header>
+          <div id="service-status-dialog-content"></div>
+        </dialog>
+        <span class="service-status-announcement" id="service-status-announcement" role="status"></span>
+      </section>
+    </div>
   </header>
 
   <main class="guide-main">
     <header class="guide-hero">
-      <p class="eyebrow">Version 2026-12-16.3</p>
+      <p class="eyebrow">Version 2026-12-16.4</p>
       <h1>Terms of Use and Privacy Notice</h1>
       <p>Plain-language terms for using StoryBridge, how AI is used, and what information we collect about Game Masters and players.</p>
     </header>
@@ -83,7 +98,7 @@
         <ul>
           <li>Players' browsers store a private connection identifier and the last joined link so the player can reconnect. Game Masters' browsers store sign-in session information.</li>
           <li>We do not use advertising or tracking cookies or third-party analytics in the app.</li>
-          <li>To show service notices, your browser contacts the public status pages of Supabase, OpenAI and GitHub. Those providers receive your IP address and normal connection information; StoryBridge does not send them your story or private player link for these checks.</li>
+          <li>On each page, your browser contacts the public status pages of Supabase, OpenAI and GitHub to show service notices. Those providers receive your IP address and normal connection information; StoryBridge does not send them your story or private player link for these checks.</li>
           <li>We do not ask players for photos, voice recordings, locations or contact details. "Read to me" uses device text-to-speech when a matching voice is installed; otherwise, it may send the text being read to OpenAI to generate speech. It does not record or send microphone audio.</li>
         </ul>
       </div>

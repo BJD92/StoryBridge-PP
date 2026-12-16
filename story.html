@@ -7,11 +7,11 @@
   <meta name="referrer" content="no-referrer">
   <title>StoryBridge Play - Player Adventure</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=feedback1">
-  <script src="js/service-status.js?v=1" defer></script>
+  <link rel="stylesheet" href="styles.css?v=setup1">
+  <script src="js/service-status.js?v=3" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=dice20" defer></script>
+  <script src="js/common.js?v=setup1" defer></script>
   <script src="js/story.js?v=reviews2" defer></script>
 </head>
 <body class="child-body dark-theme">
@@ -20,14 +20,20 @@
     <div class="topbar-tools">
       <button type="button" class="text-size-button" id="text-size" aria-label="Change text size" title="Change text size">Aa</button>
       <div class="timer" id="timer-pill" aria-label="Adventure timer"><span class="timer-dot" id="timer-dot"></span><strong id="timer-display">30:00</strong><span id="timer-caption">to play</span></div>
+      <section class="service-status" aria-label="Service status">
+        <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>
+        <details id="service-status-fallback">
+          <summary id="service-status-fallback-summary" aria-label="Service Status: not checked">Service Status</summary>
+          <div id="service-status-content"><p>Check the official pages: <a href="https://status.supabase.com/">Supabase</a>, <a href="https://status.openai.com/">OpenAI</a>, <a href="https://www.githubstatus.com/">GitHub</a>.</p></div>
+        </details>
+        <dialog class="service-status-dialog" id="service-status-dialog" aria-labelledby="service-status-title">
+          <header class="service-status-header"><h2 id="service-status-title">Service status</h2><button class="service-status-close" id="service-status-close" type="button" autofocus>Close</button></header>
+          <div id="service-status-dialog-content"></div>
+        </dialog>
+        <span class="service-status-announcement" id="service-status-announcement" role="status"></span>
+      </section>
     </div>
   </header>
-  <section class="service-status" aria-label="Service status">
-    <details>
-      <summary id="service-status-summary" aria-live="polite">Service status: Check not started</summary>
-      <div id="service-status-content"><p>Check the official pages: <a href="https://status.supabase.com/">Supabase</a>, <a href="https://status.openai.com/">OpenAI</a>, <a href="https://www.githubstatus.com/">GitHub</a>.</p></div>
-    </details>
-  </section>
   <main class="child-main">
     <section class="child-loading panel" id="child-message">
       <div class="auth-icon" aria-hidden="true">🧭</div>
@@ -35,13 +41,14 @@
       <p class="lead">Your adventure is loading.</p>
       <button class="button button-primary hidden" id="retry-connection" type="button">Rejoin my adventure</button>
       <form class="join-form hidden" id="join-form">
+        <p class="tiny-note">Ask your Game Master for your code, then enter it below.</p>
         <label class="field-label" for="join-code">Your player code</label>
         <input id="join-code" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-FGHJK" required>
         <p class="form-message" id="join-message" role="status" aria-live="polite"></p>
         <button class="button button-primary button-wide" id="join-submit" type="submit">Join the adventure</button>
         <button class="button button-outline button-wide hidden" id="resume-adventure" type="button">Continue last adventure</button>
         <a class="button button-outline button-wide" href="index.html">Back to main screen</a>
-        <p class="tiny-note">Players don't need an account. <a href="terms.html?v=2026-12-16.3" target="_blank" rel="noopener">What information is used</a></p>
+        <p class="tiny-note">Players don't need an account. <a href="terms.html?v=2026-12-16.4" target="_blank" rel="noopener">What information is used</a></p>
       </form>
     </section>
     <section id="child-story" class="hidden">
@@ -96,6 +103,7 @@
             <span class="start-note" id="start-note">The timer begins when you tap</span>
           </section>
           <div id="active-story-content" class="hidden">
+            <p class="play-flow">Most chapters: read or listen → talk together → try any challenge → choose or roll when it is your turn.</p>
             <div class="dice-result hidden" id="dice-result" role="status"></div>
             <p class="child-narrative" id="child-narrative"></p>
             <div class="story-controls">

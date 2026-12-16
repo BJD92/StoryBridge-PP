@@ -7,6 +7,54 @@ const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
 const revision = "11111111-1111-4111-8111-111111111111";
 
+test("player-created characters do not require a separate appearance choice in the roster", () => {
+  const nodes = new Map();
+  function node() {
+    let id = "";
+    return {
+      get id() { return id; },
+      set id(value) { id = value; nodes.set(value, this); },
+      value: "", className: "", textContent: "", children: [], events: {},
+      replaceChildren() { this.children = []; },
+      append(...children) { this.children.push(...children); },
+      appendChild(child) { this.children.push(child); },
+      addEventListener(name, callback) { this.events[name] = callback; }
+    };
+  }
+  const element = id => {
+    if (!nodes.has(id)) { const value = node(); value.id = id; }
+    return nodes.get(id);
+  };
+  const context = {
+    window: {}, document: {getElementById: element, createElement: node}
+  };
+  const marker = '  $("auth-form").addEventListener("submit", authenticate);';
+  vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
+    previewDraft = function () {};
+    window.testRoster = {
+      render: function () { renderParticipantNameFields(false); },
+      confirm: function () { participantValues = getParticipants(); updateParticipantSummary(); return participantValues; }
+    };
+  }());`, context);
+  element("player-mode").value = "single";
+  element("story-audience").value = "children";
+  element("character-setup").value = "yes";
+  context.window.testRoster.render();
+  const name = element("participant-name-0");
+  name.value = "Mia";
+  name.events.input({target: name});
+  const row = element("participant-name-inputs").children[0];
+  assert.equal(row.children[1].className, "hidden");
+  assert.equal(context.window.testRoster.confirm()[0].name, "Mia");
+  assert.equal(element("player-summary-names").textContent, "Mia");
+  element("character-setup").value = "no";
+  context.window.testRoster.render();
+  assert.notEqual(element("participant-name-inputs").children[0].children[1].className, "hidden");
+  assert.equal(element("participant-name-0").value, "Mia");
+  context.window.testRoster.confirm();
+  assert.match(element("player-summary-names").textContent, /Mia \(girl illustrations\)/);
+});
+
 function harness(options = {}) {
   const calls = {lock: 0, generate: 0, save: 0, unlock: 0};
   const session = {
@@ -86,6 +134,7 @@ function harness(options = {}) {
       setup: function (db, session) { client = db; currentSession = session; },
       refresh: refreshParticipantReadiness,
       retry: retryCharacterGeneration,
+      showSelectedPlayer: renderSelectedCharacterPlayer,
       getState: function () { return { busy: characterBusy, failed: characterGenerationFailed, status: characterStatus, session: currentSession }; }
     };
   }());`;
@@ -98,6 +147,17 @@ async function settled(host) {
   for (let i = 0; i < 20 && host.getState().busy; i++) await new Promise(resolve => setImmediate(resolve));
   assert.equal(host.getState().busy, false, "Character generation did not finish");
 }
+
+test("the selected player name stays readable when it is too long for the dropdown", async () => {
+  const mock = harness();
+  mock.players[1].label = "W".repeat(24);
+  mock.element("character-player").value = "1";
+  await mock.host.refresh("session");
+  assert.equal(mock.element("character-player-selected").textContent, "Selected player: " + "W".repeat(24));
+  mock.element("character-player").value = "0";
+  mock.host.showSelectedPlayer();
+  assert.equal(mock.element("character-player-selected").textContent, "Selected player: Alice");
+});
 
 test("the opening is generated once after every character is saved", async () => {
   let release;

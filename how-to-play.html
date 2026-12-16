@@ -6,13 +6,28 @@
   <meta name="theme-color" content="#171433">
   <title>How to Play - StoryBridge</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=resume1">
+  <link rel="stylesheet" href="styles.css?v=status3">
   <link rel="stylesheet" href="guide.css?v=1">
+  <script src="js/service-status.js?v=3" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
     <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>Where Stories Connect</small></span></a>
-    <a class="button button-outline" href="host.html">← Game Master sign in</a>
+    <div class="top-actions">
+      <a class="button button-outline" href="host.html">← Game Master sign in</a>
+      <section class="service-status" aria-label="Service status">
+        <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>
+        <details id="service-status-fallback">
+          <summary id="service-status-fallback-summary" aria-label="Service Status: not checked">Service Status</summary>
+          <div id="service-status-content"><p>Check the official pages: <a href="https://status.supabase.com/">Supabase</a>, <a href="https://status.openai.com/">OpenAI</a>, <a href="https://www.githubstatus.com/">GitHub</a>.</p></div>
+        </details>
+        <dialog class="service-status-dialog" id="service-status-dialog" aria-labelledby="service-status-title">
+          <header class="service-status-header"><h2 id="service-status-title">Service status</h2><button class="service-status-close" id="service-status-close" type="button" autofocus>Close</button></header>
+          <div id="service-status-dialog-content"></div>
+        </dialog>
+        <span class="service-status-announcement" id="service-status-announcement" role="status"></span>
+      </section>
+    </div>
   </header>
 
   <main class="guide-main">
@@ -49,14 +64,17 @@
       <div class="guide-copy">
         <p class="guide-number">02 · SET THE SCENE</p>
         <h2>Create your adventure</h2>
+        <p>Follow the five numbered steps in the Studio. You can use the suggested settings for your first story.</p>
         <ol>
-          <li>Choose <strong>Children</strong> when anyone under 16 is playing. Adults mode is intended for ages 16 and up. Choose whether players will create their own characters.</li>
-          <li>Pick one player or a group (multiplayer is 2 to 10 players), add each player's name and illustration appearance, then select <strong>Confirm players &amp; continue</strong>.</li>
-          <li>Describe your story idea, choose a feeling and difficulty, and set the number of chapters and optional challenges. Difficulty guides story language and discussion, AI puzzles, built-in puzzles, word scrambles and teamwork clues. For children, Easy is a guide for ages 5–9, Medium for 10–12 and Hard for 13–15; for ages 16 and up, the levels mean gentle, moderate and demanding. Choose what suits your group; ages are only a guide. Word scrambles may fall back to another puzzle if the story does not contain enough suitable words. The studio shows an estimated length: each chapter with a challenge adds about 3 minutes and each one without about 2, plus discussion time. Optionally add dice-roll chapters: instead of choosing, the player rolls a die and the number picks what happens (you can override the roll).</li>
-          <li>Choose English, Vietnamese, te reo Māori, French, Spanish or Italian for the story. Non-English story sentences, choices and challenges include an English translation. The Studio and player controls remain in English; translations are not guaranteed and may need checking. Have te reo Māori content reviewed by a fluent speaker. Changing the story language while an adventure is open asks for confirmation and ends the session for everyone. Non-English word scrambles use a built-in vocabulary.</li>
-          <li>Choose any optional teamwork or personalised ending settings, then select <strong>Create Linked Adventure</strong>.</li>
+          <li><strong>Choose your audience:</strong> select Children if anyone is under 16, or Adults for ages 16 and up. Choose the difficulty and story language.</li>
+          <li><strong>Add your players:</strong> choose whether players create their own characters, then choose one player or a group of 2–10. Enter a name for each invitation. If using player details, also choose an illustration appearance. Select <strong>Confirm players &amp; continue</strong>.</li>
+          <li><strong>Describe your story:</strong> enter a short adventure idea and choose a story feeling.</li>
+          <li><strong>Choose length and options:</strong> set the number of chapters, then choose your challenge and dice-roll counts, puzzle source and teamwork settings together. Check the estimated length. Open <strong>Advanced options</strong> for a personalised ending.</li>
+          <li><strong>Create your adventure:</strong> select <strong>Create adventure</strong>. Next, share each player's private code or link.</li>
         </ol>
-        <p>Challenges, discussion and pauses can make a session longer than the estimate. AI text and illustrations can take time to create.</p>
+        <p>For children, Easy is a guide for ages 5–9, Medium for 10–12 and Hard for 13–15; for ages 16 and up, the levels mean gentle, moderate and demanding. Difficulty guides story language, discussion and puzzles. Choose what suits your group; ages are only a guide.</p>
+        <p>The estimate uses about 3 minutes per challenge chapter and 2 minutes per other chapter, including an allowance for the ending. Reading, discussion and pauses can make a session longer; AI text and illustrations can take time to create. Word scrambles may fall back to another puzzle if suitable words are unavailable. Dice-roll chapters replace the choice with a roll, which the Game Master can override.</p>
+        <p>Stories can be in English, Vietnamese, te reo Māori, French, Spanish or Italian. Non-English stories, choices and challenges include English translations, but translations may be incorrect and need checking; have te reo Māori content reviewed by a fluent speaker. Controls remain in English. Non-English word scrambles use a built-in vocabulary. Changing the language while an adventure is open asks for confirmation and ends it for everyone.</p>
       </div>
       <figure><img src="images/guide-studio.png" alt="The player setup form with an example player name and illustration appearance." loading="lazy"><figcaption>Choose and confirm players in the Studio</figcaption></figure>
     </section>
@@ -65,7 +83,7 @@
       <div class="guide-copy">
         <p class="guide-number">03 · GATHER YOUR PLAYERS</p>
         <h2>Share a private code</h2>
-        <p>In the active adventure, send each player their own code. They open <strong>Join with a player code</strong> on StoryBridge, enter it and select <strong>Join the adventure</strong>. You can share their private link instead.</p>
+        <p>In the active adventure, send each player their own code. They open <strong>Join with a player code</strong> on StoryBridge, enter it and select <strong>Join the adventure</strong>. The home page's <strong>Share join page</strong> button shares that general page; players still need their own codes. Alternatively, share each player's private adventure link from the Studio to open their adventure directly.</p>
         <p>Codes work once and expire after 30 minutes. Use <strong>New code</strong> in the Studio if a player needs another. Keep codes and links private.</p>
         <p>If character creation is on, each player saves a name, appearance, strength and special item. Their details appear in the Studio; once everyone has saved, the opening is created automatically. No approval is needed.</p>
       </div>
@@ -76,6 +94,7 @@
       <div class="guide-copy">
         <p class="guide-number">04 · THE ADVENTURE BEGINS</p>
         <h2>Read, discuss and choose</h2>
+        <p><strong>Most chapters:</strong> read and discuss → the Game Master continues → solve any challenge → the player chooses or rolls when unlocked. In the final chapter, finish the discussion, then each player finishes the adventure.</p>
         <p>For one player, the player or Game Master can start the timer. In a group, players mark themselves ready and the Game Master starts the shared timer, or chooses <strong>Start early</strong>.</p>
         <p>Read the story together, or use <strong>Read to me</strong>. It uses a matching device voice when available; if not, it may send the text being read to OpenAI for an AI-generated voice, which can mispronounce words and may incur extra charges. Tap the button again to pause or resume, or choose <strong>Restart reading</strong> to start the current story text over. Talk about the question, then the Game Master selects <strong>Continue to challenge</strong> or <strong>Continue to choices</strong> in the Live Player View.</p>
         <p>If there is a challenge, solve or skip it first. The choices then unlock once the moment timer ends. In a group, the active player makes the choice; turns rotate between players. The moment timer starts when the Game Master finishes the discussion: 3 minutes for a chapter with a challenge, 2 minutes without. It keeps running while the challenge is being solved. The Game Master can unlock the timer early, but this does not skip the challenge.</p>
@@ -91,9 +110,9 @@
           <div><h3>Watch the Player View</h3><p>After creating an adventure, the settings collapse and the live view shows the saved story. Reopen <strong>Game Master Studio</strong> to see the settings.</p></div>
           <div><h3>Pause or lend a hand</h3><p>Pause or resume the timer as needed. If a challenge is unclear or the group is stuck, the Game Master can generate an AI replacement or skip it in the Player View.</p></div>
           <div><h3>Add a little surprise</h3><p>Ask for a private twist and choose whether to use it in the next chapter. Optional discussion notes are shared with players and can guide later chapters.</p></div>
-          <div><h3>Change the setup carefully</h3><p><strong>Update Story</strong> applies changed settings by restarting the adventure and clearing progress and notes. Player details and the original chapter count stay fixed for that adventure.</p></div>
+          <div><h3>Change the setup carefully</h3><p><strong>Apply changes &amp; restart story</strong> asks for confirmation, then applies changed settings by restarting the adventure for everyone and clearing progress and notes. Player details and the original chapter count stay fixed. Changing the language instead ends the adventure.</p></div>
         </div>
-        <p class="guide-callout"><strong>Keep the Studio open:</strong> refreshing it currently loses the active session controls and player links. The guide opens in a new tab so you can keep your adventure open.</p>
+        <p class="guide-callout"><strong>Keep the Studio open while playing.</strong> If you refresh or return later, sign in if needed and select <strong>Open</strong> under Your active adventures. Use the same browser that created the adventure to retain saved player links and create new codes; clearing browser storage can remove them. Players can only continue while the Studio is open for their adventure. The guide opens in a new tab.</p>
       </div>
     </section>
 

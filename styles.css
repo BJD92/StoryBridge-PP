@@ -335,6 +335,7 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .studio-feedback { padding: 22px; margin-top: 24px; }
 .studio-feedback details { margin-top: 16px; }
 .studio-feedback summary { cursor: pointer; font-weight: 750; }
+#review-rating { padding: 0 36px 0 13px; }
 .story-page { max-width: 860px; }
 .story-article { padding: clamp(24px, 5vw, 52px); }
 .story-article p:not(.eyebrow) { color: #e2def3; font-size: 16px; line-height: 1.8; margin: 16px 0 0; }

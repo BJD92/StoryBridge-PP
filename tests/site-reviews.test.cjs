@@ -14,6 +14,7 @@ function harness(ids, api) {
       children: [], listeners: {}, textContent: "", value: "", disabled: false,
       classList: {
         add: value => classes.add(value),
+        remove: value => classes.delete(value),
         toggle(value, state) { if (state) classes.add(value); else classes.delete(value); },
         contains: value => classes.has(value)
       },
@@ -142,4 +143,70 @@ test("the admin portal denies signed-in accounts without server authorization", 
   await flush();
   assert.equal(elements.get("review-admin").classList.contains("hidden"), true);
   assert.match(elements.get("review-admin-state").textContent, /doesn't have administrator access/);
+});
+
+test("admin portal signs in directly and still checks authorization before loading reviews", async () => {
+  let allowed = false;
+  const calls = [];
+  const api = {
+    rpc: async name => {
+      calls.push(name);
+      if (name === "is_site_review_admin") return {data: allowed};
+      return {data: []};
+    },
+    auth: {
+      onAuthStateChange() {},
+      getSession: async () => ({data: {session: null}}),
+      signInWithPassword: async credentials => {
+        assert.equal(credentials.email, "admin@example.test");
+        assert.equal(credentials.password, "password");
+        return {data: {session: {user: {id: "user"}}}};
+      },
+      signOut: async options => {
+        assert.equal(options.scope, "local");
+        return {error: null};
+      }
+    }
+  };
+  const ids = ["review-admin", "review-admin-state", "review-admin-message", "admin-reviews",
+    "admin-sign-in-panel", "admin-sign-in-form", "admin-email", "admin-password",
+    "admin-sign-in", "admin-sign-out", "admin-auth-message"];
+  const {elements} = harness(ids, api);
+  await flush();
+  elements.get("admin-email").value = " admin@example.test ";
+  elements.get("admin-password").value = "password";
+  await elements.get("admin-sign-in-form").listeners.submit({preventDefault() {}});
+  assert.equal(elements.get("review-admin").classList.contains("hidden"), true);
+  assert.equal(calls.includes("admin_site_reviews"), false);
+  assert.equal(elements.get("admin-password").value, "");
+  assert.match(elements.get("review-admin-state").textContent, /doesn't have administrator access/);
+  allowed = true;
+  elements.get("admin-password").value = "password";
+  await elements.get("admin-sign-in-form").listeners.submit({preventDefault() {}});
+  assert.equal(elements.get("review-admin").classList.contains("hidden"), false);
+  assert.equal(elements.get("admin-sign-in-panel").classList.contains("hidden"), true);
+  assert.equal(calls.includes("admin_site_reviews"), true);
+  await elements.get("admin-sign-out").listeners.click();
+  assert.equal(elements.get("review-admin").classList.contains("hidden"), true);
+  assert.equal(elements.get("admin-sign-in-panel").classList.contains("hidden"), false);
+});
+
+test("admin sign-in errors stay on the page and clear the password", async () => {
+  const api = {
+    auth: {
+      onAuthStateChange() {},
+      getSession: async () => ({data: {session: null}}),
+      signInWithPassword: async () => ({error: {message: "Invalid login credentials"}})
+    }
+  };
+  const ids = ["review-admin", "review-admin-state", "review-admin-message", "admin-reviews",
+    "admin-sign-in-panel", "admin-sign-in-form", "admin-email", "admin-password",
+    "admin-sign-in", "admin-sign-out", "admin-auth-message"];
+  const {elements} = harness(ids, api);
+  await flush();
+  elements.get("admin-password").value = "wrong";
+  await elements.get("admin-sign-in-form").listeners.submit({preventDefault() {}});
+  assert.equal(elements.get("admin-auth-message").textContent, "Invalid login credentials");
+  assert.equal(elements.get("admin-password").value, "");
+  assert.equal(elements.get("review-admin").classList.contains("hidden"), true);
 });

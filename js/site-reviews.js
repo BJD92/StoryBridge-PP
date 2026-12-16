@@ -7,6 +7,7 @@
   var admin = false;
   var busy = false;
   var feedbackBusy = false;
+  var adminAuthBusy = false;
 
   function reviewCard(review) {
     var item = document.createElement("article");
@@ -112,6 +113,8 @@
     admin = false;
     $("review-admin").classList.add("hidden");
     $("admin-reviews").replaceChildren();
+    if ($("admin-sign-in-panel")) $("admin-sign-in-panel").classList.remove("hidden");
+    if ($("admin-sign-out")) $("admin-sign-out").classList.toggle("hidden", !signedIn);
     if (!signedIn) {
       $("review-admin-state").textContent = "Sign in with the administrator account to access this portal.";
       return;
@@ -123,6 +126,7 @@
       if (result.error) throw result.error;
       admin = result.data === true;
       $("review-admin").classList.toggle("hidden", !admin);
+      if ($("admin-sign-in-panel")) $("admin-sign-in-panel").classList.toggle("hidden", admin);
       $("review-admin-state").textContent = admin ? "Administrator access confirmed." :
         "This account doesn't have administrator access.";
       if (admin) await loadAdminReviews();
@@ -130,6 +134,53 @@
       console.error("Could not check review administrator access", error);
       if (version === authVersion) $("review-admin-state").textContent =
         "Couldn't check administrator access. Refresh or contact support.";
+    }
+  }
+
+  async function adminSignIn(event) {
+    event.preventDefault();
+    if (adminAuthBusy) return;
+    adminAuthBusy = true;
+    $("admin-sign-in").disabled = true;
+    $("admin-sign-out").disabled = true;
+    $("admin-auth-message").textContent = "Signing in...";
+    try {
+      var result = await client.auth.signInWithPassword({
+        email: $("admin-email").value.trim(),
+        password: $("admin-password").value
+      });
+      if (result.error) throw result.error;
+      if (!result.data || !result.data.session || !result.data.session.user) {
+        throw new Error("No signed-in session was returned. Please try again.");
+      }
+      $("admin-auth-message").textContent = "";
+      await updateAuth(result.data.session);
+    } catch (error) {
+      console.error("Administrator sign-in failed", error);
+      $("admin-auth-message").textContent = error.message || "Couldn't sign in. Please try again.";
+    } finally {
+      $("admin-password").value = "";
+      $("admin-sign-in").disabled = false;
+      $("admin-sign-out").disabled = false;
+      adminAuthBusy = false;
+    }
+  }
+
+  async function adminSignOut() {
+    if (adminAuthBusy) return;
+    adminAuthBusy = true;
+    $("admin-sign-out").disabled = true;
+    $("review-admin-state").textContent = "Signing out...";
+    try {
+      var result = await client.auth.signOut({scope: "local"});
+      if (result.error) throw result.error;
+      await updateAuth(null);
+    } catch (error) {
+      console.error("Administrator sign-out failed", error);
+      $("review-admin-state").textContent = "Couldn't sign out. Please try again.";
+    } finally {
+      $("admin-sign-out").disabled = false;
+      adminAuthBusy = false;
     }
   }
 
@@ -203,6 +254,11 @@
     if ($("site-review-form")) $("site-review-form").addEventListener("submit", submitReview);
     if ($("site-feedback-form")) $("site-feedback-form").addEventListener("submit", submitFeedback);
     if ($("refresh-reviews")) $("refresh-reviews").addEventListener("click", loadAdminReviews);
+    if ($("admin-sign-in-form")) {
+      $("admin-sign-in-form").addEventListener("submit", adminSignIn);
+      $("admin-sign-in").disabled = false;
+      $("admin-sign-out").addEventListener("click", adminSignOut);
+    }
     if ($("review-previous")) $("review-previous").addEventListener("click", function () {
       $("public-reviews").scrollBy({left: -$("public-reviews").clientWidth, behavior: "auto"});
     });

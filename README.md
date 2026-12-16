@@ -26,6 +26,19 @@ The Studio also offers private feedback, emailed with the Game Master's supplied
 
 To deploy reviews and feedback, apply (or reapply) [`supabase/site-reviews.sql`](supabase/site-reviews.sql) after `ai.sql`, deploy `story-ai`, and publish `index.html`, `host.html`, `admin.html`, `story.html`, `how-to-play.html`, `terms.html`, `styles.css`, `js/host.js`, `js/story.js` and `js/site-reviews.js` together. Reapplying changes the review administrator from the previous address to the confirmed `nexuslink@live.com.au` account. Configure the existing `RESEND_API_KEY` and, for delivery to the administrator, a `RESEND_FROM` sender verified with Resend. The default Resend test sender only delivers to the Resend account owner's email address. Verify the administrator's Supabase account email and test private feedback, review submission, email delivery and approval before use.
 
+### Configure review and feedback emails
+
+These are administrator notifications, not confirmation emails to the submitter. They use Resend through the `story-ai` Edge Function, independently of Supabase's account confirmation email settings.
+
+1. Create a Resend API key in the Resend dashboard. Keep it private: do not put it in website files, source control or chat.
+2. In the correct Supabase project, open **Edge Functions → Secrets**, add `RESEND_API_KEY` with that key as its value, and save it. Supabase says updated Edge Function secrets are available immediately. The exact “Feedback email isn't configured” message means the running function could not find this secret.
+3. For production delivery, verify a domain you control in Resend, then set the Supabase secret `RESEND_FROM` to a sender on that domain, for example `StoryBridge <feedback@your-verified-domain.example>`. Replace the example with your actual verified domain. This sender is also used for moderation alerts. A Gmail address is a recipient, not a domain you can verify as your own sender.
+4. Without `RESEND_FROM`, the test sender `onboarding@resend.dev` can send only to the email address associated with the Resend account. Since these notifications go to `admin.storybridge@gmail.com`, that address must be the Resend account email for this limited test; otherwise use a verified domain and `RESEND_FROM`.
+5. Submit a test review and check the Admin Portal, then send test private feedback and check the administrator's inbox and spam folder. A review is saved even if its notification fails; do not resubmit it just because email failed. Feedback is not saved in the database; if delivery is uncertain, follow the message before retrying.
+6. If it still fails, inspect the `story-ai` Edge Function logs for missing configuration or a Resend error status and check the Resend email activity. Verify the key, sender domain and recipient restrictions without sharing the key. If the function code or database setup has not yet been deployed, follow the deployment steps above.
+
+See [Supabase Edge Function secrets](https://supabase.com/docs/guides/functions/secrets) and [Resend's test-domain restriction](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
+
 The initial Game Master preview uses the bundled `example-story.jpg` illustration. It does not generate a new image or incur an AI request at login; created adventures use their own generated illustrations.
 
 ## Set up Supabase

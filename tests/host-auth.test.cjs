@@ -131,15 +131,29 @@ test("sign-up supports immediate sessions and reports provider errors", async ()
   assert.equal(failure.element("auth-switch").disabled, false);
 });
 
-test("sign-up flags a mobile number or email address that already has an account", async () => {
-  let signUps = 0;
-  const taken = harness({signUp: async () => { signUps++; }}, async () => ({data: false, error: null}));
-  taken.api.switchMode();
-  taken.element("mobile-number").value = "+64 21 123 4567";
-  await submit(taken.api);
-  assert.equal(signUps, 0);
-  assert.match(taken.element("auth-message").textContent, /already uses this mobile number/i);
+test("sign-up does not check whether an optional mobile number is already in use", async () => {
+  let request;
+  const mock = harness({signUp: async data => {
+    request = data;
+    return {data: {user: {id: "pending"}, session: null}, error: null};
+  }}, async () => { throw new Error("Unexpected phone lookup"); });
+  mock.api.switchMode();
+  mock.element("mobile-number").value = "+64 21 123 4567";
+  await submit(mock.api);
+  assert.equal(request.options.data.phone, "+64 21 123 4567");
+  assert.match(mock.element("auth-message").textContent, /check your email/i);
+});
 
+test("phone migration removes the lookup and signup trigger without changing existing phone data", () => {
+  const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "signup-phone.sql"), "utf8");
+  assert.match(sql, /drop trigger if exists copy_signup_phone_to_auth_phone on auth\.users/i);
+  assert.match(sql, /drop function if exists public\.signup_phone_available\(text\)/i);
+  assert.doesNotMatch(sql, /\b(update|delete|insert)\s+(?:into\s+|from\s+)?auth\.users\b/i);
+  assert.doesNotMatch(sql, /\bcreate\s+(?:or replace\s+)?(?:function|trigger)\b/i);
+});
+
+test("sign-up validates optional mobile numbers and does not disclose existing email accounts", async () => {
+  let signUps = 0;
   const invalid = harness({signUp: async () => { signUps++; }});
   invalid.api.switchMode();
   invalid.element("mobile-number").value = "12345";
@@ -154,8 +168,9 @@ test("sign-up flags a mobile number or email address that already has an account
     const existing = harness({signUp: async () => response});
     existing.api.switchMode();
     await submit(existing.api);
-    assert.match(existing.element("auth-message").textContent, /email address already exists/i);
-    assert.equal(existing.element("sign-in").textContent, "Create account");
+    assert.equal(existing.element("auth-message").textContent,
+      "If an account can be created, check your email for a confirmation link, then sign in.");
+    assert.equal(existing.element("sign-in").textContent, "Sign in");
   }
 });
 
@@ -179,6 +194,12 @@ test("sign-up requires a date of birth showing the Game Master is 18 or older", 
   assert.equal(request.options.data.date_of_birth, `${year - 18}-01-01`);
   const terms = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
   assert.ok(terms.includes(`Version ${request.options.data.accepted_terms_version}<`));
+  for (const page of ["index.html", "host.html", "story.html"]) {
+    const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
+    const links = html.match(/terms\.html\?v=[^"&]+/g) || [];
+    assert.ok(links.length > 0);
+    for (const link of links) assert.equal(link, `terms.html?v=${request.options.data.accepted_terms_version}`);
+  }
 });
 
 test("sign-up requires accepting the terms", async () => {

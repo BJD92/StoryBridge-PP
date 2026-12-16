@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var TERMS_VERSION = "2026-12-16.4";
+  var TERMS_VERSION = "2026-12-17.1";
   var stageSignature = "";
   var stageChimeOn = true;
   var stageAudio = null;
@@ -2111,11 +2111,6 @@
         if (digits.length < 7 || digits.length > 15) {
           throw new Error("Please enter a valid mobile number including the country code, e.g. +64 21 123 4567.");
         }
-        var phoneCheck = await client.rpc("signup_phone_available", { p_phone: mobileNumber });
-        if (phoneCheck.error) throw new Error("Couldn't check the mobile number. Please try again.");
-        if (phoneCheck.data !== true) {
-          throw new Error("An account already uses this mobile number. Try signing in instead.");
-        }
         metadata.phone = mobileNumber;
       }
       var result = authMode === "sign-up" ?
@@ -2128,20 +2123,18 @@
           }
         }) :
         await client.auth.signInWithPassword({ email: email, password: password });
-      if (result.error) {
-        if (authMode === "sign-up" && /already registered/i.test(result.error.message || "")) {
-          throw new Error("An account with this email address already exists. Try signing in instead.");
-        }
+      var existingEmail = authMode === "sign-up" && (
+        (result.error && /already registered/i.test(result.error.message || "")) ||
+        (result.data && result.data.user && Array.isArray(result.data.user.identities) &&
+          result.data.user.identities.length === 0)
+      );
+      if (result.error && !existingEmail) {
         if (authMode === "sign-up" && /database error saving new user/i.test(result.error.message || "")) {
-          throw new Error("The account couldn't be created. Check that you are 18 or older, accepted the terms, and that the mobile number isn't already in use. Try signing in instead.");
+          throw new Error("The account couldn't be created. Check that you are 18 or older and accepted the terms, then try again.");
         }
         throw result.error;
       }
-      if (authMode === "sign-up" && result.data && result.data.user &&
-          Array.isArray(result.data.user.identities) && result.data.user.identities.length === 0) {
-        throw new Error("An account with this email address already exists. Try signing in instead.");
-      }
-      if (authMode === "sign-up" && !result.data.session) {
+      if (authMode === "sign-up" && (existingEmail || (result.data && !result.data.session))) {
         setAuthMode("sign-in");
         $("first-name").value = "";
         $("last-name").value = "";
@@ -2151,7 +2144,7 @@
         setMessage("auth-message", "If an account can be created, check your email for a confirmation link, then sign in.", true);
         return;
       }
-      if (!result.data.session || !result.data.session.user) {
+      if (!result.data || !result.data.session || !result.data.session.user) {
         throw new Error("No signed-in session was returned. Please try signing in.");
       }
       user = result.data.session.user;

@@ -182,72 +182,33 @@ test("private feedback rejects unsigned, throttled and failed email requests", a
     /delivery couldn't be confirmed/);
 });
 
-test("adult player feedback checks the connection and sends no player identity", async () => {
-  const mock = service([Response.json({id: "email-id"})]);
-  const env = mock.context.Deno.env.get;
-  mock.context.Deno.env.get = key => key === "RESEND_API_KEY" ? "test-email-key" : env(key);
-  vm.runInNewContext("serviceRpc = async (name, args) => { feedbackClaim = {name, args}; return 'ok'; }", mock.context);
-  const submit = vm.runInNewContext("submitPlayerSiteFeedback", mock.context);
-  const body = {token: "a".repeat(64), connection: "b".repeat(64), age_16_confirmed: true,
-    comment: "An adult player's suggestion", email: "ignored@example.test"};
-  const result = await submit(body);
-  assert.equal(result.sent, true);
-  assert.equal(mock.context.feedbackClaim.name, "claim_player_site_feedback");
-  assert.equal(mock.context.feedbackClaim.args.p_token, body.token);
-  assert.equal(mock.context.feedbackClaim.args.p_connection, body.connection);
-  const email = JSON.parse(mock.calls[0][1].body);
-  assert.match(email.text, /16\+ \(self-confirmed; no email provided\)/);
-  assert.match(email.text, /adult player's suggestion/);
-  assert.doesNotMatch(email.text, /ignored@example\.test/);
-  assert.doesNotMatch(email.text, /a{64}|b{64}/);
-});
-
-test("player feedback requires age confirmation and rejects unavailable or throttled links", async () => {
+test("stale clients cannot submit player website reviews or written feedback", async () => {
   const mock = service([]);
-  const env = mock.context.Deno.env.get;
-  mock.context.Deno.env.get = key => key === "RESEND_API_KEY" ? "test-email-key" : env(key);
-  vm.runInNewContext("serviceRpc = async () => 'unavailable'", mock.context);
-  const submit = vm.runInNewContext("submitPlayerSiteFeedback", mock.context);
-  const body = {token: "a".repeat(64), connection: "b".repeat(64), comment: "Hello"};
-  await assert.rejects(submit(body), error => error.status === 400 && /16 or older/.test(error.message));
-  await assert.rejects(submit({...body, age_16_confirmed: true}), error => error.status === 403);
-  vm.runInNewContext("serviceRpc = async () => 'limit'", mock.context);
-  await assert.rejects(submit({...body, age_16_confirmed: true}), error => error.status === 429);
-  await assert.rejects(submit({...body, token: "invalid", age_16_confirmed: true}), error => error.status === 400);
+  for (const action of ["submit_player_site_review", "submit_player_site_feedback"]) {
+    const body = {action, token: "a".repeat(64), connection: "b".repeat(64),
+      age_16_confirmed: true, rating: 5, comment: "Fun"};
+    const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+    }));
+    assert.equal(result.status, 403);
+    assert.match((await result.json()).error, /currently unavailable/i);
+  }
   assert.equal(mock.calls.length, 0);
 });
 
-test("16+ player reviews are saved and notified without player identity", async () => {
-  const mock = service([Response.json({status: "ok", id: "review-id"}), Response.json({id: "email-id"}), Response.json(null)]);
-  const env = mock.context.Deno.env.get;
-  mock.context.Deno.env.get = key => key === "RESEND_API_KEY" ? "test-email-key" : env(key);
-  const body = {action: "submit_player_site_review", token: "a".repeat(64), connection: "b".repeat(64),
-    age_16_confirmed: true, rating: 5, comment: "Fun", first_name: "Ignored", email: "ignored@example.test"};
-  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
-    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
-  }));
-  assert.equal(result.status, 200);
-  assert.deepEqual(await result.json(), {saved: true, email_sent: true});
-  assert.match(mock.calls[0][0], /submit_player_site_review$/);
-  const args = JSON.parse(mock.calls[0][1].body);
-  assert.deepEqual(Object.keys(args).sort(), ["p_comment", "p_connection", "p_rating", "p_token"]);
-  const email = JSON.parse(mock.calls[1][1].body);
-  assert.match(email.text, /Player Review.*5\/5/);
-  assert.doesNotMatch(email.text, /Ignored|ignored@example\.test|a{64}|b{64}/);
-  assert.match(mock.calls[2][0], /mark_site_review_emailed$/);
-});
-
-test("player reviews reject unconfirmed ages, invalid ratings, unavailable adventures and rate limits", async () => {
-  const mock = service([]);
-  const submit = vm.runInNewContext("submitPlayerSiteReview", mock.context);
-  const body = {token: "a".repeat(64), connection: "b".repeat(64), rating: 5, comment: "Fun"};
-  await assert.rejects(submit(body), error => error.status === 400 && /16 or older/.test(error.message));
-  await assert.rejects(submit({...body, age_16_confirmed: true, rating: 0}), error => error.status === 400);
-  vm.runInNewContext("serviceRpc = async () => ({status: 'unavailable'})", mock.context);
-  await assert.rejects(submit({...body, age_16_confirmed: true}), error => error.status === 403);
-  vm.runInNewContext("serviceRpc = async () => ({status: 'limit'})", mock.context);
-  await assert.rejects(submit({...body, age_16_confirmed: true}), error => error.status === 429);
-  assert.equal(mock.calls.length, 0);
+test("reapplying review SQL keeps player submission functions unavailable", () => {
+  const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "site-reviews.sql"), "utf8");
+  for (const [name, signature] of [
+    ["claim_player_site_feedback", "text, text"],
+    ["submit_player_site_review", "text, text, integer, text"]
+  ]) {
+    const body = sql.match(new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\$\\$;`, "i"));
+    assert.ok(body);
+    assert.match(body[0], /return (?:jsonb_build_object\('status', )?'unavailable'/i);
+    assert.doesNotMatch(body[0], /\b(insert|update|delete)\b/i);
+    assert.ok(sql.includes(`revoke all on function public.${name}(${signature}) from public, anon, authenticated, service_role;`));
+    assert.ok(!sql.includes(`grant execute on function public.${name}(`));
+  }
 });
 
 test("cloud narration rejects invalid player links before any provider request", async () => {

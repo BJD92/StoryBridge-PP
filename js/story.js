@@ -37,8 +37,6 @@
   var feedbackRating = 0;
   var feedbackBusy = false;
   var feedbackSession = "";
-  var playerSiteSubmissionBusy = {feedback: false, review: false};
-  var playerSiteFeedbackSession = "";
   var lastConnectionToast = 0;
   var speechPlayback = null;
   var speechAudioCache = new Map();
@@ -469,7 +467,6 @@
   function render() {
     if (!story || connectionBlocked) return;
     var adultAudience = story.audience === "adult";
-    renderPlayerSiteFeedback();
     var count = window.StoryBridge.chapterCount(story);
     var chapter = Math.max(0, Math.min(count - 1, Number(story.chapter) || 0));
     var scene = window.StoryBridge.sceneForChapter(story, chapter);
@@ -657,76 +654,6 @@
       $("child-choice-area").appendChild(button);
     });
     updateChoiceGuidance();
-  }
-
-  function renderPlayerSiteFeedback() {
-    var available = Boolean(story && story.audience === "adult" && !story.ended && !connectionBlocked);
-    $("player-site-feedback").classList.toggle("hidden", !available);
-    if (playerSiteFeedbackSession && (!available || playerSiteFeedbackSession !== story.id)) {
-      ["feedback", "review"].forEach(function (type) {
-        $("player-" + type + "-form").reset();
-        $("player-" + type + "-details").open = false;
-        $("player-" + type + "-message").textContent = "";
-        $("player-" + type + "-confirmation").textContent = "";
-      });
-      playerSiteFeedbackSession = "";
-    }
-    if (available) playerSiteFeedbackSession = story.id;
-  }
-
-  async function submitPlayerSiteFeedback(event) {
-    return submitPlayerSiteSubmission(event, "feedback");
-  }
-
-  async function submitPlayerSiteReview(event) {
-    return submitPlayerSiteSubmission(event, "review");
-  }
-
-  async function submitPlayerSiteSubmission(event, type) {
-    event.preventDefault();
-    if (!story || story.audience !== "adult" || story.ended || connectionBlocked || playerSiteSubmissionBusy[type]) return;
-    var prefix = "player-" + type + "-";
-    if (!$(type === "feedback" ? "player-feedback-adult" : "player-review-age").checked) {
-      $(prefix + "message").textContent = "Please confirm you are 16 or older.";
-      return;
-    }
-    var sessionId = story.id;
-    var requestConnection = connection;
-    playerSiteSubmissionBusy[type] = true;
-    $(prefix + "submit").disabled = true;
-    $(prefix + "confirmation").textContent = "";
-    $(prefix + "message").textContent = "Sending...";
-    try {
-      var body = {
-        action: type === "review" ? "submit_player_site_review" : "submit_player_site_feedback",
-        token: token, connection: requestConnection, age_16_confirmed: true,
-        comment: $(prefix + "comment").value
-      };
-      if (type === "review") body.rating = Number($("player-review-rating").value);
-      var result = await client.functions.invoke("story-ai", {body: body});
-      if (result.error) throw result.error;
-      if (!result.data || (type === "feedback" ? result.data.sent !== true :
-          result.data.saved !== true || typeof result.data.email_sent !== "boolean")) {
-        throw new Error("Submission couldn't be confirmed. Contact support before retrying.");
-      }
-      if (!story || story.id !== sessionId || story.audience !== "adult" ||
-          requestConnection !== connection || story.ended || connectionBlocked) return;
-      $(prefix + "form").reset();
-      $(prefix + "details").open = false;
-      $(prefix + "message").textContent = "";
-      $(prefix + "confirmation").textContent = type === "feedback" ?
-        "Feedback has been submitted for Review to the Administration Team." :
-        result.data.email_sent ? "Your Review has been submitted for Review to the Administration Team." :
-          "Your Review has been submitted for Review to the Administration Team, but the email notification could not be confirmed.";
-    } catch (error) {
-      var message = await window.StoryBridge.edgeErrorMessage(error);
-      if (!story || story.id !== sessionId || story.audience !== "adult" ||
-          requestConnection !== connection || story.ended || connectionBlocked) return;
-      $(prefix + "message").textContent = message;
-    } finally {
-      playerSiteSubmissionBusy[type] = false;
-      $(prefix + "submit").disabled = false;
-    }
   }
 
   async function refresh() {
@@ -1742,8 +1669,6 @@
   }
 
   $("read-aloud").addEventListener("click", readAloud);
-  $("player-feedback-form").addEventListener("submit", submitPlayerSiteFeedback);
-  $("player-review-form").addEventListener("submit", submitPlayerSiteReview);
   $("restart-aloud").addEventListener("click", restartReadAloud);
   $("text-size").addEventListener("click", cycleTextSize);
   $("recap-toggle").addEventListener("click", function () {

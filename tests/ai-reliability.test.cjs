@@ -181,6 +181,41 @@ test("private feedback rejects unsigned, throttled and failed email requests", a
     /delivery couldn't be confirmed/);
 });
 
+test("adult player feedback checks the connection and sends no player identity", async () => {
+  const mock = service([Response.json({id: "email-id"})]);
+  const env = mock.context.Deno.env.get;
+  mock.context.Deno.env.get = key => key === "RESEND_API_KEY" ? "test-email-key" : env(key);
+  vm.runInNewContext("serviceRpc = async (name, args) => { feedbackClaim = {name, args}; return 'ok'; }", mock.context);
+  const submit = vm.runInNewContext("submitPlayerSiteFeedback", mock.context);
+  const body = {token: "a".repeat(64), connection: "b".repeat(64), adult_confirmed: true,
+    comment: "An adult player's suggestion", email: "ignored@example.test"};
+  const result = await submit(body);
+  assert.equal(result.sent, true);
+  assert.equal(mock.context.feedbackClaim.name, "claim_player_site_feedback");
+  assert.equal(mock.context.feedbackClaim.args.p_token, body.token);
+  assert.equal(mock.context.feedbackClaim.args.p_connection, body.connection);
+  const email = JSON.parse(mock.calls[0][1].body);
+  assert.match(email.text, /self-confirmed; no email provided/);
+  assert.match(email.text, /adult player's suggestion/);
+  assert.doesNotMatch(email.text, /ignored@example\.test/);
+  assert.doesNotMatch(email.text, /a{64}|b{64}/);
+});
+
+test("player feedback requires age confirmation and rejects unavailable or throttled links", async () => {
+  const mock = service([]);
+  const env = mock.context.Deno.env.get;
+  mock.context.Deno.env.get = key => key === "RESEND_API_KEY" ? "test-email-key" : env(key);
+  vm.runInNewContext("serviceRpc = async () => 'unavailable'", mock.context);
+  const submit = vm.runInNewContext("submitPlayerSiteFeedback", mock.context);
+  const body = {token: "a".repeat(64), connection: "b".repeat(64), comment: "Hello"};
+  await assert.rejects(submit(body), error => error.status === 400 && /18 or older/.test(error.message));
+  await assert.rejects(submit({...body, adult_confirmed: true}), error => error.status === 403);
+  vm.runInNewContext("serviceRpc = async () => 'limit'", mock.context);
+  await assert.rejects(submit({...body, adult_confirmed: true}), error => error.status === 429);
+  await assert.rejects(submit({...body, token: "invalid", adult_confirmed: true}), error => error.status === 400);
+  assert.equal(mock.calls.length, 0);
+});
+
 test("cloud narration rejects invalid player links before any provider request", async () => {
   const mock = service([]);
   const handler = mock.handler();

@@ -11,7 +11,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=dice20" defer></script>
-  <script src="js/site-reviews.js?v=3" defer></script>
+  <script src="js/site-reviews.js?v=4" defer></script>
   <script src="js/host.js?v=reviews2" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
@@ -25,7 +25,7 @@
     </div>
   </header>
   <section class="service-status" aria-label="Service status">
-    <details>
+    <details id="site-feedback-details">
       <summary id="service-status-summary" aria-live="polite">Service status: Check not started</summary>
       <div id="service-status-content"><p>Check the official pages: <a href="https://status.supabase.com/">Supabase</a>, <a href="https://status.openai.com/">OpenAI</a>, <a href="https://www.githubstatus.com/">GitHub</a>.</p></div>
     </details>
@@ -336,7 +336,8 @@
             <p id="site-feedback-message" role="status" aria-live="polite"></p>
           </form>
         </details>
-        <details>
+        <p id="site-feedback-confirmation" role="status" aria-live="polite"></p>
+        <details id="site-review-details">
           <summary>Submit a public review</summary>
           <form id="site-review-form" class="hidden">
             <label class="field-label" for="review-first-name">First name</label>
@@ -359,6 +360,7 @@
             <p id="review-message" role="status" aria-live="polite"></p>
           </form>
         </details>
+        <p id="review-confirmation" role="status" aria-live="polite"></p>
       </section>
     </section>
   </main>

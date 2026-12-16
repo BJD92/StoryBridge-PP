@@ -37,6 +37,8 @@
   var feedbackRating = 0;
   var feedbackBusy = false;
   var feedbackSession = "";
+  var playerSiteFeedbackBusy = false;
+  var playerSiteFeedbackSession = "";
   var lastConnectionToast = 0;
   var speechPlayback = null;
   var speechAudioCache = new Map();
@@ -465,6 +467,7 @@
   function render() {
     if (!story || connectionBlocked) return;
     var adultAudience = story.audience === "adult";
+    renderPlayerSiteFeedback();
     var count = window.StoryBridge.chapterCount(story);
     var chapter = Math.max(0, Math.min(count - 1, Number(story.chapter) || 0));
     var scene = window.StoryBridge.sceneForChapter(story, chapter);
@@ -651,6 +654,58 @@
       $("child-choice-area").appendChild(button);
     });
     updateChoiceGuidance();
+  }
+
+  function renderPlayerSiteFeedback() {
+    var available = Boolean(story && story.audience === "adult" && !story.ended && !connectionBlocked);
+    $("player-site-feedback").classList.toggle("hidden", !available);
+    if (playerSiteFeedbackSession && (!available || playerSiteFeedbackSession !== story.id)) {
+      $("player-feedback-form").reset();
+      $("player-feedback-details").open = false;
+      $("player-feedback-message").textContent = "";
+      $("player-feedback-confirmation").textContent = "";
+      playerSiteFeedbackSession = "";
+    }
+    if (available) playerSiteFeedbackSession = story.id;
+  }
+
+  async function submitPlayerSiteFeedback(event) {
+    event.preventDefault();
+    if (!story || story.audience !== "adult" || story.ended || connectionBlocked || playerSiteFeedbackBusy) return;
+    if (!$("player-feedback-adult").checked) {
+      $("player-feedback-message").textContent = "Please confirm you are 18 or older.";
+      return;
+    }
+    var sessionId = story.id;
+    var requestConnection = connection;
+    playerSiteFeedbackBusy = true;
+    $("player-feedback-submit").disabled = true;
+    $("player-feedback-confirmation").textContent = "";
+    $("player-feedback-message").textContent = "Sending...";
+    try {
+      var result = await client.functions.invoke("story-ai", {body: {
+        action: "submit_player_site_feedback", token: token, connection: requestConnection,
+        adult_confirmed: true, comment: $("player-feedback-comment").value
+      }});
+      if (result.error) throw result.error;
+      if (!result.data || result.data.sent !== true) {
+        throw new Error("Feedback delivery couldn't be confirmed. Contact support before retrying.");
+      }
+      if (!story || story.id !== sessionId || story.audience !== "adult" ||
+          requestConnection !== connection || story.ended || connectionBlocked) return;
+      $("player-feedback-form").reset();
+      $("player-feedback-details").open = false;
+      $("player-feedback-message").textContent = "";
+      $("player-feedback-confirmation").textContent = "Feedback has been submitted for Review to the Administration Team.";
+    } catch (error) {
+      var message = await window.StoryBridge.edgeErrorMessage(error);
+      if (!story || story.id !== sessionId || story.audience !== "adult" ||
+          requestConnection !== connection || story.ended || connectionBlocked) return;
+      $("player-feedback-message").textContent = message;
+    } finally {
+      playerSiteFeedbackBusy = false;
+      $("player-feedback-submit").disabled = false;
+    }
   }
 
   async function refresh() {
@@ -1666,6 +1721,7 @@
   }
 
   $("read-aloud").addEventListener("click", readAloud);
+  $("player-feedback-form").addEventListener("submit", submitPlayerSiteFeedback);
   $("restart-aloud").addEventListener("click", restartReadAloud);
   $("text-size").addEventListener("click", cycleTextSize);
   $("recap-toggle").addEventListener("click", function () {

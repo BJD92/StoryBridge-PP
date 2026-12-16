@@ -105,6 +105,7 @@ function playerHarness() {
       removeAttribute(name) { delete attributes[name]; },
       addEventListener() {},
       replaceChildren() { this.children = []; },
+      reset() { this.wasReset = true; },
       appendChild(child) { this.children.push(child); },
       append(...children) { this.children.push(...children); },
       querySelectorAll() { return this.children; },
@@ -143,6 +144,8 @@ function playerHarness() {
       show: function (value) { story = value; render(); },
       setStory: function (value) { story = value; },
       setClient: function (value) { client = value; token = "a".repeat(64); connection = "b".repeat(64); },
+      renderPlayerSiteFeedback: renderPlayerSiteFeedback,
+      submitPlayerSiteFeedback: submitPlayerSiteFeedback,
       speak: speak,
       stopSpeechPlayback: stopSpeechPlayback,
       readAloud: readAloud,
@@ -151,6 +154,71 @@ function playerHarness() {
   }());`, context);
   return {player: context.window.testPlayer, element, window: context.window, context};
 }
+
+test("adult players can submit private feedback after age confirmation, but children cannot", async () => {
+  const {player, element} = playerHarness();
+  const calls = [];
+  player.setClient({functions: {invoke: async (name, args) => {
+    calls.push(args.body);
+    return {data: {sent: true}};
+  }}});
+  player.setStory({id: "adventure", audience: "children", ended: false});
+  player.renderPlayerSiteFeedback();
+  assert.equal(element("player-site-feedback").classList.contains("hidden"), true);
+  await player.submitPlayerSiteFeedback({preventDefault() {}});
+  assert.equal(calls.length, 0);
+  player.setStory({id: "adventure", audience: "adult", ended: false});
+  player.renderPlayerSiteFeedback();
+  assert.equal(element("player-site-feedback").classList.contains("hidden"), false);
+  await player.submitPlayerSiteFeedback({preventDefault() {}});
+  assert.match(element("player-feedback-message").textContent, /18 or older/);
+  assert.equal(calls.length, 0);
+  element("player-feedback-adult").checked = true;
+  element("player-feedback-comment").value = "A suggestion";
+  element("player-feedback-details").open = true;
+  await player.submitPlayerSiteFeedback({preventDefault() {}});
+  assert.equal(calls[0].action, "submit_player_site_feedback");
+  assert.equal(calls[0].adult_confirmed, true);
+  assert.equal(calls[0].comment, "A suggestion");
+  assert.equal(element("player-feedback-details").open, false);
+  assert.equal(element("player-feedback-confirmation").textContent, "Feedback has been submitted for Review to the Administration Team.");
+  player.setStory({id: "adventure", audience: "adult", ended: true});
+  player.renderPlayerSiteFeedback();
+  assert.equal(element("player-site-feedback").classList.contains("hidden"), true);
+});
+
+test("failed player feedback remains open and preserves its text", async () => {
+  const {player, element} = playerHarness();
+  player.setClient({functions: {invoke: async () => ({error: {message: "Please wait before sending more feedback."}})}});
+  player.setStory({id: "adventure", audience: "adult", ended: false});
+  player.renderPlayerSiteFeedback();
+  element("player-feedback-adult").checked = true;
+  element("player-feedback-comment").value = "A suggestion";
+  element("player-feedback-details").open = true;
+  await player.submitPlayerSiteFeedback({preventDefault() {}});
+  assert.equal(element("player-feedback-details").open, true);
+  assert.equal(element("player-feedback-comment").value, "A suggestion");
+  assert.match(element("player-feedback-message").textContent, /wait/);
+});
+
+test("a delayed player feedback error does not appear after the adventure changes", async () => {
+  const {player, element, window} = playerHarness();
+  let resolveMessage;
+  const message = new Promise(resolve => { resolveMessage = resolve; });
+  window.StoryBridge.edgeErrorMessage = () => message;
+  player.setClient({functions: {invoke: async () => ({error: {message: "Delivery failed"}})}});
+  player.setStory({id: "adventure", audience: "adult", ended: false});
+  player.renderPlayerSiteFeedback();
+  element("player-feedback-adult").checked = true;
+  const submission = player.submitPlayerSiteFeedback({preventDefault() {}});
+  await Promise.resolve();
+  player.setStory({id: "adventure", audience: "children", ended: false});
+  player.renderPlayerSiteFeedback();
+  resolveMessage("Delivery failed");
+  await submission;
+  assert.equal(element("player-feedback-message").textContent, "");
+  assert.equal(element("player-site-feedback").classList.contains("hidden"), true);
+});
 
 function fakeSpeechTimers(window) {
   const timers = new Map();

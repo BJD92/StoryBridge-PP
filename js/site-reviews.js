@@ -100,6 +100,7 @@
       if (!signedIn) {
         $("site-review-form").reset();
         $("review-message").textContent = "";
+        $("review-confirmation").textContent = "";
       }
     }
     if ($("site-feedback-form")) {
@@ -107,6 +108,7 @@
       if (!signedIn) {
         $("site-feedback-form").reset();
         $("site-feedback-message").textContent = "";
+        $("site-feedback-confirmation").textContent = "";
       }
     }
     if (!$("review-admin")) return;
@@ -202,6 +204,7 @@
     if (busy) return;
     busy = true;
     $("review-submit").disabled = true;
+    $("review-confirmation").textContent = "";
     $("review-message").textContent = "Submitting...";
     try {
       var result = await invokeAction({
@@ -215,9 +218,11 @@
         throw new Error("Your review may have been saved, but confirmation was unavailable. Contact support before retrying.");
       }
       $("site-review-form").reset();
-      $("review-message").textContent = result.email_sent ?
-        "Thank you! Your review was submitted for approval." :
-        "Your review was saved for approval, but the email notification could not be confirmed.";
+      $("site-review-details").open = false;
+      $("review-message").textContent = "";
+      $("review-confirmation").textContent = result.email_sent ?
+        "Your Review has been submitted for Review to the Administration Team." :
+        "Your Review has been submitted for Review to the Administration Team, but the email notification could not be confirmed.";
     } catch (error) {
       console.error("Could not submit review", error);
       $("review-message").textContent = error.message || "Submission could not be confirmed. Contact support before retrying.";
@@ -232,6 +237,7 @@
     if (feedbackBusy) return;
     feedbackBusy = true;
     $("site-feedback-submit").disabled = true;
+    $("site-feedback-confirmation").textContent = "";
     $("site-feedback-message").textContent = "Sending...";
     try {
       var result = await invokeAction({action: "submit_site_feedback", comment: $("site-feedback-comment").value});
@@ -239,7 +245,9 @@
         throw new Error("Feedback delivery couldn't be confirmed. Contact support before retrying.");
       }
       $("site-feedback-form").reset();
-      $("site-feedback-message").textContent = "Thank you! Your feedback was sent privately.";
+      $("site-feedback-details").open = false;
+      $("site-feedback-message").textContent = "";
+      $("site-feedback-confirmation").textContent = "Feedback has been submitted for Review to the Administration Team.";
     } catch (error) {
       console.error("Could not submit feedback", error);
       $("site-feedback-message").textContent = error.message || "Feedback delivery couldn't be confirmed. Contact support before retrying.";

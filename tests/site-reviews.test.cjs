@@ -51,7 +51,7 @@ test("public reviews render safely and signed-in hosts can submit a review", asy
   const card = elements.get("public-reviews").children[0];
   assert.equal(card.children[2].textContent, "<img src=x onerror=alert(1)>");
   assert.equal(card.children[2].children.length, 0);
-  const studio = harness(["site-review-form", "review-submit", "review-message",
+  const studio = harness(["site-review-form", "site-review-details", "review-confirmation", "review-submit", "review-message",
     "review-first-name", "review-last-initial", "review-rating", "review-comment"], api);
   studio.window.StoryBridgeReviews.bind(api);
   await flush();
@@ -60,10 +60,12 @@ test("public reviews render safely and signed-in hosts can submit a review", asy
   studio.elements.get("review-last-initial").value = "B";
   studio.elements.get("review-rating").value = "5";
   studio.elements.get("review-comment").value = "A great adventure";
+  studio.elements.get("site-review-details").open = true;
   await studio.elements.get("site-review-form").listeners.submit({preventDefault() {}});
   assert.equal(calls[0].body.rating, 5);
   assert.equal(calls[0].body.action, "submit_site_review");
-  assert.match(studio.elements.get("review-message").textContent, /saved.*email notification/i);
+  assert.equal(studio.elements.get("site-review-details").open, false);
+  assert.match(studio.elements.get("review-confirmation").textContent, /submitted.*email notification/i);
 });
 
 test("studio feedback sends a private message and reports success", async () => {
@@ -72,15 +74,32 @@ test("studio feedback sends a private message and reports success", async () => 
     auth: {onAuthStateChange() {}, getSession: async () => ({data: {session: {user: {id: "host"}}}})},
     functions: {invoke: async (name, args) => { calls.push(args.body); return {data: {sent: true}}; }}
   };
-  const {elements, window} = harness(["site-feedback-form", "site-feedback-submit",
+  const {elements, window} = harness(["site-feedback-form", "site-feedback-details", "site-feedback-confirmation", "site-feedback-submit",
     "site-feedback-message", "site-feedback-comment"], api);
   window.StoryBridgeReviews.bind(api);
   await flush();
   elements.get("site-feedback-comment").value = "A suggestion";
+  elements.get("site-feedback-details").open = true;
   await elements.get("site-feedback-form").listeners.submit({preventDefault() {}});
   assert.equal(calls[0].action, "submit_site_feedback");
   assert.equal(calls[0].comment, "A suggestion");
-  assert.match(elements.get("site-feedback-message").textContent, /sent privately/);
+  assert.equal(elements.get("site-feedback-details").open, false);
+  assert.equal(elements.get("site-feedback-confirmation").textContent, "Feedback has been submitted for Review to the Administration Team.");
+});
+
+test("a submitted review collapses and shows its confirmation outside the form", async () => {
+  const api = {
+    auth: {onAuthStateChange() {}, getSession: async () => ({data: {session: {user: {id: "host"}}}})},
+    functions: {invoke: async () => ({data: {saved: true, email_sent: true}})}
+  };
+  const {elements, window} = harness(["site-review-form", "site-review-details", "review-confirmation",
+    "review-submit", "review-message", "review-first-name", "review-last-initial", "review-rating", "review-comment"], api);
+  window.StoryBridgeReviews.bind(api);
+  await flush();
+  elements.get("site-review-details").open = true;
+  await elements.get("site-review-form").listeners.submit({preventDefault() {}});
+  assert.equal(elements.get("site-review-details").open, false);
+  assert.equal(elements.get("review-confirmation").textContent, "Your Review has been submitted for Review to the Administration Team.");
 });
 
 test("studio feedback retains its text when email delivery fails", async () => {
@@ -88,13 +107,15 @@ test("studio feedback retains its text when email delivery fails", async () => {
     auth: {onAuthStateChange() {}, getSession: async () => ({data: {session: {user: {id: "host"}}}})},
     functions: {invoke: async () => ({error: {context: {json: async () => ({error: "Feedback couldn't be sent."})}}})}
   };
-  const {elements, window} = harness(["site-feedback-form", "site-feedback-submit",
+  const {elements, window} = harness(["site-feedback-form", "site-feedback-details", "site-feedback-confirmation", "site-feedback-submit",
     "site-feedback-message", "site-feedback-comment"], api);
   window.StoryBridgeReviews.bind(api);
   await flush();
   elements.get("site-feedback-comment").value = "A suggestion";
+  elements.get("site-feedback-details").open = true;
   await elements.get("site-feedback-form").listeners.submit({preventDefault() {}});
   assert.equal(elements.get("site-feedback-comment").value, "A suggestion");
+  assert.equal(elements.get("site-feedback-details").open, true);
   assert.match(elements.get("site-feedback-message").textContent, /couldn't be sent/);
 });
 

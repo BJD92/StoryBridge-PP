@@ -82,6 +82,19 @@ test("every page loads the service status control in its top ribbon", () => {
   }
 });
 
+test("every page shows the same two-line player and age guidance in its header", () => {
+  let expected;
+  for (const page of ["index.html", "host.html", "story.html", "admin.html", "our-story.html", "how-to-play.html", "terms.html"]) {
+    const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
+    const header = html.slice(html.indexOf('<header class="topbar'), html.indexOf("<main"));
+    const info = header.match(/<div class="header-info">([\s\S]*?)<\/div>/);
+    assert.ok(info, page);
+    assert.equal((info[1].match(/<p>/g) || []).length, 2, page);
+    if (expected === undefined) expected = info[1];
+    assert.equal(info[1], expected, page);
+  }
+});
+
 test("service status opens and closes a dialog, returning focus to its button", async () => {
   const app = harness([
     {host: "supabase", data: healthy()},

@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>StoryBridge Play - Player Adventure</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=buttons1">
+  <link rel="stylesheet" href="styles.css?v=ages2">
   <script src="js/service-status.js?v=3" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
@@ -16,7 +16,13 @@
 </head>
 <body class="child-body dark-theme">
   <header class="topbar child-topbar">
-    <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>StoryBridge Play · Where Stories Connect</small></span></a>
+    <div class="header-identity">
+      <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>StoryBridge Play · Where Stories Connect</small></span></a>
+      <div class="header-info">
+        <p><span aria-hidden="true">👥</span> 1–10 players · Game Masters 18+</p>
+        <p>Age guide: Children 5–15 · Adults 16+</p>
+      </div>
+    </div>
     <div class="topbar-tools">
       <button type="button" class="text-size-button" id="text-size" aria-label="Change text size" title="Change text size">Aa</button>
       <div class="timer" id="timer-pill" aria-label="Adventure timer"><span class="timer-dot" id="timer-dot"></span><strong id="timer-display">30:00</strong><span id="timer-caption">to play</span></div>

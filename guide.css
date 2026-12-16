@@ -1,10 +1,16 @@
 html.guide-document { scrollbar-width: auto; scroll-padding-top: 85px; }
 .reference-embedded .topbar, .reference-embedded .guide-end { display: none; }
 html.guide-document::-webkit-scrollbar, .guide-document body::-webkit-scrollbar { display: block; width: 10px; }
-html.language-help-document { overflow-y: scroll; scrollbar-color: #c9b8ff #30284f; }
-html.language-help-document::-webkit-scrollbar { width: 14px; }
-html.language-help-document::-webkit-scrollbar-track { background: #30284f; }
-html.language-help-document::-webkit-scrollbar-thumb { background: #c9b8ff; border: 2px solid #30284f; border-radius: 8px; }
+html.language-help-document { overflow-y: scroll; scrollbar-color: #fff0a5 #30284f; }
+html.language-help-document::-webkit-scrollbar,
+html.language-help-document body::-webkit-scrollbar { width: 22px; }
+html.language-help-document::-webkit-scrollbar-track,
+html.language-help-document body::-webkit-scrollbar-track { background: #30284f; }
+html.language-help-document::-webkit-scrollbar-thumb,
+html.language-help-document body::-webkit-scrollbar-thumb { background: #fff0a5; border: 3px solid #30284f; border-radius: 10px; }
+@supports selector(::-webkit-scrollbar) {
+  html.language-help-document { scrollbar-color: auto; }
+}
 .guide-main { width: min(1120px, 100%); margin: 0 auto; padding: 46px clamp(16px, 4vw, 40px) 70px; }
 .guide-hero { max-width: 780px; margin: 0 0 32px; }
 .guide-hero h1 { font-size: clamp(36px, 5vw, 58px); margin: 10px 0 16px; }

@@ -25,6 +25,118 @@
     return item;
   }
 
+  function enableReviewAutoScroll(target) {
+    var section = $("public-reviews-section");
+    var toggle = $("review-auto-scroll");
+    if (!section || !toggle) return;
+    var reducedMotion = typeof window.matchMedia === "function" ?
+      window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    var paused = false;
+    var hovering = false;
+    var pointerActive = false;
+    var lastInteraction = 0;
+    var originals = Array.from(target.children);
+    var copies = [];
+    var frame = null;
+    var previousTime = null;
+    var position = 0;
+    var lastWritten = 0;
+    var interactionTimer = null;
+    var visible = typeof window.IntersectionObserver !== "function";
+
+    function syncAnimation() {
+      var inactive = paused || toggle.disabled || document.hidden || hovering || pointerActive || !visible ||
+        section.contains(document.activeElement) || Date.now() - lastInteraction < 15000;
+      if (inactive && frame !== null) {
+        window.cancelAnimationFrame(frame);
+        frame = null;
+        previousTime = null;
+      } else if (!inactive && frame === null && copies.length) {
+        previousTime = null;
+        frame = window.requestAnimationFrame(animate);
+      }
+    }
+
+    function animate(time) {
+      frame = null;
+      if (previousTime === null) {
+        position = target.scrollLeft;
+      } else {
+        if (Math.abs(target.scrollLeft - lastWritten) > 1) position = target.scrollLeft;
+        var cycleWidth = copies[0].offsetLeft - originals[0].offsetLeft;
+        if (cycleWidth > 0) {
+          position = (position + Math.min(time - previousTime, 100) * 0.025) % cycleWidth;
+          target.scrollLeft = position;
+        }
+      }
+      lastWritten = target.scrollLeft;
+      previousTime = time;
+      frame = window.requestAnimationFrame(animate);
+    }
+
+    function updateToggle() {
+      toggle.disabled = Boolean(reducedMotion && reducedMotion.matches);
+      toggle.textContent = toggle.disabled ? "Auto-scroll off (reduced motion)" :
+        paused ? "Resume auto-scroll" : "Pause auto-scroll";
+      if (toggle.disabled && copies.length) {
+        var cycleWidth = copies[0].offsetLeft - originals[0].offsetLeft;
+        if (cycleWidth > 0) target.scrollLeft = target.scrollLeft % cycleWidth;
+        copies.forEach(function (copy) { copy.remove(); });
+        copies = [];
+        target.classList.remove("looping");
+      } else if (!toggle.disabled && !copies.length) {
+        copies = originals.map(function (original) {
+          var copy = original.cloneNode(true);
+          copy.setAttribute("aria-hidden", "true");
+          target.appendChild(copy);
+          return copy;
+        });
+        target.classList.add("looping");
+      }
+      syncAnimation();
+    }
+
+    toggle.classList.remove("hidden");
+    toggle.addEventListener("click", function () {
+      paused = !paused;
+      updateToggle();
+    });
+    section.addEventListener("mouseenter", function () { hovering = true; syncAnimation(); });
+    section.addEventListener("mouseleave", function () { hovering = false; syncAnimation(); });
+    section.addEventListener("focusin", syncAnimation);
+    section.addEventListener("focusout", function () { window.setTimeout(syncAnimation, 0); });
+    function delayAfterInteraction() {
+      lastInteraction = Date.now();
+      window.clearTimeout(interactionTimer);
+      interactionTimer = window.setTimeout(syncAnimation, 15000);
+      syncAnimation();
+    }
+    section.addEventListener("pointerdown", function () {
+      pointerActive = true;
+      delayAfterInteraction();
+    });
+    ["pointerup", "pointercancel"].forEach(function (name) {
+      document.addEventListener(name, function () {
+        if (!pointerActive) return;
+        pointerActive = false;
+        delayAfterInteraction();
+      });
+    });
+    document.addEventListener("visibilitychange", syncAnimation);
+    if (typeof window.IntersectionObserver === "function") {
+      var observer = new window.IntersectionObserver(function (entries) {
+        visible = entries[0].isIntersecting;
+        syncAnimation();
+      });
+      observer.observe(target);
+    }
+    if (reducedMotion) {
+      if (typeof reducedMotion.addEventListener === "function") reducedMotion.addEventListener("change", updateToggle);
+      else if (typeof reducedMotion.addListener === "function") reducedMotion.addListener(updateToggle);
+    }
+    updateToggle();
+  }
+
   async function loadPublicReviews() {
     var target = $("public-reviews");
     if (!target) return;
@@ -33,12 +145,13 @@
       if (result.error) throw result.error;
       if (!Array.isArray(result.data)) throw new Error("Invalid reviews response.");
       target.replaceChildren();
-      if ($("review-navigation")) $("review-navigation").classList.toggle("hidden", result.data.length < 2);
+      if ($("review-navigation")) $("review-navigation").classList.toggle("hidden", result.data.length < 3);
       if (!result.data.length) {
         target.textContent = "No reviews have been approved yet.";
         return;
       }
       result.data.forEach(function (review) { target.appendChild(reviewCard(review)); });
+      if (result.data.length >= 3) enableReviewAutoScroll(target);
     } catch (error) {
       console.error("Could not load site reviews", error);
       if ($("review-navigation")) $("review-navigation").classList.add("hidden");
@@ -273,12 +386,6 @@
       $("admin-sign-in").disabled = false;
       $("admin-sign-out").addEventListener("click", adminSignOut);
     }
-    if ($("review-previous")) $("review-previous").addEventListener("click", function () {
-      $("public-reviews").scrollBy({left: -$("public-reviews").clientWidth, behavior: "auto"});
-    });
-    if ($("review-next")) $("review-next").addEventListener("click", function () {
-      $("public-reviews").scrollBy({left: $("public-reviews").clientWidth, behavior: "auto"});
-    });
     loadPublicReviews();
     if (!$("site-review-form") && !$("site-feedback-form") && !$("review-admin")) return;
     var initialVersion = authVersion;

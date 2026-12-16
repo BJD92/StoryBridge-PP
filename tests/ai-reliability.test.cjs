@@ -380,7 +380,71 @@ test("Vietnamese chapters retain sentence-aligned English translations", async (
   const saved = validateStory({chapters: [translated], choice_history: []}, 2, 1);
   assert.equal(saved.chapters[0].english.title, "The forest");
   mock.context.translation.sentences.pop();
-  await assert.rejects(translate(chapter, "children"), /does not match/);
+  await assert.rejects(translate(chapter, "children"), /after 3 automatic attempts/);
+});
+
+test("incomplete chapter translations retry the same chapter in every non-English language", async () => {
+  const languages = [
+    {code: "vi", name: "Vietnamese", scene: "Mia đi vào rừng."},
+    {code: "mi", name: "te reo Māori", scene: "Ka haere a Mia ki te ngahere."},
+    {code: "fr", name: "French", scene: "Mia entre dans la forêt."},
+    {code: "es", name: "Spanish", scene: "Mia entra en el bosque."},
+    {code: "it", name: "Italian", scene: "Mia entra nella foresta."}
+  ];
+  for (const language of languages) {
+    const choices = ["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis"];
+    const chapter = {title: "Bosque", scene: language.scene, activity: "¿Por qué?", choices};
+    const english = {title: "Forest", activity: "Why?", choices: ["One", "Two", "Three", "Four", "Five", "Six"],
+      sentences: [{source: chapter.scene, translation: "Mia enters the forest."}]};
+    const mock = service([completion(JSON.stringify(chapter)),
+      completion(JSON.stringify({...english, choices: english.choices.slice(0, 5)})),
+      completion(JSON.stringify(english))]);
+    const generated = await mock.chapter("Create a story.", ["Mia"], "children", 6, language.code);
+    assert.equal(generated.scene, language.scene);
+    assert.equal(generated.english.choices.length, 6);
+    assert.equal(mock.calls.length, 3);
+    for (const call of mock.calls.slice(1)) {
+      const request = JSON.parse(call[1].body);
+      assert.match(request.messages[1].content, new RegExp(`Translate this ${language.name} story`));
+      assert.match(request.messages[1].content, /exactly 6 translated strings/);
+      assert.ok(request.messages[1].content.includes(JSON.stringify(chapter)));
+    }
+  }
+});
+
+test("translation retries stop after three invalid responses without regenerating the chapter", async () => {
+  const chapter = {title: "Khu rừng", scene: "Mia đi vào rừng.", activity: "Bạn nghĩ gì?",
+    choices: ["Đi tiếp", "Chờ"]};
+  const incomplete = {title: "Forest", activity: "Why?", choices: ["Go"], sentences: []};
+  const mock = service([completion(JSON.stringify(chapter)), ...Array.from({length: 3},
+    () => completion(JSON.stringify(incomplete)))]);
+  await assert.rejects(mock.chapter("Create a story.", ["Mia"], "children", 2, "vi"),
+    error => error.status === 502 && /after 3 automatic attempts/.test(error.message));
+  assert.equal(mock.calls.length, 4);
+});
+
+test("translation retry preserves a chapter after a sentence alignment error", async () => {
+  const chapter = {title: "Khu rừng", scene: "Mia đi vào rừng. Cô thấy một con rồng.",
+    activity: "Bạn nghĩ gì?", choices: ["Đi tiếp", "Chờ"]};
+  const english = {title: "Forest", activity: "What do you think?", choices: ["Go on", "Wait"],
+    sentences: [{source: "Mia đi vào rừng.", translation: "Mia enters the forest."},
+      {source: "Cô thấy một con rồng.", translation: "She sees a dragon."}]};
+  const mock = service([completion(JSON.stringify(chapter)),
+    completion(JSON.stringify({...english, sentences: []})),
+    completion(JSON.stringify({...english, sentences: english.sentences.slice(0, 1)})),
+    completion(JSON.stringify(english))]);
+  const generated = await mock.chapter("Create a story.", ["Mia"], "children", 2, "vi");
+  assert.equal(generated.english.sentences.length, 2);
+  assert.equal(mock.calls.length, 4);
+});
+
+test("non-retryable provider errors do not trigger additional translation attempts", async () => {
+  const chapter = {title: "Khu rừng", scene: "Mia đi vào rừng.", activity: "Bạn nghĩ gì?",
+    choices: ["Đi tiếp", "Chờ"]};
+  const mock = service([completion(JSON.stringify(chapter)), failure(401, "invalid_api_key")]);
+  await assert.rejects(mock.chapter("Create a story.", ["Mia"], "children", 2, "vi"),
+    /AI story service couldn't complete/);
+  assert.equal(mock.calls.length, 2);
 });
 
 test("Vietnamese generation requests Vietnamese and returns paired English", async () => {

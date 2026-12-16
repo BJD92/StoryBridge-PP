@@ -365,8 +365,9 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .review-entry button { margin: 6px 8px 0 0; }
 .review-stars { color: #ffd37a; letter-spacing: 2px; }
 .review-carousel { display: flex; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding: 14px 0; }
+.review-carousel.looping { scroll-snap-type: none; }
 .review-carousel .review-entry { flex: 0 0 min(100%, 300px); border: 1px solid #ffffff35; border-radius: 14px; padding: 16px; scroll-snap-align: start; }
-.review-navigation { display: flex; gap: 10px; }
+.review-navigation { display: flex; flex-wrap: wrap; gap: 10px; }
 .landing-about .review-navigation .button { margin-top: 4px; }
 .studio-feedback { padding: 22px; margin-top: 24px; }
 .studio-feedback details { margin-top: 16px; }

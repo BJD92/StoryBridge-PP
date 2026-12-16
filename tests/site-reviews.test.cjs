@@ -8,32 +8,138 @@ const source = fs.readFileSync(path.join(__dirname, "..", "js", "site-reviews.js
 
 function harness(ids, api) {
   const elements = new Map();
+  const frames = new Map();
+  const timers = new Map();
+  let nextId = 0;
+  let now = 100000;
+  const motion = {
+    matches: false,
+    addEventListener(name, callback) { this[name] = callback; }
+  };
   function element() {
     const classes = new Set(["hidden"]);
     return {
       children: [], listeners: {}, textContent: "", value: "", disabled: false,
+      scrollLeft: 0, scrollWidth: 0, clientWidth: 0, attributes: {},
+      get offsetLeft() { return this.parent ? this.parent.children.indexOf(this) * 314 : 0; },
       classList: {
         add: value => classes.add(value),
         remove: value => classes.delete(value),
         toggle(value, state) { if (state) classes.add(value); else classes.delete(value); },
         contains: value => classes.has(value)
       },
-      setAttribute() {},
+      setAttribute(name, value) { this.attributes[name] = value; },
       append(...nodes) { this.children.push(...nodes); },
-      appendChild(node) { this.children.push(node); },
+      appendChild(node) { node.parent = this; this.children.push(node); },
+      cloneNode() { return element(); },
+      remove() {
+        if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1);
+        this.parent = null;
+      },
       replaceChildren() { this.children = []; this.textContent = ""; },
       addEventListener(name, callback) { this.listeners[name] = callback; },
+      contains(node) { return Boolean(node && node.section === this); },
       reset() { this.wasReset = true; }
     };
   }
   ids.forEach(id => elements.set(id, element()));
-  const document = {getElementById: id => elements.get(id) || null, createElement: element};
-  const window = {setTimeout: callback => callback(), StoryBridge: {getClient: () => api}};
-  vm.runInNewContext(source, {document, window, console});
-  return {elements, window};
+  const document = {getElementById: id => elements.get(id) || null, createElement: element, hidden: false,
+    listeners: {}, addEventListener(name, callback) { this.listeners[name] = callback; }};
+  const window = {
+    setTimeout(callback, delay) {
+      if (!delay) { callback(); return 0; }
+      const id = ++nextId;
+      timers.set(id, callback);
+      return id;
+    },
+    clearTimeout(id) { timers.delete(id); },
+    requestAnimationFrame(callback) { const id = ++nextId; frames.set(id, callback); return id; },
+    cancelAnimationFrame(id) { frames.delete(id); },
+    matchMedia: () => motion, StoryBridge: {getClient: () => api}
+  };
+  vm.runInNewContext(source, {document, window, console, Date: {now: () => now}});
+  return {elements, window, document, frames, timers, motion, setNow: value => { now = value; },
+    step(time) { const [id, callback] = frames.entries().next().value; frames.delete(id); callback(time); },
+    runTimer() { const [id, callback] = timers.entries().next().value; timers.delete(id); callback(); }};
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test("review carousel loops continuously from the last review to the first", async () => {
+  const reviews = count => Array.from({length: count}, () => ({reviewer_type: "player", rating: 5, comment: "Fun"}));
+  const ids = ["public-reviews", "public-reviews-section", "review-navigation", "review-auto-scroll"];
+  const two = harness(ids, {rpc: async () => ({data: reviews(2)})});
+  await flush();
+  assert.equal(two.frames.size, 0);
+  assert.equal(two.elements.get("public-reviews").children.length, 2);
+  assert.equal(two.elements.get("review-auto-scroll").classList.contains("hidden"), true);
+
+  const app = harness(ids, {rpc: async () => ({data: reviews(3)})});
+  await flush();
+  const target = app.elements.get("public-reviews");
+  assert.equal(app.frames.size, 1);
+  assert.equal(target.children.length, 6);
+  assert.equal(target.children[3].attributes["aria-hidden"], "true");
+  assert.equal(target.children[4].attributes["aria-hidden"], "true");
+  assert.equal(target.children[5].attributes["aria-hidden"], "true");
+  assert.equal(app.elements.get("review-auto-scroll").classList.contains("hidden"), false);
+  target.scrollLeft = 941;
+  app.step(1000);
+  app.step(1100);
+  assert.equal(target.scrollLeft, 1.5);
+  app.step(1200);
+  assert.equal(target.scrollLeft, 4);
+});
+
+test("review auto-scroll respects pause, interaction, hidden pages and reduced motion", async () => {
+  const data = Array.from({length: 3}, () => ({reviewer_type: "player", rating: 4, comment: "Fun"}));
+  const app = harness(["public-reviews", "public-reviews-section", "review-navigation", "review-auto-scroll"],
+    {rpc: async () => ({data})});
+  await flush();
+  const target = app.elements.get("public-reviews");
+  const section = app.elements.get("public-reviews-section");
+  const toggle = app.elements.get("review-auto-scroll");
+  assert.equal(app.frames.size, 1);
+  toggle.listeners.click();
+  assert.equal(toggle.textContent, "Resume auto-scroll");
+  assert.equal(app.frames.size, 0);
+  toggle.listeners.click();
+  assert.equal(app.frames.size, 1);
+  app.document.hidden = true;
+  app.document.listeners.visibilitychange();
+  assert.equal(app.frames.size, 0);
+  app.document.hidden = false;
+  app.document.listeners.visibilitychange();
+  section.listeners.mouseenter();
+  assert.equal(app.frames.size, 0);
+  section.listeners.mouseleave();
+  assert.equal(app.frames.size, 1);
+  app.document.activeElement = {section};
+  section.listeners.focusin();
+  assert.equal(app.frames.size, 0);
+  app.document.activeElement = null;
+  section.listeners.focusout();
+  assert.equal(app.frames.size, 1);
+  section.listeners.pointerdown();
+  assert.equal(app.frames.size, 0);
+  app.setNow(120000);
+  app.runTimer();
+  assert.equal(app.frames.size, 0);
+  app.document.listeners.pointerup();
+  app.setNow(135000);
+  app.runTimer();
+  assert.equal(app.frames.size, 1);
+  app.motion.matches = true;
+  app.motion.change();
+  assert.equal(toggle.disabled, true);
+  assert.equal(app.frames.size, 0);
+  assert.equal(target.children.length, 3);
+  app.motion.matches = false;
+  app.motion.change();
+  assert.equal(toggle.disabled, false);
+  assert.equal(app.frames.size, 1);
+  assert.equal(target.children.length, 6);
+});
 
 test("public reviews render safely and signed-in hosts can submit a review", async () => {
   const calls = [];

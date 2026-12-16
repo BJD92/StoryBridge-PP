@@ -6,12 +6,12 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge Studio - Shared Adventures</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=guide-button1">
+  <link rel="stylesheet" href="styles.css?v=reviews-loop1">
   <script src="js/service-status.js?v=3" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=setup1" defer></script>
-  <script src="js/site-reviews.js?v=5" defer></script>
+  <script src="js/site-reviews.js?v=7" defer></script>
 </head>
 <body class="landing dark-theme">
   <header class="topbar">
@@ -55,14 +55,13 @@
       <p class="share-status" id="share-status" role="status" aria-live="polite"></p>
     </div>
     <div class="landing-note"><span aria-hidden="true">🔒</span> The Game Master Studio requires sign-in; players join with private codes or links.</div>
-    <section class="landing-about panel site-reviews" aria-labelledby="reviews-title">
+    <section class="landing-about panel site-reviews" id="public-reviews-section" aria-labelledby="reviews-title">
       <h2 id="reviews-title">Reviews from Game Masters and Players (16+)</h2>
-      <p>Player reviews do not request a name or email, and are labelled “Player Review”. Please do not include personal information in the review text.</p>
-      <p>Players under 16 must not submit reviews or feedback. Eligible players confirm their age themselves, and reviews are checked before publication.</p>
+      <p>Game Master reviews show the supplied first name and last initial followed by “Host Review”. Player reviews do not request a name or email and are labelled “Player Review”. Please do not include personal information in review text.</p>
+      <p>Players under 16 cannot submit reviews or feedback. Players confirm their age themselves; it is not independently verified. All reviews are checked by the Administration Team before publication.</p>
       <div class="review-carousel" id="public-reviews" tabindex="0" role="region" aria-label="Approved reviews; scroll horizontally to see more">Loading reviews...</div>
-      <div class="review-navigation hidden" id="review-navigation" aria-label="Review navigation">
-        <button class="button button-outline" id="review-previous" type="button" aria-label="Previous reviews">← Previous</button>
-        <button class="button button-outline" id="review-next" type="button" aria-label="Next reviews">Next →</button>
+      <div class="review-navigation hidden" id="review-navigation" aria-label="Review scrolling controls">
+        <button class="button button-outline hidden" id="review-auto-scroll" type="button">Pause auto-scroll</button>
       </div>
     </section>
   </main>

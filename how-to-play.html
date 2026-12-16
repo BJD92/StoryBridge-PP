@@ -7,8 +7,9 @@
   <title>How to Play - StoryBridge</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=ages2">
-  <link rel="stylesheet" href="guide.css?v=1">
+  <link rel="stylesheet" href="guide.css?v=reference1">
   <script src="js/service-status.js?v=3" defer></script>
+  <script src="js/reference-page.js?v=1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -20,7 +21,8 @@
       </div>
     </div>
     <div class="top-actions">
-      <a class="button button-outline" href="host.html">← Game Master sign in</a>
+      <a class="button button-outline reference-return" href="index.html">← Back to main screen</a>
+      <a class="button button-outline reference-studio-link" href="host.html">Go to Game Master Studio →</a>
       <section class="service-status" aria-label="Service status">
         <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>
         <details id="service-status-fallback">
@@ -118,7 +120,7 @@
           <div><h3>Add a little surprise</h3><p>Ask for a private twist and choose whether to use it in the next chapter. Optional discussion notes are shared with players and can guide later chapters.</p></div>
           <div><h3>Change the setup carefully</h3><p><strong>Apply changes &amp; restart story</strong> asks for confirmation, then applies changed settings by restarting the adventure for everyone and clearing progress and notes. Player details and the original chapter count stay fixed. Changing the language instead ends the adventure.</p></div>
         </div>
-        <p class="guide-callout"><strong>Keep the Studio open while playing.</strong> If you refresh or return later, sign in if needed and select <strong>Open</strong> under Your active adventures. Use the same browser that created the adventure to retain saved player links and create new codes; clearing browser storage can remove them. Players can only continue while the Studio is open for their adventure. The guide opens in a new tab.</p>
+        <p class="guide-callout"><strong>Keep the Studio open while playing.</strong> If you refresh or return later, sign in if needed and select <strong>Open</strong> under Your active adventures. Use the same browser that created the adventure to retain saved player links and create new codes; clearing browser storage can remove them. Players can only continue while the Studio is open for their adventure. Open How to play from the Studio to read this guide without leaving it.</p>
       </div>
     </section>
 
@@ -146,7 +148,7 @@
         <p>Story details, names and saved discussion notes may be sent to the AI service. Avoid sensitive information. AI-generated content can vary, so the Game Master should guide and check it.</p>
       </div>
     </section>
-    <div class="guide-end"><a class="button button-primary" href="host.html">Back to Game Master sign in →</a><p>If you already have a Studio open, return to its tab to continue your adventure.</p></div>
+    <div class="guide-end"><a class="button button-outline reference-return" href="index.html">← Back to main screen</a> <a class="button button-primary reference-studio-link" href="host.html">Go to Game Master Studio →</a></div>
   </main>
 </body>
 </html>

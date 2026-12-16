@@ -1,0 +1,91 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const script = name => fs.readFileSync(path.join(__dirname, "..", "js", name), "utf8");
+
+function viewer(supportsDialog = true, confirmResult = false) {
+  const events = {};
+  const link = {
+    href: "https://example.test/terms.html?v=2026-12-16.4&from=studio",
+    addEventListener(name, callback) { this[name] = callback; },
+    getAttribute() { return "Terms and Privacy"; },
+    focus() { this.focused = true; }
+  };
+  const dialog = {
+    addEventListener(name, callback) { events[name] = callback; },
+    close() { this.open = false; events.close(); }
+  };
+  if (supportsDialog) dialog.showModal = function () { this.open = true; };
+  const frame = {};
+  const title = {};
+  const back = {
+    addEventListener(name, callback) { this[name] = callback; },
+    focus() { this.focused = true; }
+  };
+  const nodes = { "reference-dialog": dialog, "reference-frame": frame, "reference-title": title, "reference-back": back };
+  const document = {
+    getElementById(id) { return nodes[id]; },
+    querySelectorAll() { return [link]; }
+  };
+  vm.runInNewContext(script("reference-viewer.js"), { document, window: { confirm: () => confirmResult }, URL });
+  return { link, dialog, frame, title, back };
+}
+
+function click(overrides = {}) {
+  return Object.assign({ button: 0, preventDefault() { this.defaultPrevented = true; } }, overrides);
+}
+
+test("reference panel preserves the page and returns focus to its link", () => {
+  const app = viewer();
+  const event = click();
+  app.link.click(event);
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(app.dialog.open, true);
+  assert.equal(app.title.textContent, "Terms and Privacy");
+  assert.equal(new URL(app.frame.src).searchParams.get("embedded"), "1");
+  assert.equal(new URL(app.frame.src).searchParams.get("v"), "2026-12-16.4");
+  assert.equal(app.back.focused, true);
+  app.back.click();
+  assert.equal(app.dialog.open, false);
+  assert.equal(app.frame.src, "about:blank");
+  assert.equal(app.link.focused, true);
+});
+
+test("unsupported dialogs warn before leaving; modified clicks retain browser behavior", () => {
+  const unsupported = viewer(false);
+  const event = click();
+  unsupported.link.click(event);
+  assert.equal(event.defaultPrevented, true);
+  const accepted = click();
+  viewer(false, true).link.click(accepted);
+  assert.notEqual(accepted.defaultPrevented, true);
+  const modified = click({ ctrlKey: true });
+  viewer().link.click(modified);
+  assert.notEqual(modified.defaultPrevented, true);
+});
+
+test("reference pages return to their source and reject unknown destinations", () => {
+  function run(query, embedded) {
+    const links = [{}, {}];
+    const studio = { classList: { add(name) { this.added = name; } } };
+    const classes = [];
+    const document = {
+      documentElement: { classList: { add(name) { classes.push(name); } } },
+      querySelectorAll(selector) { return selector === ".reference-return" ? links : [studio]; }
+    };
+    const top = {};
+    const window = { location: { search: query }, top, self: embedded ? {} : top };
+    vm.runInNewContext(script("reference-page.js"), { document, window, URLSearchParams });
+    return { links, studio, classes };
+  }
+  assert.equal(run("?from=player", false).links[0].href, "story.html");
+  const embedded = run("?from=studio&embedded=1", true);
+  assert.equal(embedded.links[1].href, "host.html");
+  assert.equal(embedded.studio.classList.added, "hidden");
+  assert.deepEqual(embedded.classes, ["reference-embedded"]);
+  assert.equal(run("?from=__proto__&embedded=1", false).links[0].href, "index.html");
+  assert.deepEqual(run("?embedded=1", false).classes, []);
+});

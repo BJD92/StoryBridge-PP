@@ -11,8 +11,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=dice20" defer></script>
-  <script src="js/site-reviews.js?v=4" defer></script>
-  <script src="js/host.js?v=reviews2" defer></script>
+  <script src="js/site-reviews.js?v=5" defer></script>
+  <script src="js/host.js?v=ages1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -25,7 +25,7 @@
     </div>
   </header>
   <section class="service-status" aria-label="Service status">
-    <details id="site-feedback-details">
+    <details>
       <summary id="service-status-summary" aria-live="polite">Service status: Check not started</summary>
       <div id="service-status-content"><p>Check the official pages: <a href="https://status.supabase.com/">Supabase</a>, <a href="https://status.openai.com/">OpenAI</a>, <a href="https://www.githubstatus.com/">GitHub</a>.</p></div>
     </details>
@@ -50,7 +50,7 @@
           <input id="mobile-number" name="mobile-number" type="tel" autocomplete="tel" maxlength="32" disabled>
           <label class="terms-check" for="accept-terms">
             <input id="accept-terms" name="accept-terms" type="checkbox" required disabled>
-            <span>I am 18 or older and I accept the <a href="terms.html?v=2026-12-16" target="_blank" rel="noopener">Terms of Use and Privacy Notice</a>, including how AI is used and what information is collected about me and my players.</span>
+            <span>I am 18 or older and I accept the <a href="terms.html?v=2026-12-16.2" target="_blank" rel="noopener">Terms of Use and Privacy Notice</a>, including how AI is used and what information is collected about me and my players.</span>
           </label>
         </div>
         <label class="field-label" for="email">Email address</label>
@@ -62,7 +62,7 @@
         <p class="tiny-note" id="auth-script-status">Secure account access is loading. If this message stays visible, refresh later or contact the site owner.</p>
       </form>
       <button class="button button-outline button-wide auth-switch" id="auth-switch" type="button" disabled>Create a Game Master account</button>
-      <p class="tiny-note">Players join with private codes or links—no player accounts needed. <a href="terms.html?v=2026-12-16" target="_blank" rel="noopener">Terms &amp; Privacy</a></p>
+      <p class="tiny-note">Players join with private codes or links—no player accounts needed. <a href="terms.html?v=2026-12-16.2" target="_blank" rel="noopener">Terms &amp; Privacy</a></p>
       <a class="button button-outline button-wide auth-switch" href="index.html">Back to main screen</a>
     </section>
 
@@ -84,15 +84,15 @@
           <summary><span>Game Master Studio</span><small>Adventure settings</small></summary>
           <form id="adventure-form">
             <div class="field">
-              <label class="field-label" for="story-audience">Story audience<small>Choose Children for mixed-age groups</small></label>
+              <label class="field-label" for="story-audience">Story audience<small>Choose Children if anyone is under 16</small></label>
               <select id="story-audience">
-                <option value="children">Children</option>
-                <option value="adult">Adults</option>
+                <option value="children">Children (5–15)</option>
+                <option value="adult">Adults (16+)</option>
               </select>
-              <p class="tiny-note">Adults: more nuanced themes, non-explicit and non-graphic.</p>
+              <p class="tiny-note">Adults (16+): more nuanced themes, age-appropriate, non-explicit and non-graphic.</p>
             </div>
             <div class="field">
-              <label class="field-label" for="story-difficulty">Story and challenge difficulty<small id="difficulty-guide">Children: Easy ages 5–7, Medium ages 8–10, Hard ages 11+. These are guides, not limits.</small></label>
+              <label class="field-label" for="story-difficulty">Story and challenge difficulty<small id="difficulty-guide">Children: Easy ages 5–9, Medium ages 10–12, Hard ages 13–15. These are guides, not limits.</small></label>
               <select id="story-difficulty">
                 <option value="easy">Easy</option>
                 <option value="medium" selected>Medium</option>
@@ -326,12 +326,16 @@
         <h2 id="studio-feedback-title">Share your thoughts</h2>
         <p>Send private feedback or submit a review for the website.</p>
         <p class="form-message hidden" id="review-load-error" role="status">Feedback and reviews couldn't load. Refresh the page or contact support.</p>
-        <details>
+        <details id="site-feedback-details">
           <summary>Send private feedback</summary>
           <form id="site-feedback-form" class="hidden">
+            <label class="field-label" for="site-feedback-first-name">First name</label>
+            <input id="site-feedback-first-name" autocomplete="given-name" maxlength="50" required>
+            <label class="field-label" for="site-feedback-last-initial">Last initial</label>
+            <input id="site-feedback-last-initial" maxlength="1" required>
             <label class="field-label" for="site-feedback-comment">Your feedback</label>
             <textarea id="site-feedback-comment" maxlength="2000" required></textarea>
-            <p>Your feedback and account email will be emailed privately to the administrator. Please don't include children's names or sensitive information.</p>
+            <p>Your name, feedback and account email will be emailed privately to the administrator. Please don't include children's names or sensitive information.</p>
             <button class="button button-primary" id="site-feedback-submit" type="submit">Send feedback</button>
             <p id="site-feedback-message" role="status" aria-live="polite"></p>
           </form>

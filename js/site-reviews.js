@@ -17,7 +17,8 @@
     stars.textContent = "★".repeat(review.rating) + "☆".repeat(5 - review.rating);
     stars.setAttribute("aria-label", review.rating + " out of 5 stars");
     var name = document.createElement("strong");
-    name.textContent = " " + review.first_name + " " + review.last_initial + ".";
+    name.textContent = review.reviewer_type === "player" ? " Player Review" :
+      " " + review.first_name + " " + review.last_initial + ". - Host Review";
     var comment = document.createElement("p");
     comment.textContent = review.comment;
     item.append(stars, name, comment);
@@ -240,7 +241,12 @@
     $("site-feedback-confirmation").textContent = "";
     $("site-feedback-message").textContent = "Sending...";
     try {
-      var result = await invokeAction({action: "submit_site_feedback", comment: $("site-feedback-comment").value});
+      var result = await invokeAction({
+        action: "submit_site_feedback",
+        first_name: $("site-feedback-first-name").value,
+        last_initial: $("site-feedback-last-initial").value,
+        comment: $("site-feedback-comment").value
+      });
       if (!result || result.sent !== true) {
         throw new Error("Feedback delivery couldn't be confirmed. Contact support before retrying.");
       }

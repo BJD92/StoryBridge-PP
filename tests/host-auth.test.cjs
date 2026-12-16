@@ -166,7 +166,8 @@ test("sign-up requires a date of birth showing the Game Master is 18 or older", 
   adult.element("date-of-birth").value = `${year - 18}-01-01`;
   await submit(adult.api);
   assert.equal(request.options.data.date_of_birth, `${year - 18}-01-01`);
-  assert.match(request.options.data.accepted_terms_version, /^\d{4}-\d{2}-\d{2}$/);
+  const terms = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
+  assert.ok(terms.includes(`Version ${request.options.data.accepted_terms_version}<`));
 });
 
 test("sign-up requires accepting the terms", async () => {

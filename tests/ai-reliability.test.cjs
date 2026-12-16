@@ -91,7 +91,7 @@ test("signed-in reviews are saved privately and emailed to the administrator", a
   assert.equal(mock.calls[1][0], "https://api.resend.com/emails");
   const email = JSON.parse(mock.calls[1][1].body);
   assert.deepEqual(email.to, ["admin.storybridge@gmail.com"]);
-  assert.match(email.text, /Mia B\..*5\/5/);
+  assert.match(email.text, /Mia B\. - Host Review.*5\/5/);
   assert.match(email.text, /A lovely adventure/);
   assert.match(mock.calls[2][0], /mark_site_review_emailed$/);
 });
@@ -143,7 +143,7 @@ test("private feedback emails the verified account address without storing its t
     serviceRpc = async (name, args) => { feedbackClaim = {name, args}; return true; };
   `, mock.context);
   const result = await vm.runInNewContext("submitSiteFeedback", mock.context)(
-    new Request("https://storybridge.test"), {comment: "A private suggestion", email: "spoofed@example.test"});
+    new Request("https://storybridge.test"), {first_name: "Mia", last_initial: "B", comment: "A private suggestion", email: "spoofed@example.test"});
   assert.equal(result.sent, true);
   assert.equal(mock.context.feedbackClaim.name, "claim_site_feedback");
   assert.equal(mock.context.feedbackClaim.args.p_author_id, "author-id");
@@ -151,6 +151,7 @@ test("private feedback emails the verified account address without storing its t
   const email = JSON.parse(mock.calls[0][1].body);
   assert.deepEqual(email.to, ["admin.storybridge@gmail.com"]);
   assert.match(email.text, /verified@example\.test/);
+  assert.match(email.text, /Mia B\. - Host Feedback/);
   assert.match(email.text, /A private suggestion/);
   assert.doesNotMatch(email.text, /spoofed/);
 });
@@ -173,11 +174,11 @@ test("private feedback rejects unsigned, throttled and failed email requests", a
     serviceRpc = async () => false;
   `, mock.context);
   const submit = vm.runInNewContext("submitSiteFeedback", mock.context);
-  await assert.rejects(submit(new Request("https://storybridge.test"), {comment: "Hello"}),
+  await assert.rejects(submit(new Request("https://storybridge.test"), {first_name: "Mia", last_initial: "B", comment: "Hello"}),
     error => error.status === 429);
   assert.equal(mock.calls.length, 0);
   vm.runInNewContext("serviceRpc = async () => true", mock.context);
-  await assert.rejects(submit(new Request("https://storybridge.test"), {comment: "Hello"}),
+  await assert.rejects(submit(new Request("https://storybridge.test"), {first_name: "Mia", last_initial: "B", comment: "Hello"}),
     /delivery couldn't be confirmed/);
 });
 
@@ -187,7 +188,7 @@ test("adult player feedback checks the connection and sends no player identity",
   mock.context.Deno.env.get = key => key === "RESEND_API_KEY" ? "test-email-key" : env(key);
   vm.runInNewContext("serviceRpc = async (name, args) => { feedbackClaim = {name, args}; return 'ok'; }", mock.context);
   const submit = vm.runInNewContext("submitPlayerSiteFeedback", mock.context);
-  const body = {token: "a".repeat(64), connection: "b".repeat(64), adult_confirmed: true,
+  const body = {token: "a".repeat(64), connection: "b".repeat(64), age_16_confirmed: true,
     comment: "An adult player's suggestion", email: "ignored@example.test"};
   const result = await submit(body);
   assert.equal(result.sent, true);
@@ -195,7 +196,7 @@ test("adult player feedback checks the connection and sends no player identity",
   assert.equal(mock.context.feedbackClaim.args.p_token, body.token);
   assert.equal(mock.context.feedbackClaim.args.p_connection, body.connection);
   const email = JSON.parse(mock.calls[0][1].body);
-  assert.match(email.text, /self-confirmed; no email provided/);
+  assert.match(email.text, /16\+ \(self-confirmed; no email provided\)/);
   assert.match(email.text, /adult player's suggestion/);
   assert.doesNotMatch(email.text, /ignored@example\.test/);
   assert.doesNotMatch(email.text, /a{64}|b{64}/);
@@ -208,11 +209,44 @@ test("player feedback requires age confirmation and rejects unavailable or throt
   vm.runInNewContext("serviceRpc = async () => 'unavailable'", mock.context);
   const submit = vm.runInNewContext("submitPlayerSiteFeedback", mock.context);
   const body = {token: "a".repeat(64), connection: "b".repeat(64), comment: "Hello"};
-  await assert.rejects(submit(body), error => error.status === 400 && /18 or older/.test(error.message));
-  await assert.rejects(submit({...body, adult_confirmed: true}), error => error.status === 403);
+  await assert.rejects(submit(body), error => error.status === 400 && /16 or older/.test(error.message));
+  await assert.rejects(submit({...body, age_16_confirmed: true}), error => error.status === 403);
   vm.runInNewContext("serviceRpc = async () => 'limit'", mock.context);
-  await assert.rejects(submit({...body, adult_confirmed: true}), error => error.status === 429);
-  await assert.rejects(submit({...body, token: "invalid", adult_confirmed: true}), error => error.status === 400);
+  await assert.rejects(submit({...body, age_16_confirmed: true}), error => error.status === 429);
+  await assert.rejects(submit({...body, token: "invalid", age_16_confirmed: true}), error => error.status === 400);
+  assert.equal(mock.calls.length, 0);
+});
+
+test("16+ player reviews are saved and notified without player identity", async () => {
+  const mock = service([Response.json({status: "ok", id: "review-id"}), Response.json({id: "email-id"}), Response.json(null)]);
+  const env = mock.context.Deno.env.get;
+  mock.context.Deno.env.get = key => key === "RESEND_API_KEY" ? "test-email-key" : env(key);
+  const body = {action: "submit_player_site_review", token: "a".repeat(64), connection: "b".repeat(64),
+    age_16_confirmed: true, rating: 5, comment: "Fun", first_name: "Ignored", email: "ignored@example.test"};
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+  }));
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), {saved: true, email_sent: true});
+  assert.match(mock.calls[0][0], /submit_player_site_review$/);
+  const args = JSON.parse(mock.calls[0][1].body);
+  assert.deepEqual(Object.keys(args).sort(), ["p_comment", "p_connection", "p_rating", "p_token"]);
+  const email = JSON.parse(mock.calls[1][1].body);
+  assert.match(email.text, /Player Review.*5\/5/);
+  assert.doesNotMatch(email.text, /Ignored|ignored@example\.test|a{64}|b{64}/);
+  assert.match(mock.calls[2][0], /mark_site_review_emailed$/);
+});
+
+test("player reviews reject unconfirmed ages, invalid ratings, unavailable adventures and rate limits", async () => {
+  const mock = service([]);
+  const submit = vm.runInNewContext("submitPlayerSiteReview", mock.context);
+  const body = {token: "a".repeat(64), connection: "b".repeat(64), rating: 5, comment: "Fun"};
+  await assert.rejects(submit(body), error => error.status === 400 && /16 or older/.test(error.message));
+  await assert.rejects(submit({...body, age_16_confirmed: true, rating: 0}), error => error.status === 400);
+  vm.runInNewContext("serviceRpc = async () => ({status: 'unavailable'})", mock.context);
+  await assert.rejects(submit({...body, age_16_confirmed: true}), error => error.status === 403);
+  vm.runInNewContext("serviceRpc = async () => ({status: 'limit'})", mock.context);
+  await assert.rejects(submit({...body, age_16_confirmed: true}), error => error.status === 429);
   assert.equal(mock.calls.length, 0);
 });
 
@@ -471,7 +505,7 @@ test("AI challenge generation uses the saved audience and difficulty", async () 
     };
   `, mock.context);
   await vm.runInNewContext("generateChallenge", mock.context)("session", "challenge", "owner");
-  assert.match(mock.context.capturedPrompt, /aged 11 and over/);
+  assert.match(mock.context.capturedPrompt, /ages 13 to 15/);
 });
 
 test("Vietnamese AI challenge translations stay paired when options are shuffled", async () => {

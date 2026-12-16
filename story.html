@@ -12,7 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=dice20" defer></script>
-  <script src="js/story.js?v=feedback1" defer></script>
+  <script src="js/story.js?v=reviews2" defer></script>
 </head>
 <body class="child-body dark-theme">
   <header class="topbar child-topbar">
@@ -41,7 +41,7 @@
         <button class="button button-primary button-wide" id="join-submit" type="submit">Join the adventure</button>
         <button class="button button-outline button-wide hidden" id="resume-adventure" type="button">Continue last adventure</button>
         <a class="button button-outline button-wide" href="index.html">Back to main screen</a>
-        <p class="tiny-note">Players don't need an account. <a href="terms.html?v=2026-12-16" target="_blank" rel="noopener">What information is used</a></p>
+        <p class="tiny-note">Players don't need an account. <a href="terms.html?v=2026-12-16.2" target="_blank" rel="noopener">What information is used</a></p>
       </form>
     </section>
     <section id="child-story" class="hidden">
@@ -153,7 +153,7 @@
             <textarea id="player-feedback-comment" maxlength="2000" required></textarea>
             <label class="terms-check player-feedback-age" for="player-feedback-adult">
               <input id="player-feedback-adult" type="checkbox" required>
-              <span>I confirm that I am 18 or older.</span>
+              <span>I confirm that I am 16 or older.</span>
             </label>
             <p>Your feedback is emailed privately to the administrator without your email address. Please don't include children's names or sensitive information.</p>
             <button type="submit" class="button button-primary" id="player-feedback-submit">Send feedback</button>
@@ -161,6 +161,30 @@
           </form>
         </details>
         <p id="player-feedback-confirmation" role="status" aria-live="polite"></p>
+        <details id="player-review-details">
+          <summary>Submit a public review</summary>
+          <form id="player-review-form">
+            <label class="field-label" for="player-review-rating">Rating</label>
+            <select id="player-review-rating" required>
+              <option value="">Choose a rating</option>
+              <option value="5">★★★★★ — 5 stars</option>
+              <option value="4">★★★★ — 4 stars</option>
+              <option value="3">★★★ — 3 stars</option>
+              <option value="2">★★ — 2 stars</option>
+              <option value="1">★ — 1 star</option>
+            </select>
+            <label class="field-label" for="player-review-comment">Your review</label>
+            <textarea id="player-review-comment" maxlength="1000" required></textarea>
+            <label class="terms-check player-feedback-age" for="player-review-age">
+              <input id="player-review-age" type="checkbox" required>
+              <span>I confirm that I am 16 or older.</span>
+            </label>
+            <p>Your review is sent to the administrator and may be published as “Player Review” after approval. Do not include names, contact details or other personal information in your review.</p>
+            <button type="submit" class="button button-primary" id="player-review-submit">Submit review</button>
+            <p id="player-review-message" role="status" aria-live="polite"></p>
+          </form>
+        </details>
+        <p id="player-review-confirmation" role="status" aria-live="polite"></p>
       </section>
     </section>
   </main>

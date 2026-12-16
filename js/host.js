@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var TERMS_VERSION = "2026-12-16";
+  var TERMS_VERSION = "2026-12-16.2";
   var stageSignature = "";
   var stageChimeOn = true;
   var stageAudio = null;
@@ -2508,8 +2508,8 @@
   });
   function updateDifficultyGuide() {
     $("difficulty-guide").textContent = $("story-audience").value === "adult" ?
-      "Adults: Easy is gentle, Medium is moderate, Hard is more demanding." :
-      "Children: Easy ages 5–7, Medium ages 8–10, Hard ages 11+. These are guides, not limits.";
+      "Adults (16+): Easy is gentle, Medium is moderate, Hard is more demanding." :
+      "Children: Easy ages 5–9, Medium ages 10–12, Hard ages 13–15. These are guides, not limits.";
   }
   $("story-audience").addEventListener("change", function () {
     updateDifficultyGuide();

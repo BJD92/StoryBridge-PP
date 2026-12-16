@@ -252,6 +252,43 @@ test("copied choice translations are rechecked without changing valid shared wor
   assert.match(checkPrompt, /Haere tonu/);
 });
 
+test("copied Vietnamese and te reo Māori discussion prompts and chapter text are rechecked", async () => {
+  for (const data of [
+    {code: "vi", title: "Khu rừng", scene: "Mia đi vào rừng. Cô thấy một con rồng.",
+      sentences: ["Mia đi vào rừng.", "Cô thấy một con rồng."], activity: "Bạn nghĩ gì?",
+      choices: ["Đi tiếp", "Chờ"]},
+    {code: "mi", title: "Te ngahere", scene: "Ka haere a Mia ki te ngahere. Ka kite ia i tētahi manu.",
+      sentences: ["Ka haere a Mia ki te ngahere.", "Ka kite ia i tētahi manu."], activity: "He aha tō whakaaro?",
+      choices: ["Haere tonu", "Tatari"]}
+  ]) {
+    const chapter = {title: data.title, scene: data.scene, activity: data.activity, choices: data.choices};
+    const english = {title: data.title, activity: data.activity, choices: ["Go on", "Wait"],
+      sentences: [{source: data.sentences[0], translation: data.sentences[0]},
+        {source: data.sentences[1], translation: "She sees a friend."}]};
+    const mock = service([completion(JSON.stringify(chapter)), completion(JSON.stringify(english)),
+      completion(JSON.stringify({translations: ["The forest", "What do you think?", "Mia enters the forest."]}))]);
+    const generated = await mock.chapter("Create a story.", ["Mia"], "children", 2, data.code);
+    assert.equal(generated.english.title, "The forest");
+    assert.equal(generated.english.activity, "What do you think?");
+    assert.equal(generated.english.sentences[0].translation, "Mia enters the forest.");
+    assert.equal(generated.english.sentences[1].source, data.sentences[1]);
+    assert.equal(generated.english.sentences[1].translation, "She sees a friend.");
+    assert.deepEqual(Array.from(generated.english.choices), ["Go on", "Wait"]);
+  }
+});
+
+test("rechecked chapter sentences may exceed the discussion prompt limit", async () => {
+  const scene = "Mia " + "haere ".repeat(100).trim() + ".";
+  const chapter = {title: "Te ngahere", scene, activity: "He aha?", choices: ["Haere", "Tatari"]};
+  const longTranslation = "Mia " + "walks ".repeat(100).trim() + ".";
+  const english = {title: "The forest", activity: "What?", choices: ["Go", "Wait"],
+    sentences: [{source: scene, translation: scene}]};
+  const mock = service([completion(JSON.stringify(chapter)), completion(JSON.stringify(english)),
+    completion(JSON.stringify({translations: [longTranslation]}))]);
+  const generated = await mock.chapter("Create a story.", ["Mia"], "children", 2, "mi");
+  assert.equal(generated.english.sentences[0].translation, longTranslation);
+});
+
 test("matching numeric answers need no translation recheck and malformed rechecks fail", async () => {
   const mock = service([]);
   const recheck = vm.runInNewContext("recheckMatchingTranslations", mock.context);

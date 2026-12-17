@@ -69,6 +69,7 @@ test("the player board displays server turns and challenges", async () => {
   const next = structuredClone(initial);
   next.revision = 1;
   next.state.players[0].position = 3;
+  next.state.players[0].appearance = "boy";
   next.state.phase = "challenge";
   next.state.challenge = { text: "Which key?", answers: ["Gold", "Blue"] };
   let result = initial;
@@ -91,6 +92,7 @@ test("the player board displays server turns and challenges", async () => {
   assert.equal(app.element("game-question").textContent, "Which key?");
   assert.deepEqual(app.element("game-answers").children.map(child => child.textContent), ["Gold", "Blue"]);
   assert.equal(app.element("game-stones").children.length, 20);
+  assert.equal(app.element("game-stones").children[2].children[1].textContent, "👦 Ada");
 });
 
 test("previous game links with a query-string token still connect", async () => {

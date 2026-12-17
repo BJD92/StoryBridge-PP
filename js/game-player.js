@@ -73,7 +73,7 @@
     $("game-players").replaceChildren();
     state.players.forEach(function (player, index) {
       var item = document.createElement("li");
-      item.textContent = player.name + (index === current.slot ? " (you)" : "") +
+      item.textContent = window.StoryBridgeBoard.playerLabel(player) + (index === current.slot ? " (you)" : "") +
         " · Stone " + player.position + " · " + player.points + " points";
       $("game-players").appendChild(item);
     });

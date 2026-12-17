@@ -46,8 +46,8 @@ async function setup(options = {}) {
   });
   const call = () => handler(new Request("https://example.test", {
     method: "POST", headers: { authorization: "Bearer user-session" },
-    body: JSON.stringify({ action: "generate", sessionId, concept: "A dragon in a forest", audience: "children",
-      players: ["PRIVATE_PLAYER_NAME"] }),
+    body: JSON.stringify({ action: "generate", sessionId, concept: "A dragon in a forest", audience: options.audience || "children",
+      difficulty: options.difficulty, players: ["PRIVATE_PLAYER_NAME"] }),
   }));
   return { calls, call };
 }
@@ -104,4 +104,23 @@ test("a failed stone image does not save a partial game and releases preparation
   assert.ok(!calls.some(call => call.url.endsWith("/game_store_generated")));
   assert.ok(calls.filter(call => call.url.startsWith("https://api.openai.com"))
     .every(call => !String(call.request.body).includes("PRIVATE_PLAYER_NAME")));
+});
+
+test("the selected difficulty guides challenges for children and adults", async () => {
+  for (const [audience, difficulty, guidance] of [
+    ["children", "easy", /ages 5 to 9/],
+    ["children", "medium", /ages 10 to 12/],
+    ["children", "hard", /ages 13 to 15/],
+    ["adult", "easy", /gentle, single-step/],
+    ["adult", "medium", /accessible adult language/],
+    ["adult", "hard", /demanding multi-step/],
+  ]) {
+    const { calls, call } = await setup({ audience, difficulty });
+    assert.equal((await call()).status, 200);
+    const request = calls.find(item => item.url.endsWith("/chat/completions"));
+    assert.match(JSON.parse(request.request.body).messages[1].content, guidance);
+  }
+  const invalid = await setup({ difficulty: "extreme" });
+  assert.equal((await invalid.call()).status, 400);
+  assert.equal(invalid.calls.length, 0);
 });

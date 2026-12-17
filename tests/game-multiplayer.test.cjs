@@ -66,6 +66,52 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
   }
   await identity("authenticated", owner);
   const id = (await one("select public.game_create($1, $2::jsonb, $3::integer[]) as id", [20, players, [3, 6, 9]])).id;
+  await db.exec("reset role");
+  const setupUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-setup-upgrade.sql"), "utf8");
+  await db.exec(setupUpgrade);
+  await db.exec(setupUpgrade);
+  await identity("authenticated", owner);
+
+  await t.test("configured games save player appearances and difficulty without changing old games", async () => {
+    const newPlayers = JSON.stringify([
+      { name: "Rin", appearance: "girl", token_hash: hash("13".repeat(32)) },
+      { name: "Sol", appearance: "boy", token_hash: hash("24".repeat(32)) },
+    ]);
+    const configuredId = crypto.randomUUID();
+    await identity("anon");
+    await assert.rejects(() => one("select public.game_create_configured($1,$2::jsonb,$3::integer[],$4,$5,$6)",
+      [20, newPlayers, [3, 6], configuredId, "children", "hard"]), /permission denied/);
+    await identity("authenticated", owner);
+    await assert.rejects(() => one("select public.game_create_configured($1,$2::jsonb,$3::integer[],$4,$5,$6)",
+      [20, newPlayers, [3, 6], configuredId, "adult", "easy"]), /appearance/);
+    await assert.rejects(() => one("select public.game_create_configured($1,$2::jsonb,$3::integer[],$4,$5,$6)",
+      [20, newPlayers, [3, 6], configuredId, "children", "invalid"]), /Invalid game setup/);
+    await one("select public.game_create_configured($1,$2::jsonb,$3::integer[],$4,$5,$6)",
+      [20, newPlayers, [3, 6], configuredId, "children", "hard"]);
+    const row = (await one("select state from public.game_sessions where id=$1", [configuredId])).state;
+    assert.equal(row.audience, "children");
+    assert.equal(row.difficulty, "hard");
+    assert.deepEqual(row.players.map(player => player.appearance), ["girl", "boy"]);
+    const old = (await one("select state from public.game_sessions where id=$1", [id])).state;
+    assert.equal(old.audience, undefined);
+    const adultId = crypto.randomUUID();
+    const adults = JSON.stringify([
+      { name: "Oak", appearance: "woman", token_hash: hash("35".repeat(32)) },
+      { name: "Ash", appearance: "man", token_hash: hash("46".repeat(32)) },
+    ]);
+    await one("select public.game_create_configured($1,$2::jsonb,$3::integer[],$4,$5,$6)",
+      [20, adults, [3, 6], adultId, "adult", "easy"]);
+    assert.deepEqual((await one("select state from public.game_sessions where id=$1", [adultId]))
+      .state.players.map(player => player.appearance), ["woman", "man"]);
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.game_end($1)", [configuredId]), /Active game not found/);
+    await identity("authenticated", owner);
+    await one("select public.game_end($1)", [configuredId]);
+    await one("select public.game_end($1)", [adultId]);
+    await identity("service_role");
+    await one("select public.purge_expired_games()");
+    await identity("authenticated", owner);
+  });
 
   await t.test("only the owner can review and start a fully prepared game", async () => {
     await assert.rejects(() => one("select public.game_start($1)", [id]), /Prepare and review/);

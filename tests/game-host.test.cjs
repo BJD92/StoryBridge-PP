@@ -1,0 +1,134 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(path.join(__dirname, "..", "js", "game-host.js"), "utf8");
+function extract(start, end) {
+  const first = source.indexOf(start);
+  const last = source.indexOf(end, first);
+  assert.ok(first >= 0 && last > first);
+  return source.slice(first, last);
+}
+
+test("game setup creates distinct named characters with audience-appropriate markers", () => {
+  const fields = {
+    "game-player-count": { value: "2" }, "game-audience": { value: "adult" },
+    "game-player-name-0": { value: " River " }, "game-player-appearance-0": { value: "girl" },
+    "game-player-name-1": { value: "Sky" }, "game-player-appearance-1": { value: "boy" },
+  };
+  const context = {
+    $: id => fields[id], playerValues: [{}, {}],
+    window: { StoryBridge: { makeToken: () => "token" } },
+  };
+  vm.runInNewContext(extract("  function getPlayers()", "  function readDraft()") +
+    "\nthis.getPlayers = getPlayers;", context);
+  const players = context.getPlayers();
+  assert.deepEqual(Array.from(players, player => [player.name, player.appearance]),
+    [["River", "woman"], ["Sky", "man"]]);
+  fields["game-audience"].value = "children";
+  assert.deepEqual(Array.from(context.getPlayers(), player => player.appearance), ["girl", "boy"]);
+  fields["game-player-name-1"].value = "river";
+  assert.throws(() => context.getPlayers(), /different name/);
+});
+
+test("preparation uses saved audience and difficulty instead of changed form settings", async () => {
+  const fields = {
+    "game-concept": { value: "Forest" },
+    "game-audience": { value: "adult" },
+    "game-difficulty": { value: "easy" },
+    "game-settings": { open: true },
+  };
+  let request;
+  const context = {
+    $: id => fields[id], current: { id: "game", state: { phase: "setup", audience: "children", difficulty: "hard" } },
+    client: { functions: { async invoke(_name, options) { request = options.body; return { data: { prepared: true } }; } } },
+    message() {}, openGame: async () => {}, loadList: async () => {}, mapFor: "old",
+    window: { StoryBridge: {} },
+  };
+  vm.runInNewContext(extract("  async function prepare()", "  async function recoverDraft()") +
+    "\nthis.prepare = prepare;", context);
+  await context.prepare();
+  assert.equal(request.audience, "children");
+  assert.equal(request.difficulty, "hard");
+  assert.equal(fields["game-settings"].open, false);
+});
+
+test("ending an unprepared game from the list clears its saved creation details", async () => {
+  const stored = new Map([
+    ["storybridge.game-tokens.failed", "private"],
+    ["draft", JSON.stringify({ id: "failed" })],
+  ]);
+  const hidden = [];
+  let ended;
+  let loaded = false;
+  let busy;
+  const context = {
+    $: id => ({ classList: { add(name) { hidden.push([id, name]); } } }),
+    busy: false, current: { id: "different" }, openVersion: 0, invitationsFor: "", mapFor: "",
+    setBusy(value) { busy = value; }, tokenKey: id => "storybridge.game-tokens." + id, draftKey: "draft",
+    readDraft: () => JSON.parse(stored.get("draft") || "null"),
+    window: { confirm: () => true, localStorage: { removeItem: key => stored.delete(key) } },
+    client: { async rpc(_name, args) { ended = args.p_session_id; return { error: null }; } },
+    loadList: async () => { loaded = true; }, message() {}, showError(error) { throw error; }, console,
+  };
+  vm.runInNewContext(extract("  async function endGame(id)", "  $(\"game-end\").addEventListener") +
+    "\nthis.endGame = endGame;", context);
+  await context.endGame("failed");
+  assert.equal(ended, "failed");
+  assert.equal(stored.size, 0);
+  assert.equal(context.current.id, "different");
+  assert.ok(hidden.some(([id]) => id === "game-recovery"));
+  assert.equal(loaded, true);
+  assert.equal(busy, false);
+});
+
+test("opening a game collapses its settings without closing them again on refresh", async () => {
+  const settings = { open: true };
+  let game = { id: "one", state: { phase: "setup", theme: { title: "Forest" } }, expires_at: "2099-01-01" };
+  const context = {
+    $: id => id === "game-settings" ? settings : { classList: { remove() {} } },
+    document: { querySelector: () => ({ classList: { add() {} } }) },
+    current: null, openVersion: 0,
+    client: { from: () => ({ select() { return this; }, eq() { return this; }, async maybeSingle() { return { data: game }; } }) },
+    renderGame: async () => {},
+  };
+  vm.runInNewContext(extract("  async function openGame(id)", "  async function showMap()") +
+    "\nthis.openGame = openGame;", context);
+  await context.openGame("one");
+  assert.equal(settings.open, false);
+  settings.open = true;
+  await context.openGame("one");
+  assert.equal(settings.open, true);
+  game = { id: "two", state: { phase: "setup" }, expires_at: "2099-01-01" };
+  settings.open = false;
+  await context.openGame("two");
+  assert.equal(settings.open, true);
+});
+
+test("starting a game creates all initial codes and reports individual failures", async () => {
+  let handler;
+  let calls = [];
+  let status;
+  let failure;
+  const context = {
+    $: () => ({ addEventListener(_event, listener) { handler = listener; } }),
+    busy: false, current: { id: "game" },
+    initialCodeCreators: [
+      async () => { calls.push("first"); return false; },
+      async () => { calls.push("second"); return true; },
+    ],
+    window: { confirm: () => true },
+    setBusy(value) { context.busy = value; },
+    client: { async rpc(name) { assert.equal(name, "game_start"); return { error: null }; } },
+    openGame: async () => {}, loadList: async () => {},
+    message(text) { status = text; }, showError(error) { failure = error; },
+  };
+  vm.runInNewContext(extract('  $("game-start").addEventListener', '  $("game-skip").addEventListener'), context);
+  await handler();
+  assert.deepEqual(calls, ["first", "second"]);
+  assert.match(status, /Check the invitations/);
+  assert.equal(context.busy, false);
+  assert.equal(failure, undefined);
+});

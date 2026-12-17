@@ -8,12 +8,12 @@
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=private-images2">
   <link rel="stylesheet" href="game-player.css?v=themed2">
-  <link rel="stylesheet" href="game-host.css?v=2">
+  <link rel="stylesheet" href="game-host.css?v=4">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=private-images2" defer></script>
-  <script src="js/game-board.js?v=1" defer></script>
-  <script src="js/game-host.js?v=2" defer></script>
+  <script src="js/game-board.js?v=2" defer></script>
+  <script src="js/game-host.js?v=4" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -24,61 +24,96 @@
     </div>
   </header>
   <main class="game-host-main">
-    <h1>Build a board-game adventure</h1>
-    <p>Describe the world and choose your players. AI prepares a matching map, stepping stones and cards for you to review.</p>
-    <p class="tiny-note">Use nicknames and avoid private details in the idea. The idea is sent to OpenAI. Each preparation creates a map and a stone illustration and may incur charges, including if preparation fails. Up to six preparations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-17.4&amp;from=studio" target="_blank" rel="noopener noreferrer">Terms &amp; Privacy</a></p>
+    <div class="game-heading">
+      <p class="eyebrow">A little imagination goes a long way</p>
+      <h1>Build a board-game adventure.</h1>
+      <p class="lead">Set the scene, guide the game, and share a private code or link with each player.</p>
+    </div>
+    <section class="panel active-sessions game-active-sessions" aria-labelledby="active-games-title">
+      <h2 id="active-games-title">Your active adventures</h2>
+      <p class="tiny-note">Pick up a game you started earlier. Preparing games have not started; you can end games you no longer need.</p>
+      <ul id="active-games" class="active-session-list"></ul>
+    </section>
+    <details class="panel game-settings" id="game-settings" open>
+      <summary><span>Game Master Studio</span><small>Game settings</small></summary>
+      <form id="game-create-form">
+        <h2 class="setup-step-heading">1. Choose your audience</h2>
+        <p class="setup-step-note">Choose who the game is for and its challenge difficulty.</p>
+        <div class="field"><label class="field-label" for="game-audience">Game audience <small>Choose Children if anyone is under 16</small></label>
+          <select id="game-audience" aria-describedby="game-audience-note"><option value="children">Children (5–15)</option><option value="adult">Adults (16+)</option></select>
+          <p class="tiny-note" id="game-audience-note">Adults (16+): more nuanced themes, age-appropriate, non-explicit and non-graphic.</p></div>
+        <div class="field"><label class="field-label" for="game-difficulty">Challenge difficulty <small id="game-difficulty-guide">Children: Easy ages 5–9, Medium ages 10–12, Hard ages 13–15. These are guides, not limits.</small></label>
+          <select id="game-difficulty" aria-describedby="game-difficulty-guide"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></div>
+        <h2 class="setup-step-heading">2. Add your players</h2>
+        <p class="setup-step-note">Choose a name and a character marker for every player.</p>
+        <section class="game-player-setup" aria-labelledby="game-players-title">
+          <h3 id="game-players-title">Who is playing?</h3>
+          <div class="field"><label class="field-label" for="game-player-count">Number of players <small>Each player gets a private code. Multiplayer is 2 to 10 players.</small></label>
+            <select id="game-player-count"><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></div>
+          <div id="game-player-fields"></div>
+          <p class="tiny-note">Use different first names or nicknames. Names and appearances are not sent to OpenAI.</p>
+        </section>
+        <h2 class="setup-step-heading">3. Describe your adventure</h2>
+        <p class="setup-step-note">Give the AI a starting idea for the board and challenges.</p>
+        <div class="field"><label class="field-label" for="game-concept">What's the adventure about? <small>One sentence is plenty</small></label>
+          <textarea id="game-concept" rows="3" maxlength="400" required placeholder="A moonlit forest where a dragon has lost a glowing stone"></textarea>
+          <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Each preparation creates a map and stone illustration and may incur charges, including if it fails. Up to six preparations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-17.5&amp;from=studio" target="_blank" rel="noopener noreferrer">Terms &amp; Privacy</a></p></div>
+        <h2 class="setup-step-heading">4. Choose your board</h2>
+        <p class="setup-step-note">Select the number of stepping stones to reach the finish.</p>
+        <div class="field"><label class="field-label" for="game-size">Stepping stones</label>
+          <select id="game-size"><option>20</option><option selected>30</option><option>40</option><option>50</option></select></div>
+        <h2 class="setup-step-heading">5. Create your game</h2>
+        <p class="setup-step-note">Review the artwork and cards, then start the game and share each player's private code or link.</p>
+        <button class="button button-primary" id="game-create" type="submit" disabled>Create and prepare game</button>
+      </form>
+    </details>
     <p id="host-game-message" role="status" aria-live="polite"></p>
     <div id="game-recovery" class="hidden">
       <p>A previous creation could not be confirmed. Retry recovery before creating another game, so private links are not lost.</p>
       <button class="button button-outline" id="game-recover" type="button">Retry recovery</button>
       <button class="button button-outline" id="game-discard-draft" type="button">Discard saved creation details</button>
     </div>
-    <section class="panel game-host-panel">
-      <h2>Create a game</h2>
-      <form id="game-create-form">
-        <label class="field-label" for="game-concept">Story concept</label>
-        <textarea id="game-concept" rows="3" maxlength="400" required placeholder="A moonlit forest where a dragon has lost a glowing stone"></textarea>
-        <div class="game-host-fields">
-          <div><label class="field-label" for="game-audience">Audience</label>
-            <select id="game-audience"><option value="children">Children (choose if anyone is under 16)</option><option value="adult">Adults (16+)</option></select></div>
-          <div><label class="field-label" for="game-size">Stepping stones</label>
-            <select id="game-size"><option>20</option><option selected>30</option><option>40</option><option>50</option></select></div>
+    <section class="game-management hidden" id="game-management" aria-label="Current game">
+      <section class="panel game-host-panel">
+        <h2>Active adventure</h2>
+        <p class="setup-step-note">Guide the game and invite your players.</p>
+        <h3 id="game-management-title">Your game</h3>
+        <p id="game-management-status"></p>
+        <p id="game-management-settings" class="tiny-note"></p>
+        <div class="game-host-actions">
+          <button class="button button-outline" id="game-regenerate" type="button">Prepare again using the concept above</button>
+          <button class="button button-primary" id="game-start" type="button">Start game</button>
+          <button class="button button-outline" id="game-skip" type="button">Skip current turn</button>
+          <button class="button button-outline" id="game-end" type="button">End game</button>
         </div>
-        <label class="field-label" for="game-names">Player nicknames, one per line (2–10)</label>
-        <textarea id="game-names" rows="4" maxlength="329" required placeholder="River&#10;Sky"></textarea>
-        <button class="button button-primary" id="game-create" type="submit" disabled>Create and prepare game</button>
-      </form>
-    </section>
-    <section class="panel game-host-panel" aria-labelledby="active-games-title">
-      <h2 id="active-games-title">Your active games</h2>
-      <ul id="active-games" class="game-host-list"></ul>
-    </section>
-    <section class="panel game-host-panel hidden" id="game-management">
-      <h2 id="game-management-title">Your game</h2>
-      <p id="game-management-status"></p>
-      <div class="game-host-art">
-        <img id="host-map" class="game-host-map hidden" alt="AI-generated map for the game">
-        <img id="host-stone" class="game-host-stone hidden" alt="AI-generated stepping-stone design">
-      </div>
-      <button class="button button-outline hidden" id="host-map-retry" type="button">Retry map</button>
-      <h3>Cards to review</h3>
-      <p class="tiny-note">AI can make mistakes. Check every answer, card and picture before starting, especially for children.</p>
-      <ul id="host-cards" class="game-host-list"></ul>
-      <div class="game-host-actions">
-        <button class="button button-outline" id="game-regenerate" type="button">Prepare again using the concept above</button>
-        <button class="button button-primary" id="game-start" type="button">Start game</button>
-        <button class="button button-outline" id="game-skip" type="button">Skip current turn</button>
-        <button class="button button-outline" id="game-end" type="button">End game</button>
-      </div>
-      <h3>Players and private invitations</h3>
-      <p>Create and share each player's own code or link privately. Codes are one-use and expire after 30 minutes.</p>
-      <div id="game-invitations"></div>
-      <h3>Live board positions</h3>
-      <ul id="game-host-players" class="game-host-list"></ul>
-      <div id="host-board" class="game-board-art hidden">
-        <img id="host-board-map" alt="" aria-hidden="true">
-        <ol id="host-board-stones" class="game-stones" aria-label="Game board stepping stones"></ol>
-      </div>
+        <h3>Live board positions</h3>
+        <ul id="game-host-players" class="game-host-list"></ul>
+        <div class="share-card game-share-card">
+          <h3>Invite your players</h3>
+          <p>Share each player's own code or link privately. Codes are one-use and expire after 30 minutes.</p>
+          <div id="game-invitations"></div>
+        </div>
+        <details class="game-review" open>
+          <summary>Review artwork and cards</summary>
+          <p class="tiny-note">AI can make mistakes. Check every answer, card and picture before starting, especially for children.</p>
+          <div class="game-host-art">
+            <img id="host-map" class="game-host-map hidden" alt="AI-generated map for the game">
+            <img id="host-stone" class="game-host-stone hidden" alt="AI-generated stepping-stone design">
+          </div>
+          <ul id="host-cards" class="game-host-list"></ul>
+        </details>
+      </section>
+      <section class="game-live-view" aria-labelledby="game-live-title">
+        <div class="game-preview-head"><h2 id="game-live-title">Live Player View</h2><span>The board updates as you play</span></div>
+        <p id="game-board-placeholder" class="panel game-board-placeholder">The board will appear when preparation is complete.</p>
+        <button class="button button-outline hidden" id="host-map-retry" type="button">Retry map</button>
+        <div class="game-board-scroll">
+          <div id="host-board" class="game-board-art hidden">
+            <img id="host-board-map" alt="" aria-hidden="true">
+            <ol id="host-board-stones" class="game-stones" aria-label="Game board stepping stones"></ol>
+          </div>
+        </div>
+      </section>
     </section>
   </main>
 </body>

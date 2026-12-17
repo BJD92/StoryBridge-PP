@@ -10,15 +10,89 @@
   var mapLoadingFor = "";
   var mapFailedFor = "";
   var invitationsFor = "";
+  var initialCodeCreators = [];
   var draftKey = "storybridge.game-creation-draft";
   var activityKey = "storybridge.host-last-active";
   var idleLimit = 15 * 60 * 1000;
   var lastActivityWrite = 0;
   var signingOut = false;
   var openVersion = 0;
+  var playerValues = [{ name: "", gender: "girl" }, { name: "", gender: "girl" }];
 
   function message(text) { $("host-game-message").textContent = text; }
   function tokenKey(id) { return "storybridge.game-tokens." + id; }
+  function renderPlayerFields() {
+    var count = Number($("game-player-count").value);
+    var adult = $("game-audience").value === "adult";
+    $("game-difficulty-guide").textContent = adult ?
+      "Adults (16+): Easy is gentle, Medium is moderate, Hard is more demanding." :
+      "Children: Easy ages 5–9, Medium ages 10–12, Hard ages 13–15. These are guides, not limits.";
+    if (!Number.isInteger(count) || count < 2 || count > 10) throw new Error("Choose 2–10 players.");
+    while (playerValues.length < count) playerValues.push({ name: "", gender: "girl" });
+    var fields = $("game-player-fields");
+    fields.replaceChildren();
+    for (var index = 0; index < count; index++) {
+      var row = document.createElement("div");
+      row.className = "game-player-entry";
+      var nameField = document.createElement("div");
+      var nameLabel = document.createElement("label");
+      nameLabel.className = "field-label";
+      nameLabel.htmlFor = "game-player-name-" + index;
+      nameLabel.textContent = "Player " + (index + 1) + " name";
+      var name = document.createElement("input");
+      name.id = nameLabel.htmlFor;
+      name.type = "text";
+      name.maxLength = 24;
+      name.required = true;
+      name.autocomplete = "off";
+      name.placeholder = "Enter a name";
+      name.value = playerValues[index].name;
+      name.addEventListener("input", function (slot) {
+        return function (event) { playerValues[slot].name = event.target.value; };
+      }(index));
+      nameField.append(nameLabel, name);
+      var appearanceField = document.createElement("div");
+      var appearanceLabel = document.createElement("label");
+      appearanceLabel.className = "field-label";
+      appearanceLabel.htmlFor = "game-player-appearance-" + index;
+      appearanceLabel.textContent = "Player " + (index + 1) + " appearance";
+      var appearance = document.createElement("select");
+      appearance.id = appearanceLabel.htmlFor;
+      [["girl", adult ? "Woman" : "Girl"], ["boy", adult ? "Man" : "Boy"]].forEach(function (choice) {
+        var option = document.createElement("option");
+        option.value = choice[0];
+        option.textContent = choice[1];
+        appearance.appendChild(option);
+      });
+      appearance.value = playerValues[index].gender;
+      appearance.addEventListener("change", function (slot) {
+        return function (event) { playerValues[slot].gender = event.target.value; };
+      }(index));
+      appearanceField.append(appearanceLabel, appearance);
+      row.append(nameField, appearanceField);
+      fields.appendChild(row);
+    }
+  }
+  function getPlayers() {
+    var count = Number($("game-player-count").value);
+    var audience = $("game-audience").value;
+    if (!Number.isInteger(count) || count < 2 || count > 10 || !["children", "adult"].includes(audience)) {
+      throw new Error("Choose a valid audience and 2–10 players.");
+    }
+    var players = playerValues.slice(0, count).map(function (_player, slot) {
+      var name = $("game-player-name-" + slot).value.trim();
+      var gender = $("game-player-appearance-" + slot).value;
+      if (!name || name.length > 24 || !["girl", "boy"].includes(gender)) {
+        throw new Error("Enter a name of 1–24 characters and choose an appearance for every player.");
+      }
+      var appearance = audience === "adult" ? (gender === "girl" ? "woman" : "man") : gender;
+      return { name: name, appearance: appearance, slot: slot, token: window.StoryBridge.makeToken() };
+    });
+    if (new Set(players.map(function (player) { return player.name.toLocaleLowerCase(); })).size !== players.length) {
+      throw new Error("Each player needs a different name so their private links are easy to tell apart.");
+    }
+    return players;
+  }
   function readDraft() {
     var raw = window.localStorage.getItem(draftKey);
     if (!raw) return null;
@@ -45,6 +119,10 @@
     ["game-regenerate", "game-start", "game-skip", "game-end", "game-recover", "game-discard-draft"].forEach(function (id) {
       $(id).disabled = value;
     });
+    document.querySelectorAll(".game-new-code").forEach(function (button) {
+      button.disabled = value || button.dataset.generating === "true";
+    });
+    $("game-create-form").querySelectorAll("input, select, textarea").forEach(function (field) { field.disabled = value; });
     if (current) updateButtons();
   }
   function updateButtons() {
@@ -75,15 +153,29 @@
     }
     result.data.forEach(function (game) {
       var item = document.createElement("li");
-      var title = document.createElement("span");
-      title.textContent = (game.state && game.state.theme ? game.state.theme.title : "Unprepared game") + " · " +
-        (game.state && game.state.phase === "setup" ? "Preparing" : "Started") + " ";
+      item.className = "active-session-item";
+      var info = document.createElement("div");
+      var title = document.createElement("strong");
+      title.textContent = game.state && game.state.theme ? game.state.theme.title : "Unprepared game";
+      var status = document.createElement("span");
+      status.textContent = game.state && game.state.phase === "setup" ? "Preparing" :
+        game.state && game.state.phase === "finished" ? "Finished" : "Started";
+      info.append(title, status);
+      var actions = document.createElement("div");
+      actions.className = "active-session-actions";
       var open = document.createElement("button");
       open.type = "button";
       open.className = "button button-outline";
       open.textContent = "Open";
       open.addEventListener("click", function () { if (!busy) openGame(game.id).catch(showError); });
-      item.append(title, open);
+      var end = document.createElement("button");
+      end.type = "button";
+      end.className = "button button-outline";
+      end.textContent = "End game";
+      end.setAttribute("aria-label", "End " + (game.state && game.state.theme ? game.state.theme.title : "unprepared game"));
+      end.addEventListener("click", function () { endGame(game.id); });
+      actions.append(open, end);
+      item.append(info, actions);
       list.appendChild(item);
     });
   }
@@ -98,7 +190,12 @@
     if (result.error) throw result.error;
     if (version !== openVersion) return;
     if (!result.data || Date.parse(result.data.expires_at) <= Date.now()) throw new Error("This game has ended or expired.");
+    var changed = !current || current.id !== result.data.id;
     current = result.data;
+    if (changed) {
+      $("game-settings").open = current.state.phase === "setup" && !current.state.theme;
+      document.querySelector(".game-host-main").classList.add("has-game");
+    }
     $("game-management").classList.remove("hidden");
     await renderGame();
   }
@@ -159,7 +256,9 @@
   async function renderGame() {
     if (!current || !current.state || !Array.isArray(current.state.players)) throw new Error("The saved game is invalid.");
     var state = current.state;
-    if (state.theme && window.StoryBridgeBoard.validTheme(state.theme)) {
+    var hasBoard = state.theme && window.StoryBridgeBoard.validTheme(state.theme);
+    $("game-board-placeholder").classList.toggle("hidden", Boolean(hasBoard));
+    if (hasBoard) {
       $("host-board").classList.remove("hidden");
       window.StoryBridgeBoard.render($("host-board-stones"), state);
     } else {
@@ -169,10 +268,14 @@
     $("game-management-status").textContent = state.phase === "setup" ? "Review the map and cards before starting." :
       state.phase === "finished" ? state.players[state.winner].name + " won!" :
         "Current turn: " + state.players[state.turn].name + ". " + (state.lastEvent || "");
+    $("game-management-settings").textContent = state.audience && state.difficulty ?
+      "Audience: " + (state.audience === "adult" ? "Adults" : "Children") + " · Challenge difficulty: " +
+        state.difficulty + ". These settings are fixed for this game." :
+      "This older game has no saved audience or difficulty. Choose them above before preparing it.";
     $("game-host-players").replaceChildren();
     state.players.forEach(function (player) {
       var item = document.createElement("li");
-      item.textContent = player.name + " · Stone " + player.position + " · " + player.points + " points";
+      item.textContent = window.StoryBridgeBoard.playerLabel(player) + " · Stone " + player.position + " · " + player.points + " points";
       $("game-host-players").appendChild(item);
     });
     $("host-cards").replaceChildren();
@@ -196,6 +299,7 @@
   function renderInvitations() {
     var area = $("game-invitations");
     area.replaceChildren();
+    initialCodeCreators = [];
     var sessionId = current.id;
     var players = readTokens(sessionId);
     if (players.length !== current.state.players.length) {
@@ -207,18 +311,31 @@
       section.className = "game-invitation";
       var name = document.createElement("strong");
       name.textContent = player.name;
-      var code = document.createElement("p");
+      var codeRow = document.createElement("div");
+      codeRow.className = "join-code-row";
+      var code = document.createElement("span");
+      code.className = "join-code-value";
+      code.textContent = "No code shown";
+      var currentCode = "";
       var notice = document.createElement("p");
       notice.setAttribute("role", "status");
       var button = document.createElement("button");
       button.type = "button";
-      button.className = "button button-outline";
-      button.textContent = "Create new code";
+      button.className = "button button-outline game-new-code";
+      button.textContent = "New code";
+      button.setAttribute("aria-label", "New code for " + player.name);
+      button.disabled = busy;
       var copyCode = document.createElement("button");
       copyCode.type = "button";
       copyCode.className = "button button-outline";
       copyCode.textContent = "Copy code";
+      copyCode.setAttribute("aria-label", "Copy code for " + player.name);
       copyCode.disabled = true;
+      var linkDetails = document.createElement("details");
+      var linkSummary = document.createElement("summary");
+      linkSummary.textContent = "Or share a private link";
+      var linkRow = document.createElement("div");
+      linkRow.className = "share-row";
       var link = document.createElement("input");
       link.type = "text";
       link.readOnly = true;
@@ -230,9 +347,11 @@
       copyLink.textContent = "Copy private link";
       var release = document.createElement("button");
       release.type = "button";
-      release.className = "button button-outline";
+      release.className = "button button-outline game-release";
       release.textContent = "Release player connection";
-      button.addEventListener("click", async function () {
+      async function createCode() {
+        if (button.dataset.generating === "true") return false;
+        button.dataset.generating = "true";
         button.disabled = true;
         copyCode.disabled = true;
         try {
@@ -246,17 +365,28 @@
           if (result.error) throw result.error;
           var expiry = result.data && new Date(result.data.expires_at);
           if (!expiry || !Number.isFinite(expiry.getTime())) throw new Error("The code expiry was not returned.");
-          code.textContent = value.slice(0, 5) + "-" + value.slice(5);
+          currentCode = value.slice(0, 5) + "-" + value.slice(5);
+          code.textContent = currentCode;
           copyCode.disabled = false;
           notice.textContent = "One use. Expires at " + expiry.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ".";
+          return true;
         } catch (error) {
           console.error("Could not create game code", error);
+          currentCode = "";
+          code.textContent = "Code unavailable";
           notice.textContent = "Couldn't create a code. Try again; any previous code may still work until it expires.";
-        } finally { button.disabled = false; copyCode.disabled = !code.textContent; }
-      });
+          return false;
+        } finally {
+          delete button.dataset.generating;
+          button.disabled = busy;
+          copyCode.disabled = !currentCode;
+        }
+      }
+      initialCodeCreators.push(createCode);
+      button.addEventListener("click", createCode);
       copyCode.addEventListener("click", async function () {
         try {
-          await navigator.clipboard.writeText(code.textContent);
+          await navigator.clipboard.writeText(currentCode);
           notice.textContent = "Code copied. Share it privately.";
         } catch (error) {
           notice.textContent = "Copy wasn't available. Select and copy the displayed code.";
@@ -283,7 +413,10 @@
           notice.textContent = "Couldn't release the connection. Please try again.";
         } finally { release.disabled = false; }
       });
-      section.append(name, code, button, copyCode, notice, link, copyLink, release);
+      codeRow.append(code, copyCode, button);
+      linkRow.append(link, copyLink);
+      linkDetails.append(linkSummary, linkRow);
+      section.append(name, codeRow, notice, linkDetails, release);
       area.appendChild(section);
     });
   }
@@ -291,16 +424,25 @@
   async function prepare() {
     if (!current || current.state.phase !== "setup") throw new Error("Select an unstarted game first.");
     var concept = $("game-concept").value.trim();
-    if (!concept || concept.length > 400) throw new Error("Enter a story concept of up to 400 characters.");
+    if (!concept || concept.length > 400) {
+      $("game-settings").open = true;
+      throw new Error("Enter a story concept of up to 400 characters.");
+    }
     message("Preparing the map and cards. This can take a little while...");
     var id = current.id;
+    var audience = current.state.audience || $("game-audience").value;
+    var difficulty = current.state.difficulty || $("game-difficulty").value;
+    if (!["children", "adult"].includes(audience) || !["easy", "medium", "hard"].includes(difficulty)) {
+      throw new Error("Choose a valid audience and challenge difficulty.");
+    }
     var result = await client.functions.invoke("game-ai", {
-      body: { action: "generate", sessionId: id, concept: concept, audience: $("game-audience").value }
+      body: { action: "generate", sessionId: id, concept: concept, audience: audience, difficulty: difficulty }
     });
     if (result.error) throw new Error(await window.StoryBridge.edgeErrorMessage(result.error));
     if (!result.data || result.data.prepared !== true) throw new Error("Game preparation could not be confirmed. Reopen the game before retrying.");
     mapFor = "";
     await openGame(id);
+    $("game-settings").open = false;
     await loadList();
     message("Review the map and every card before starting the game.");
   }
@@ -328,30 +470,32 @@
     event.preventDefault();
     if (busy) return;
     try {
-      var names = $("game-names").value.split(/\r?\n/).map(function (name) { return name.trim(); }).filter(Boolean);
       var concept = $("game-concept").value.trim();
       var size = Number($("game-size").value);
+      var audience = $("game-audience").value;
+      var difficulty = $("game-difficulty").value;
       if (!concept || concept.length > 400) throw new Error("Enter a story concept of up to 400 characters.");
-      if (names.length < 2 || names.length > 10 || names.some(function (name) { return name.length > 32; }) ||
-          new Set(names.map(function (name) { return name.toLowerCase(); })).size !== names.length) {
-        throw new Error("Enter 2–10 different player nicknames, each up to 32 characters.");
-      }
+      if (!["easy", "medium", "hard"].includes(difficulty)) throw new Error("Choose a valid challenge difficulty.");
       if ([20, 30, 40, 50].indexOf(size) === -1) throw new Error("Choose a valid board size.");
       if (readDraft()) throw new Error("Recover or discard the previous creation first.");
+      var players = getPlayers();
       setBusy(true);
-      var draft = { id: window.StoryBridge.makeUuid(), players: names.map(function (name, slot) {
-        return { name: name, slot: slot, token: window.StoryBridge.makeToken() };
-      }) };
+      var draft = { id: window.StoryBridge.makeUuid(), players: players };
       window.localStorage.setItem(draftKey, JSON.stringify(draft));
       var people = await Promise.all(draft.players.map(async function (player) {
-        return { name: player.name, token_hash: await window.StoryBridge.hashToken(player.token) };
+        return { name: player.name, appearance: player.appearance, token_hash: await window.StoryBridge.hashToken(player.token) };
       }));
       var stones = [];
       for (var i = 3; i < size; i += 3) stones.push(i);
       message("Creating your game...");
-      var result = await client.rpc("game_create", {
-        p_session_id: draft.id, p_board_size: size, p_players: people, p_card_stones: stones
+      var result = await client.rpc("game_create_configured", {
+        p_session_id: draft.id, p_board_size: size, p_players: people, p_card_stones: stones,
+        p_audience: audience, p_difficulty: difficulty
       });
+      if (result.error && result.error.code === "PGRST202") {
+        window.localStorage.removeItem(draftKey);
+        throw new Error("The Game Mode setup database upgrade is not installed yet.");
+      }
       if (result.error || result.data !== draft.id) {
         $("game-recovery").classList.remove("hidden");
         throw new Error("Game creation could not be confirmed. Retry recovery before creating another game.");
@@ -379,7 +523,13 @@
       if (result.error) throw result.error;
       await openGame(current.id);
       await loadList();
-      message("Game started. Create and share a private code or link for each player.");
+      var creators = initialCodeCreators.slice();
+      var codesReady = creators.length > 0;
+      for (var i = 0; i < creators.length; i++) {
+        if (!await creators[i]()) codesReady = false;
+      }
+      message(codesReady ? "Game started. Share each player's private code or link." :
+        "Game started. Check the invitations below to create or recover player codes.");
     } catch (error) { showError(error); } finally { setBusy(false); }
   });
   $("game-skip").addEventListener("click", async function () {
@@ -392,20 +542,31 @@
       message("The turn was skipped.");
     } catch (error) { showError(error); } finally { setBusy(false); }
   });
-  $("game-end").addEventListener("click", async function () {
-    if (busy || !current || !window.confirm("End this game for everyone and remove its map and player links?")) return;
+  async function endGame(id) {
+    if (busy || !id || !window.confirm("End this game for everyone and remove its map and player links?")) return;
     setBusy(true);
     try {
-      var id = current.id;
       var result = await client.rpc("game_end", { p_session_id: id });
       if (result.error) throw result.error;
       openVersion++;
-      current = null;
-      invitationsFor = "";
-      mapFor = "";
-      $("game-management").classList.add("hidden");
+      if (current && current.id === id) {
+        current = null;
+        invitationsFor = "";
+        initialCodeCreators = [];
+        mapFor = "";
+        $("game-management").classList.add("hidden");
+        $("game-settings").open = true;
+        document.querySelector(".game-host-main").classList.remove("has-game");
+      }
       var storageCleared = true;
-      try { window.localStorage.removeItem(tokenKey(id)); } catch (error) {
+      try {
+        window.localStorage.removeItem(tokenKey(id));
+        var draft = readDraft();
+        if (draft && draft.id === id) {
+          window.localStorage.removeItem(draftKey);
+          $("game-recovery").classList.add("hidden");
+        }
+      } catch (error) {
         console.error("Could not clear saved game links", error);
         storageCleared = false;
       }
@@ -413,7 +574,8 @@
       message(storageCleared ? "The game has ended." :
         "The game has ended, but its saved links couldn't be cleared from this browser.");
     } catch (error) { showError(error); } finally { setBusy(false); }
-  });
+  }
+  $("game-end").addEventListener("click", function () { if (current) endGame(current.id); });
   $("game-recover").addEventListener("click", async function () {
     if (busy) return;
     setBusy(true);
@@ -453,6 +615,8 @@
     window.location.assign("host.html");
   }
   $("game-sign-out").addEventListener("click", function () { signOut(false).catch(showError); });
+  $("game-audience").addEventListener("change", renderPlayerFields);
+  $("game-player-count").addEventListener("change", renderPlayerFields);
 
   async function init() {
     client = window.StoryBridge.getClient();
@@ -484,6 +648,7 @@
     await recoverDraft();
     setBusy(false);
   }
+  renderPlayerFields();
   init().catch(function (error) {
     showError(error);
     $("game-create").disabled = true;

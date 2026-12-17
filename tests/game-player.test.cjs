@@ -134,6 +134,25 @@ test("crowded stones retain all player names for accessibility", async () => {
   assert.match(stone["aria-label"], /Player1.*Player10/);
 });
 
+test("player symbols on board edges are positioned within the map", async () => {
+  const state = snapshot();
+  state.state.players = [
+    { name: "First", position: 1, points: 0 },
+    { name: "Last", position: 20, points: 0 },
+  ];
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state, error: null }; },
+    functions: {},
+  });
+  await tick();
+  const first = app.element("game-stones").children[0];
+  const last = app.element("game-stones").children[19];
+  assert.match(first.children[0].children[1].className, /game-stone-players-left/);
+  assert.match(last.children[0].children[1].className, /game-stone-players-above/);
+  assert.match(last.children[0].children[1].className, /game-stone-players-left/);
+  assert.equal(last.className, "game-stone-occupied");
+});
+
 test("the dice overlay reveals the server roll before returning to the board", async () => {
   const initial = snapshot();
   const next = structuredClone(initial);

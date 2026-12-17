@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171433">
   <title>How to Play - StoryBridge</title>
+  <script src="js/guide-mode.js?v=1"></script>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=ages2">
-  <link rel="stylesheet" href="guide.css?v=guide-scroll1">
+  <link rel="stylesheet" href="guide.css?v=mode-guides1">
   <script src="js/service-status.js?v=5" defer></script>
-  <script src="js/reference-page.js?v=1" defer></script>
+  <script src="js/reference-page.js?v=2" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -41,22 +42,28 @@
   <main class="guide-main">
     <header class="guide-hero">
       <p class="eyebrow">Your guide to shared adventures</p>
-      <h1>How to play StoryBridge</h1>
-      <p>One Game Master sets the scene. Players step into the story, make choices and discover what happens next—together.</p>
+      <h1 data-guide-section="combined">How to play StoryBridge</h1>
+      <h1 class="guide-mode-intro" data-guide-section="story">How to play Story Mode</h1>
+      <h1 class="guide-mode-intro" data-guide-section="game">How to play Game Mode</h1>
+      <p data-guide-section="combined">Choose Story Mode to create an interactive story, or Game Mode to explore a themed board together.</p>
+      <p class="guide-mode-intro" data-guide-section="story">One Game Master sets the scene. Players step into the story, make choices and discover what happens next—together.</p>
+      <p class="guide-mode-intro" data-guide-section="game">One Game Master prepares a themed board. Players roll, face challenges and race to the finish.</p>
       <p class="guide-note">Scroll down to read the full guide.</p>
-      <div class="guide-pills"><span>✦ One player, or a group of 2–10</span><span>◷ Length depends on the story</span><span>◇ Laptop, tablet or phone</span></div>
-      <p class="guide-note">The screenshots use example details. Your story and choices will be different.</p>
+      <div class="guide-pills"><span data-guide-section="story">✦ One player, or a group of 2–10</span><span data-guide-section="game">✦ 2–10 players</span><span>◷ Length varies by adventure</span><span>◇ Laptop, tablet or phone</span></div>
+      <p class="guide-note" data-guide-section="story">The screenshots use example details. Your story and choices will be different.</p>
     </header>
 
     <nav class="guide-nav panel" aria-label="Guide contents">
       <strong>Jump to</strong>
       <a href="#get-started">Getting started</a>
-      <a href="#create">Create an adventure</a>
-      <a href="#join">Invite players</a>
-      <a href="#play">Play together</a>
-      <a href="#guide">Guide the story</a>
-      <a href="#reviews">Reviews &amp; feedback</a>
-      <a href="#finish">Finish &amp; help</a>
+      <a href="#story-mode" data-guide-section="story">Story Mode</a>
+      <a href="#game-mode" data-guide-section="game">Game Mode</a>
+      <a href="#create" data-guide-section="story">Create an adventure</a>
+      <a href="#join" data-guide-section="story">Invite players</a>
+      <a href="#play" data-guide-section="story">Play together</a>
+      <a href="#guide" data-guide-section="story">Guide the story</a>
+      <a href="#reviews" data-guide-section="story">Reviews &amp; feedback</a>
+      <a href="#finish" data-guide-section="story">Finish &amp; help</a>
     </nav>
 
     <section class="guide-step panel" id="get-started">
@@ -69,7 +76,15 @@
       <figure><img src="images/guide-sign-in.png" alt="The Game Master sign-in form with email and password fields." loading="lazy"><figcaption>The Game Master sign-in screen</figcaption></figure>
     </section>
 
-    <section class="guide-step panel" id="create">
+    <section class="guide-step guide-wide panel" id="story-mode" data-guide-section="story">
+      <div class="guide-copy">
+        <p class="guide-number">STORY MODE</p>
+        <h2>Create a story together</h2>
+        <p>The Game Master creates an adventure for one player or a group. Read each chapter, discuss it and guide the story through choices and challenges.</p>
+      </div>
+    </section>
+
+    <section class="guide-step panel" id="create" data-guide-section="story">
       <div class="guide-copy">
         <p class="guide-number">02 · SET THE SCENE</p>
         <h2>Create your adventure</h2>
@@ -88,7 +103,7 @@
       <figure><img src="images/guide-studio.png" alt="The player setup form with an example player name and illustration appearance." loading="lazy"><figcaption>Choose and confirm players in the Studio</figcaption></figure>
     </section>
 
-    <section class="guide-step panel" id="join">
+    <section class="guide-step panel" id="join" data-guide-section="story">
       <div class="guide-copy">
         <p class="guide-number">03 · GATHER YOUR PLAYERS</p>
         <h2>Share a private code</h2>
@@ -99,7 +114,7 @@
       <figure><img src="images/guide-join.png" alt="The player page asking for a private player code." loading="lazy"><figcaption>Players enter their own code on StoryBridge Play</figcaption></figure>
     </section>
 
-    <section class="guide-step panel" id="play">
+    <section class="guide-step panel" id="play" data-guide-section="story">
       <div class="guide-copy">
         <p class="guide-number">04 · THE ADVENTURE BEGINS</p>
         <h2>Read, discuss and choose</h2>
@@ -111,7 +126,7 @@
       <figure><img src="images/guide-player-story.png" alt="Example player story with an illustration, read-aloud controls, a discussion question and two story choices." loading="lazy"><figcaption>An example story on the player page</figcaption></figure>
     </section>
 
-    <section class="guide-step guide-wide panel" id="guide">
+    <section class="guide-step guide-wide panel" id="guide" data-guide-section="story">
       <div class="guide-copy">
         <p class="guide-number">05 · MAKE IT YOUR OWN</p>
         <h2>Guide the story as you go</h2>
@@ -125,7 +140,7 @@
       </div>
     </section>
 
-    <section class="guide-step guide-wide panel" id="reviews">
+    <section class="guide-step guide-wide panel" id="reviews" data-guide-section="story">
       <div class="guide-copy">
         <h2>Share a review or private feedback</h2>
         <p>Signed-in Game Masters can use <strong>Share your thoughts</strong> at the bottom of the Studio to send private feedback or submit a star-rated review. Feedback includes the supplied first name and last initial and the account email; it is sent privately to the administrator and is not published.</p>
@@ -135,11 +150,12 @@
       </div>
     </section>
 
-    <section class="guide-step guide-wide panel" id="finish">
+    <section class="guide-step guide-wide panel" id="finish" data-guide-section="story">
       <div class="guide-copy">
         <p class="guide-number">06 · THE END … OR A NEW BEGINNING</p>
         <h2>Finish your adventure</h2>
         <p>In the final chapter, the Game Master selects <strong>Finish discussion</strong>, then each player selects <strong>Finish adventure</strong>. Once everyone has finished, their pages return to the code screen. The Game Master can select <strong>New session</strong> to end early and prepare another adventure.</p>
+        <p>To return to mode selection, choose <strong>Game Mode</strong> in the studio header. After confirmation, all active Story Mode adventures are ended; Game Mode games are unaffected. Sign-out is on the mode selection page.</p>
         <h3>Need a hand?</h3>
         <ul>
           <li><strong>A code doesn't work:</strong> ask the Game Master for a new one. Each code can be used once.</li>
@@ -147,6 +163,22 @@
           <li><strong>An illustration can't be created:</strong> the app tries a story-related alternative. If it still fails during a chapter, the timer is paused when possible; check the message and resume or update the story. Updating restarts it.</li>
         </ul>
         <p>Story details, names and saved discussion notes may be sent to the AI service. Avoid sensitive information. AI-generated content can vary, so the Game Master should guide and check it.</p>
+      </div>
+    </section>
+    <section class="guide-step guide-wide panel" id="game-mode" data-guide-section="game">
+      <div class="guide-copy">
+        <p class="guide-number">GAME MODE · IN DEVELOPMENT</p>
+        <h2>Play a board-game adventure</h2>
+        <h3>Prepare the game</h3>
+        <p>Choose <strong>Game Mode</strong> after signing in. Select the audience and challenge difficulty, add 2–10 players with their names and appearances, describe the adventure and choose a 20, 30, 40 or 50-stone board. For children, Easy is a guide for ages 5–9, Medium for 10–12 and Hard for 13–15; choose what suits your group.</p>
+        <p>Select <strong>Create and prepare game</strong> to generate the map and cards. Creating a new game ends your existing games and removes their maps, cards and player links, even if preparation fails. AI safety checks are imperfect; inspect the artwork, cards and answers before starting. Avoid private details in the idea sent to AI.</p>
+        <h3>Invite the players</h3>
+        <p>Start the game and share each player’s own private code or link. Players can use the same <strong>Join with a player code</strong> page as Story Mode. Codes can be used once and expire after 30 minutes; use <strong>New code</strong> when needed. Use the same browser that created the game to retain saved links and create new codes.</p>
+        <h3>Take turns and explore</h3>
+        <p>Players take turns rolling, land on ✦ stones to draw cards and answer questions for 2 points. A two-stone boost costs 6 points; some cards add or remove points or move a player. A dice roll must reach the finish exactly, but a boost or card may carry a player to it. The first player to finish wins.</p>
+        <p>Each player has a different board symbol. The map opens in overview and follows the latest move; use <strong>Show whole map</strong> or <strong>Focus latest move</strong> to change the view.</p>
+        <h3>Manage or finish a game</h3>
+        <p>The Game Master can skip a turn, release a player's connection or end a game. If preparation fails, the game can also be ended from <strong>Your active adventures</strong>. To return to mode selection, choose <strong>Game Mode</strong> in the studio header. After confirmation, it ends all active Game Mode games and removes their maps, cards and player links; Story Mode adventures are unaffected.</p>
       </div>
     </section>
     <div class="guide-end"><a class="button button-outline reference-return" href="index.html">← Back to main screen</a> <a class="button button-primary reference-studio-link" href="host.html">Go to Game Master Studio →</a></div>

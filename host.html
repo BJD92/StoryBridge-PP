@@ -11,9 +11,9 @@
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=private-images2" defer></script>
+  <script src="js/common.js?v=mode-return1" defer></script>
   <script src="js/site-reviews.js?v=5" defer></script>
-  <script src="js/host.js?v=game-mode3" defer></script>
+  <script src="js/host.js?v=mode-return1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -26,9 +26,10 @@
     </div>
     <div class="top-actions">
       <span class="secure-chip"><span aria-hidden="true">🔒</span> Game Master Portal</span>
-      <a class="button button-outline" href="how-to-play.html?from=studio" data-reference-title="How to Play">How to play</a>
+      <a class="button button-outline" href="how-to-play.html?from=studio&amp;mode=story" data-reference-title="How to Play: Story Mode">How to play</a>
       <button class="button button-outline hidden" id="reset-fields" type="button" aria-label="Clear story text fields" title="Clear the Story Concept and player names">Reset</button>
       <button class="button button-outline hidden" id="sign-out" type="button">Sign out</button>
+      <button class="button button-outline hidden" id="return-modes" type="button" aria-label="Return to game mode selection">Game Mode</button>
       <a class="button button-outline" href="language-device-help.html?from=studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
       <section class="service-status" aria-label="Service status">
         <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>

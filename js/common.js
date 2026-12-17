@@ -549,6 +549,25 @@
       { tone: "ready", notify: true });
   }
 
+  async function activeModeSessions(client, mode, ownerId) {
+    if (!["story", "game"].includes(mode) || !ownerId) throw new Error("Cannot identify the active sessions.");
+    var rows = [];
+    var pageSize = 50;
+    for (var offset = 0; ; offset += pageSize) {
+      var query = client.from(mode === "story" ? "adventure_sessions" : "game_sessions")
+        .select(mode === "story" ? "id,generated_story" : "id")
+        .eq("parent_id", ownerId).eq("ended", false);
+      if (mode === "game") query = query.gt("expires_at", new Date().toISOString());
+      var result = await query.order("id").range(offset, offset + pageSize - 1);
+      if (result.error) throw result.error;
+      if (!Array.isArray(result.data) || result.data.some(function (row) { return !row || typeof row.id !== "string"; })) {
+        throw new Error("The server returned an invalid session list.");
+      }
+      rows = rows.concat(result.data);
+      if (result.data.length < pageSize) return rows;
+    }
+  }
+
   function toast(message) {
     var element = document.getElementById("toast");
     if (!element) return;
@@ -585,6 +604,7 @@
     choiceGateMessage: choiceGateMessage,
     formatTime: formatTime,
     getClient: getClient,
+    activeModeSessions: activeModeSessions,
     edgeErrorMessage: edgeErrorMessage,
     decryptJoinToken: decryptJoinToken,
     encryptJoinToken: encryptJoinToken,

@@ -119,6 +119,8 @@
   function setBusy(value) {
     busy = value;
     $("game-create").disabled = value || Boolean(window.localStorage.getItem(draftKey));
+    $("game-reset-fields").disabled = value;
+    $("game-return-modes").disabled = value;
     ["game-regenerate", "game-start", "game-skip", "game-end", "game-recover", "game-discard-draft"].forEach(function (id) {
       $(id).disabled = value;
     });
@@ -564,38 +566,63 @@
       message("The turn was skipped.");
     } catch (error) { showError(error); } finally { setBusy(false); }
   });
+  async function finishGame(id) {
+    var result = await client.rpc("game_end", { p_session_id: id });
+    if (result.error) throw result.error;
+    openVersion++;
+    if (current && current.id === id) {
+      current = null;
+      invitationsFor = "";
+      initialCodeCreators = [];
+      mapFor = "";
+      $("game-management").classList.add("hidden");
+      $("game-settings").open = true;
+      document.querySelector(".game-host-main").classList.remove("has-game");
+    }
+    try {
+      window.localStorage.removeItem(tokenKey(id));
+      var draft = readDraft();
+      if (draft && draft.id === id) {
+        window.localStorage.removeItem(draftKey);
+        $("game-recovery").classList.add("hidden");
+      }
+      return true;
+    } catch (error) {
+      console.error("Could not clear saved game links", error);
+      return false;
+    }
+  }
   async function endGame(id) {
     if (busy || !id || !window.confirm("End this game for everyone and remove its map and player links?")) return;
     setBusy(true);
     try {
-      var result = await client.rpc("game_end", { p_session_id: id });
-      if (result.error) throw result.error;
-      openVersion++;
-      if (current && current.id === id) {
-        current = null;
-        invitationsFor = "";
-        initialCodeCreators = [];
-        mapFor = "";
-        $("game-management").classList.add("hidden");
-        $("game-settings").open = true;
-        document.querySelector(".game-host-main").classList.remove("has-game");
-      }
-      var storageCleared = true;
-      try {
-        window.localStorage.removeItem(tokenKey(id));
-        var draft = readDraft();
-        if (draft && draft.id === id) {
-          window.localStorage.removeItem(draftKey);
-          $("game-recovery").classList.add("hidden");
-        }
-      } catch (error) {
-        console.error("Could not clear saved game links", error);
-        storageCleared = false;
-      }
+      var storageCleared = await finishGame(id);
       await loadList();
       message(storageCleared ? "The game has ended." :
         "The game has ended, but its saved links couldn't be cleared from this browser.");
     } catch (error) { showError(error); } finally { setBusy(false); }
+  }
+  async function returnToModes() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      var sessions = await window.StoryBridge.activeModeSessions(client, "game", user.id);
+      if (sessions.length && !window.confirm("Returning to game mode selection will end all " + sessions.length +
+          " active Game Mode game(s) for everyone and remove their maps, cards and player links. Continue?")) return;
+      for (var session of sessions) {
+        if (!await finishGame(session.id)) {
+          throw new Error("A game ended, but its saved links couldn't be cleared from this browser.");
+        }
+      }
+      if ((await window.StoryBridge.activeModeSessions(client, "game", user.id)).length) {
+        throw new Error("Another Game Mode game is active. Check it and try again.");
+      }
+      window.location.assign("host.html");
+    } catch (error) {
+      showError(new Error("Couldn't change modes. Some games may already have ended. " +
+        (error.message || "Check your connection and try again.")));
+      try { await loadList(); } catch (refreshError) { console.error("Could not refresh game list", refreshError); }
+    } finally { setBusy(false); }
   }
   $("game-end").addEventListener("click", function () { if (current) endGame(current.id); });
   $("game-recover").addEventListener("click", async function () {
@@ -637,7 +664,17 @@
     if (timedOut) window.localStorage.setItem("storybridge.host-timed-out", "1");
     window.location.assign("host.html");
   }
-  $("game-sign-out").addEventListener("click", function () { signOut(false).catch(showError); });
+  $("game-return-modes").addEventListener("click", returnToModes);
+  $("game-reset-fields").addEventListener("click", function () {
+    if (busy) return;
+    $("game-concept").value = "";
+    if (!current) {
+      playerValues.forEach(function (player) { player.name = ""; });
+      renderPlayerFields();
+    }
+    message(current ? "Game concept cleared. The saved game is unchanged." :
+      "Game concept and player names cleared.");
+  });
   $("game-audience").addEventListener("change", renderPlayerFields);
   $("game-player-count").addEventListener("change", renderPlayerFields);
 

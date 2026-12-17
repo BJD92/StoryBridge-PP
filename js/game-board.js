@@ -72,8 +72,12 @@
       var players = state.players.map(function (player, slot) { return { player: player, slot: slot }; })
         .filter(function (entry) { return entry.player.position === stone; });
       if (players.length) {
+        tile.className = "game-stone-occupied";
         var names = document.createElement("span");
         names.className = "game-stone-players";
+        if (row === rows - 1) names.className += " game-stone-players-above";
+        if (column === 0) names.className += " game-stone-players-left";
+        if (column === columns - 1) names.className += " game-stone-players-right";
         addPieces(names, players);
         marker.appendChild(names);
       }

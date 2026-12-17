@@ -21,6 +21,8 @@
   var lastTimerSync = 0;
   var choiceBusy = false;
   var endingSession = false;
+  var returningToModes = false;
+  var sessionListBusy = false;
   var timerAtZeroSync = false;
   var imageResumeBusy = false;
   var maximumChapterCount = Math.floor(Number.MAX_SAFE_INTEGER / 180);
@@ -645,7 +647,8 @@
     $("mode-chooser").classList.toggle("hidden", !isAuthenticated || storyModeSelected);
     $("studio").classList.toggle("hidden", !isAuthenticated || !storyModeSelected);
     $("reset-fields").classList.toggle("hidden", !isAuthenticated || !storyModeSelected);
-    $("sign-out").classList.toggle("hidden", !isAuthenticated);
+    $("sign-out").classList.toggle("hidden", !isAuthenticated || storyModeSelected);
+    $("return-modes").classList.toggle("hidden", !isAuthenticated || !storyModeSelected);
   }
 
   function storyValues(chapterCount, participantCount, savedParticipants) {
@@ -1699,8 +1702,8 @@
 
         async function createSession(event) {
     event.preventDefault();
-    if (endingSession || characterBusy) {
-      setMessage("studio-message", "Wait for character setup to finish first.");
+    if (endingSession || characterBusy || returningToModes) {
+      setMessage("studio-message", "Wait for the current action to finish first.");
       return;
     }
     if (!playersConfirmed) {
@@ -2066,6 +2069,68 @@
     setMessage("studio-message", (sessionId ?
       "The adventure has ended. Players will return to the code page when connected. Create a new session when you're ready." :
       "Create a new session when you're ready.") + cleanupNote, !cleanupNote);
+    return { cleanupNote: cleanupNote };
+  }
+
+  async function returnToModes() {
+    if (returningToModes || endingSession || sessionListBusy || updatingStory || characterBusy || choiceBusy ||
+        discussionBusy || challengeControlBusy || twistBusy || imageResumeBusy || $("create-session").disabled) {
+      setMessage("studio-message", "Wait for the current action to finish before changing modes.");
+      return;
+    }
+    returningToModes = true;
+    endingSession = true;
+    $("return-modes").disabled = true;
+    $("create-session").disabled = true;
+    if (currentSession) renderDiscussionNotes(currentSession);
+    try {
+      var sessions = await window.StoryBridge.activeModeSessions(client, "story", user.id);
+      if (currentSession && !currentSession.ended &&
+          !sessions.some(function (session) { return session.id === currentSession.id; })) {
+        throw new Error("The current adventure could not be verified. Refresh and try again.");
+      }
+      if (sessions.length && !window.confirm("Returning to game mode selection will end all " + sessions.length +
+          " active Story Mode adventure(s) for every player. Continue?")) return;
+      if (currentSession && sessions.some(function (session) { return session.id === currentSession.id; })) {
+        var id = currentSession.id;
+        endingSession = false;
+        var ended = await startNewSession();
+        endingSession = true;
+        $("create-session").disabled = true;
+        if (currentSession && currentSession.id === id) throw new Error("The current adventure could not be ended.");
+        if (ended && ended.cleanupNote) throw new Error(ended.cleanupNote.trim());
+        sessions = sessions.filter(function (session) { return session.id !== id; });
+      }
+      for (var session of sessions) {
+        var result = await client.rpc("parent_end_adventure", { p_session_id: session.id });
+        if (result.error) throw result.error;
+        if (!result.data || !result.data.ended ||
+            !(result.data.ended_by_parent || result.data.completed_by_players)) {
+          throw new Error("The server did not confirm an adventure ended.");
+        }
+        forgetSessionTokens(session.id);
+        var cleanupNote = await cleanupEndedImages(session);
+        if (cleanupNote) throw new Error(cleanupNote.trim());
+      }
+      if ((await window.StoryBridge.activeModeSessions(client, "story", user.id)).length) {
+        throw new Error("Another Story Mode adventure is active. Check it and try again.");
+      }
+      storyModeSelected = false;
+      setAuthenticated(true);
+    } catch (error) {
+      console.error("Could not return to game mode selection", error);
+      var message = "Couldn't change modes. Some adventures may already have ended. " +
+        (error.message || "Check your connection and try again.");
+      setMessage("studio-message", message);
+      window.StoryBridge.toast(message);
+      loadActiveSessions();
+    } finally {
+      endingSession = false;
+      returningToModes = false;
+      $("return-modes").disabled = false;
+      $("create-session").disabled = false;
+      if (currentSession) renderDiscussionNotes(currentSession);
+    }
   }
 
   async function changeStoryLanguage() {
@@ -2315,6 +2380,7 @@
         .select("slot,label,last_seen_at,ready_at,connection_expires_at,gender,character_name,character_strength,character_item")
         .eq("session_id", id).order("slot");
       if (people.error) throw people.error;
+      if (endingSession || returningToModes) return;
       stopLocalTimer();
       childParticipants = saved.length ? saved : [];
       childToken = saved.length ? saved[0].token : "";
@@ -2338,11 +2404,13 @@
   }
 
   async function endActiveSession(id) {
+    if (sessionListBusy || endingSession || returningToModes) return;
     if (currentSession && currentSession.id === id) {
       if (window.confirm("End this adventure on every player's screen?")) await startNewSession();
       return;
     }
     if (!window.confirm("End this adventure on every player's screen?")) return;
+    sessionListBusy = true;
     try {
       var rowResult = await client.from("adventure_sessions").select("*").eq("id", id).maybeSingle();
       var ended = await client.rpc("parent_end_adventure", { p_session_id: id });
@@ -2351,7 +2419,7 @@
       if (rowResult.data) await cleanupEndedImages(rowResult.data);
     } catch (error) {
       setMessage("studio-message", "Couldn't end that adventure: " + (error.message || "Connection failed."));
-    }
+    } finally { sessionListBusy = false; }
     loadActiveSessions();
   }
 
@@ -2470,6 +2538,7 @@
     }
   });
   $("new-session").addEventListener("click", startNewSession);
+  $("return-modes").addEventListener("click", returnToModes);
   $("reset-fields").addEventListener("click", function () {
     $("concept").value = "";
     if (!currentSession) {

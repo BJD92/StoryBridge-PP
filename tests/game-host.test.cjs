@@ -73,7 +73,7 @@ test("ending an unprepared game from the list clears its saved creation details"
     client: { async rpc(_name, args) { ended = args.p_session_id; return { error: null }; } },
     loadList: async () => { loaded = true; }, message() {}, showError(error) { throw error; }, console,
   };
-  vm.runInNewContext(extract("  async function endGame(id)", "  $(\"game-end\").addEventListener") +
+  vm.runInNewContext(extract("  async function finishGame(id)", "  $(\"game-end\").addEventListener") +
     "\nthis.endGame = endGame;", context);
   await context.endGame("failed");
   assert.equal(ended, "failed");

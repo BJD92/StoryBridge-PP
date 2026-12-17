@@ -9,6 +9,7 @@
   var destinations = {
     home: { href: "index.html", label: "← Back to main screen" },
     studio: { href: "host.html", label: "← Back to Game Master Studio" },
+    "game-studio": { href: "game-host.html", label: "← Back to Game Master Studio" },
     player: { href: "story.html", label: "← Back to player page" }
   };
   var source = params.get("from");
@@ -17,7 +18,7 @@
     link.href = destination.href;
     link.textContent = destination.label;
   });
-  if (source === "studio") {
+  if (source === "studio" || source === "game-studio") {
     document.querySelectorAll(".reference-studio-link").forEach(function (link) { link.classList.add("hidden"); });
   }
 }());

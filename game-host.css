@@ -1,4 +1,9 @@
 .game-host-main { width: min(1500px, 100%); margin: 0 auto; padding: 22px clamp(14px, 2.5vw, 36px) 60px; }
+.game-host-header .top-actions .button { min-height: 44px; }
+@media (max-width: 1100px) {
+  .game-host-header .secure-chip { display: none; }
+  .game-host-header .top-actions { gap: 8px; }
+}
 .game-heading { margin-bottom: 16px; }
 .game-heading h1 { margin: 3px 0 5px; }
 .game-heading .lead { margin: 0; }

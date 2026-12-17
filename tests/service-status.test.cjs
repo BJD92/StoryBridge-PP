@@ -78,7 +78,7 @@ test("every page loads the service status control in its top ribbon", () => {
     const status = html.indexOf('id="service-status-summary"');
     assert.ok(topbar >= 0 && status > topbar && status < html.indexOf("<main"), page);
     assert.equal(html.split('id="service-status-summary"').length - 1, 1, page);
-    assert.match(html, /js\/service-status\.js\?v=4/);
+    assert.match(html, /js\/service-status\.js\?v=5/);
   }
 });
 
@@ -166,8 +166,7 @@ test("service notices show schedules, provider updates, and deduplicate maintena
   assert.ok(app.content.textContent.includes(localStart));
   assert.match(app.content.textContent, /ap-northeast-1/);
   assert.equal(app.calls.length, 3);
-  assert.match(app.content.textContent, /Google AI \(board prototype\)/);
-  assert.match(app.content.textContent, /not included in the status light/);
+  assert.doesNotMatch(app.content.textContent, /Google AI/);
   for (const call of app.calls) {
     assert.equal(call.options.credentials, "omit");
     assert.equal(call.options.referrerPolicy, "no-referrer");

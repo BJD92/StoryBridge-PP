@@ -9,7 +9,7 @@ const script = name => fs.readFileSync(path.join(__dirname, "..", "js", name), "
 function viewer(supportsDialog = true, confirmResult = false) {
   const events = {};
   const link = {
-    href: "https://example.test/terms.html?v=2026-12-17.1&from=studio",
+    href: "https://example.test/terms.html?v=2026-12-17.2&from=studio",
     addEventListener(name, callback) { this[name] = callback; },
     getAttribute() { return "Terms and Privacy"; },
     focus() { this.focused = true; }
@@ -46,7 +46,7 @@ test("reference panel preserves the page and returns focus to its link", () => {
   assert.equal(app.dialog.open, true);
   assert.equal(app.title.textContent, "Terms and Privacy");
   assert.equal(new URL(app.frame.src).searchParams.get("embedded"), "1");
-  assert.equal(new URL(app.frame.src).searchParams.get("v"), "2026-12-17.1");
+  assert.equal(new URL(app.frame.src).searchParams.get("v"), "2026-12-17.2");
   assert.equal(app.back.focused, true);
   app.back.click();
   assert.equal(app.dialog.open, false);

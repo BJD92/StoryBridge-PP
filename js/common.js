@@ -534,6 +534,7 @@
     chapterImage: chapterImage,
     choiceGateMessage: choiceGateMessage,
     formatTime: formatTime,
+    friendlyError: friendlyError,
     getClient: getClient,
     edgeErrorMessage: edgeErrorMessage,
     decryptJoinToken: decryptJoinToken,

@@ -1715,20 +1715,33 @@
     $("join-submit").disabled = true;
     $("join-message").textContent = "Finding your adventure...";
     try {
-      var result = await client.rpc("redeem_adventure_join_code", { p_code: code });
+      var result = await client.rpc("redeem_storybridge_join_code", { p_code: code });
+      var legacyJoin = Boolean(result.error && result.error.code === "PGRST202");
+      if (legacyJoin) result = await client.rpc("redeem_adventure_join_code", { p_code: code });
       if (result.error) throw result.error;
       if (!result.data || result.data.status === "invalid") {
-        $("join-message").textContent = "This code isn't available. Check it or ask your Game Master for a new one.";
+        $("join-message").textContent = legacyJoin ?
+          "This Story code isn't available. Game Mode joining is not available yet." :
+          "This code isn't available. Check it or ask your Game Master for a new one.";
         return;
       }
       if (result.data.status === "busy") {
         $("join-message").textContent = "Too many join attempts. Please wait a minute and try again.";
         return;
       }
+      if (result.data.status === "ambiguous") {
+        $("join-message").textContent = "This code matches more than one adventure. Ask your Game Master for a new code.";
+        return;
+      }
       if (result.data.status !== "ok") throw new Error("Invalid join response");
+      var joinedMode = legacyJoin ? "story" : result.data.mode;
+      if (joinedMode !== "story" && joinedMode !== "game") throw new Error("Invalid join mode");
       var joinedToken = await window.StoryBridge.decryptJoinToken(code, result.data.encrypted_token, result.data.token_iv);
       window.localStorage.setItem("storybridge.last-joined-token", joinedToken);
-      window.location.assign(new URL("story.html?token=" + encodeURIComponent(joinedToken), window.location.href).href);
+      window.localStorage.setItem("storybridge.last-joined-mode", joinedMode);
+      var joinedPage = joinedMode === "game" ? "game-player.html" : "story.html";
+      var joinedTokenPrefix = joinedMode === "game" ? "#token=" : "?token=";
+      window.location.assign(new URL(joinedPage + joinedTokenPrefix + encodeURIComponent(joinedToken), window.location.href).href);
     } catch (error) {
       $("join-message").textContent = "Couldn't finish joining. Check your connection and ask your Game Master for a new code if needed.";
     } finally {
@@ -1739,7 +1752,9 @@
     try {
       var savedToken = window.localStorage.getItem("storybridge.last-joined-token") || "";
       if (!/^[a-f0-9]{64}$/.test(savedToken)) throw new Error("No saved adventure");
-      window.location.assign(new URL("story.html?token=" + encodeURIComponent(savedToken), window.location.href).href);
+      var savedPage = window.localStorage.getItem("storybridge.last-joined-mode") === "game" ? "game-player.html" : "story.html";
+      var savedTokenPrefix = savedPage === "game-player.html" ? "#token=" : "?token=";
+      window.location.assign(new URL(savedPage + savedTokenPrefix + encodeURIComponent(savedToken), window.location.href).href);
     } catch (error) {
       $("join-message").textContent = "Couldn't open the saved adventure. Ask your Game Master for a new code.";
     }

@@ -1,0 +1,33 @@
+.game-player-main { max-width: 1150px; margin: 0 auto; padding: 24px 16px 48px; }
+.game-player-panel { padding: clamp(18px, 3vw, 32px); }
+.game-turn { color: #ffe09a; font-size: 1.2rem; font-weight: 700; }
+.game-controls { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.game-controls .button { min-height: 48px; }
+.game-challenge { padding: 16px; border: 1px solid #ffe09a; border-radius: 14px; background: #312654; }
+.game-players { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; list-style: none; }
+.game-players li { padding: 9px 13px; border-radius: 12px; background: #312654; }
+.game-board-art { position: relative; overflow: hidden; border-radius: 18px; background: #254a51; isolation: isolate; }
+.game-board-art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.game-stones { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 18px; list-style: none; background: #17143366; }
+.game-stones li { position: relative; min-height: 86px; padding: 10px; border: 3px solid #f5df99; border-radius: 24px; background: #44305def; overflow-wrap: anywhere; box-shadow: 0 3px 8px #0008; }
+.game-stones li::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--game-stone-image) center / cover; opacity: .48; }
+.game-stones li > * { position: relative; z-index: 1; text-shadow: 0 1px 3px #000; }
+.game-stones li::after { content: ""; position: absolute; background: #f5df99; pointer-events: none; }
+.game-stones li[data-path="right"]::after { left: 100%; top: 50%; width: 15px; height: 3px; }
+.game-stones li[data-path="left"]::after { right: 100%; top: 50%; width: 15px; height: 3px; }
+.game-stones li[data-path="down"]::after { top: 100%; left: 50%; width: 3px; height: 15px; }
+.game-stones[data-palette="forest"] li { background: #174b3def; }
+.game-stones[data-palette="ocean"] li { background: #145169ef; }
+.game-stones[data-palette="cosmic"] li { background: #34316cef; }
+.game-stones[data-palette="sunset"] li { background: #73402bef; }
+.game-stones[data-palette="royal"] li { background: #5d3369ef; }
+.game-stones[data-stone="leaf"] li { border-radius: 14% 48% 14% 48%; }
+.game-stones[data-stone="shell"] li { border-radius: 50% 50% 20% 20%; }
+.game-stones[data-stone="gem"] li { border-radius: 12% 36% 12% 36%; border-style: double; border-width: 5px; }
+.game-stones[data-stone="star"] li { border-radius: 35%; border-style: dashed; }
+.game-stones[data-stone="gear"] li { border-radius: 25%; border-style: dotted; border-width: 5px; }
+.game-stones[data-stone="pebble"] li { border-radius: 48% 37% 45% 30%; }
+.game-stones li strong { display: block; color: #fff3ae; font-size: 1.1rem; }
+.game-stones li span { display: block; margin-top: 5px; font-size: .85rem; }
+@media (max-width: 900px) { .game-stones { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .game-stones { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; } }

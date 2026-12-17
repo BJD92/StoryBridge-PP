@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var TERMS_VERSION = "2026-12-17.3";
+  var TERMS_VERSION = "2026-12-17.4";
   var stageSignature = "";
   var stageChimeOn = true;
   var stageAudio = null;
@@ -637,10 +637,14 @@
     setMessage("studio-message", "The example illustration couldn't load. Check that example-story.jpg was published.");
   }
 
+  var storyModeSelected = false;
+
   function setAuthenticated(isAuthenticated) {
+    if (!isAuthenticated) storyModeSelected = false;
     $("auth-card").classList.toggle("hidden", isAuthenticated);
-    $("studio").classList.toggle("hidden", !isAuthenticated);
-    $("reset-fields").classList.toggle("hidden", !isAuthenticated);
+    $("mode-chooser").classList.toggle("hidden", !isAuthenticated || storyModeSelected);
+    $("studio").classList.toggle("hidden", !isAuthenticated || !storyModeSelected);
+    $("reset-fields").classList.toggle("hidden", !isAuthenticated || !storyModeSelected);
     $("sign-out").classList.toggle("hidden", !isAuthenticated);
   }
 
@@ -2445,6 +2449,10 @@
   }
 
   $("auth-form").addEventListener("submit", authenticate);
+  $("choose-story-mode").addEventListener("click", function () {
+    storyModeSelected = true;
+    setAuthenticated(Boolean(user));
+  });
   $("auth-switch").addEventListener("click", switchAuthMode);
   $("adventure-form").addEventListener("submit", createSession);
   $("update-session").addEventListener("click", updateAdventure);

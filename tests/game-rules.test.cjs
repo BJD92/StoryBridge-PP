@@ -1,0 +1,91 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const rules = import("../supabase/functions/game-ai/rules.mjs");
+const challenge = { type: "challenge", text: "Which key opens the gate?", answers: ["Gold", "Blue"], correctIndex: 1 };
+const points = amount => ({ type: "points", text: "Points card", amount });
+const move = amount => ({ type: "move", text: "Movement card", amount });
+const random = (...values) => () => values.shift();
+const makeGame = newGame => newGame(20, ["A", "B"], [1, 3, 19]);
+
+test("games require an available size and two to ten players", async () => {
+  const { newGame } = await rules;
+  assert.throws(() => newGame(100, ["A", "B"]), /board size/);
+  assert.throws(() => newGame(20, ["A"]), /2 to 10/);
+  assert.throws(() => newGame(20, ["A", "  "]), /player names/);
+  assert.throws(() => newGame(20, ["A", "B"], [1, 1]), /card stones/);
+  assert.equal(newGame(30, [" A ", "B"], [1]).players[0].name, "A");
+});
+
+test("correct answers earn points and incorrect answers leave the player in place", async () => {
+  const { newGame, playTurn, playerView } = await rules;
+  const initial = makeGame(newGame);
+  const pending = playTurn(initial, 0, { type: "roll" }, [challenge], random(2, 0));
+  assert.equal(initial.players[0].position, 0);
+  assert.equal(pending.players[0].position, 3);
+  assert.equal(playerView(pending).challenge.correctIndex, undefined);
+  assert.throws(() => playTurn(pending, 1, { type: "answer", answer: 1 }), /not your turn/);
+  const correct = playTurn(pending, 0, { type: "answer", answer: 1 });
+  assert.equal(correct.players[0].points, 5);
+  assert.equal(correct.turn, 1);
+  const wrong = playTurn(pending, 0, { type: "answer", answer: 0 });
+  assert.equal(wrong.players[0].points, 0);
+  assert.equal(wrong.players[0].position, 3);
+});
+
+test("points cards cannot make a balance negative and boosts cost five points", async () => {
+  const { newGame, playTurn } = await rules;
+  const initial = makeGame(newGame);
+  const loss = playTurn(initial, 0, { type: "roll" }, [points(-2)], random(0, 0));
+  assert.equal(loss.players[0].points, 0);
+  const gain = playTurn(initial, 0, { type: "roll" }, [points(2)], random(0, 0));
+  assert.equal(gain.players[0].points, 2);
+  initial.players[0].points = 5;
+  const boosted = playTurn(initial, 0, { type: "boost" });
+  assert.equal(boosted.players[0].position, 2);
+  assert.equal(boosted.players[0].points, 0);
+  assert.throws(() => playTurn(boosted, 0, { type: "boost" }), /not available/);
+});
+
+test("dice need an exact finish while a card or boost can pass the finish", async () => {
+  const { newGame, playTurn } = await rules;
+  const game = makeGame(newGame);
+  game.players[0].position = 19;
+  const overshoot = playTurn(game, 0, { type: "roll" }, [points(2)], random(1));
+  assert.equal(overshoot.players[0].position, 19);
+  assert.equal(overshoot.turn, 1);
+  assert.equal(playTurn(game, 0, { type: "roll" }, [points(2)], random(0)).winner, 0);
+  game.players[0].points = 5;
+  assert.equal(playTurn(game, 0, { type: "boost" }).winner, 0);
+  game.players[0].position = 17;
+  assert.equal(playTurn(game, 0, { type: "roll" }, [move(2)], random(1, 0)).winner, 0);
+});
+
+test("invalid actions and cards cannot change the input state", async () => {
+  const { newGame, playTurn } = await rules;
+  const game = makeGame(newGame);
+  assert.throws(() => playTurn(game, 0, { type: "roll" }, [{ type: "move", text: "Bad", amount: 99 }], random(0, 0)), /card effect/);
+  assert.throws(() => playTurn(game, 0, { type: "roll" }, [challenge], random(6)), /random result/);
+  assert.deepEqual(game.players.map(player => player.position), [0, 0]);
+});
+
+test("ordinary stones end the turn without drawing a card", async () => {
+  const { newGame, playTurn } = await rules;
+  const game = makeGame(newGame);
+  const result = playTurn(game, 0, { type: "roll" }, [], random(1));
+  assert.equal(result.players[0].position, 2);
+  assert.equal(result.turn, 1);
+});
+
+test("challenge views never include unexpected answer metadata", async () => {
+  const { newGame, playTurn, playerView } = await rules;
+  const game = makeGame(newGame);
+  const card = { ...challenge, explanation: "The blue key opens it." };
+  const pending = playTurn(game, 0, { type: "roll" }, [card], random(0, 0));
+  assert.deepEqual(playerView(pending).challenge, {
+    type: "challenge", text: challenge.text, answers: challenge.answers,
+  });
+  assert.throws(() => playTurn(game, 0, { type: "roll" }, [{
+    ...challenge, answers: ["Gold", " gold "],
+  }], random(0, 0)), /Invalid challenge card/);
+});

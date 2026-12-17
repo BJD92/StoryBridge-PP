@@ -1,0 +1,345 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const vm = require("node:vm");
+const { TextEncoder, TextDecoder } = require("node:util");
+
+const pgliteDir = process.env.PGLITE_DIR;
+
+test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGLITE_DIR to a PGlite package directory" }, async t => {
+  const { PGlite } = require(path.join(pgliteDir, "dist", "index.cjs"));
+  const { pgcrypto } = require(path.join(pgliteDir, "dist", "contrib", "pgcrypto.cjs"));
+  const db = new PGlite({ extensions: { pgcrypto } });
+  t.after(() => db.close());
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema auth; create schema extensions;
+    create extension pgcrypto with schema extensions;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
+    grant usage on schema auth to anon, authenticated, service_role;
+    grant execute on function auth.uid() to anon, authenticated, service_role;
+    create function public.host_is_banned(uuid) returns boolean language sql as $$ select false $$;
+    create table public.adventure_sessions (
+      id uuid primary key, parent_id uuid not null, ended boolean not null default false,
+      ended_by_parent boolean not null default false
+    );
+    create table public.adventure_participants (
+      id uuid primary key, session_id uuid not null references public.adventure_sessions(id),
+      slot integer not null, child_token_hash text not null
+    );
+  `);
+  await db.exec(fs.readFileSync(path.join(__dirname, "..", "supabase", "join-codes.sql"), "utf8"));
+  const migration = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-multiplayer.sql"), "utf8");
+  await db.exec(migration);
+  await db.exec(migration);
+  const owner = crypto.randomUUID();
+  const other = crypto.randomUUID();
+  await db.query("insert into auth.users(id) values ($1), ($2)", [owner, other]);
+  const hash = value => crypto.createHash("sha256").update(value).digest("hex");
+  const browser = { window: { crypto: crypto.webcrypto }, TextEncoder, TextDecoder };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), browser);
+  const joinCodes = browser.window.StoryBridge;
+  const tokenA = "ab".repeat(32);
+  const tokenB = "cd".repeat(32);
+  const connectionA = "12".repeat(32);
+  const connectionB = "34".repeat(32);
+  const storyId = crypto.randomUUID();
+  const storyPlayerId = crypto.randomUUID();
+  const storyToken = "ef".repeat(32);
+  await db.query("insert into public.adventure_sessions(id,parent_id) values ($1,$2)", [storyId, owner]);
+  await db.query("insert into public.adventure_participants(id,session_id,slot,child_token_hash) values ($1,$2,0,$3)",
+    [storyPlayerId, storyId, hash(storyToken)]);
+  const players = JSON.stringify([{ name: "A", token_hash: hash(tokenA) }, { name: "B", token_hash: hash(tokenB) }]);
+  async function identity(role, user) {
+    await db.exec("reset role");
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [user || ""]);
+    await db.exec(`set role ${role}`);
+  }
+  async function one(sql, args = []) {
+    const result = await db.query(sql, args);
+    return result.rows[0];
+  }
+  await identity("authenticated", owner);
+  const id = (await one("select public.game_create($1, $2::jsonb, $3::integer[]) as id", [20, players, [3, 6, 9]])).id;
+
+  await t.test("only the owner can review and start a fully prepared game", async () => {
+    await assert.rejects(() => one("select public.game_start($1)", [id]), /Prepare and review/);
+    await assert.rejects(() => one("select public.game_create_join_code($1,$2,$3,$4,$5,$6)",
+      [id, 0, hash(tokenA), hash("ABCDEFGHJK"), "a".repeat(160), "b".repeat(24)]), /Active player not found/);
+    await identity("anon");
+    await assert.rejects(() => one("select public.game_player_snapshot($1,$2)", [tokenA, connectionA]), /not ready/);
+    await assert.rejects(() => one("select public.game_claim_generation($1,$2,$3)", [id, owner, crypto.randomUUID()]), /permission denied/);
+    await identity("service_role");
+    const generation = crypto.randomUUID();
+    const theme = { title: "Forest Quest", stone: "leaf", palette: "forest" };
+    const cards = Array.from({ length: 6 }, () => ({ type: "points", text: "Find a leaf", amount: 2 }));
+    const image = Buffer.from([255, 216, 255, 217]).toString("base64");
+    await one("select public.game_claim_generation($1,$2,$3)", [id, owner, generation]);
+    await assert.rejects(() => one("select public.game_claim_generation($1,$2,$3)", [id, owner, crypto.randomUUID()]), /already in progress/);
+    await assert.rejects(() => one("select public.game_store_generated($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
+      [id, owner, generation, JSON.stringify(theme), JSON.stringify(cards), image, "YWJjZA=="]), /Invalid game images/);
+    await one("select public.game_release_generation($1,$2)", [id, generation]);
+    const { createGenerationHandler } = await import("../supabase/functions/game-ai/generation-handler.mjs");
+    const generate = createGenerationHandler({
+      url: "https://example.test", anonKey: "test-anon", serviceKey: "test-service", openAIKey: "test-ai",
+      fetchImpl: async (url, options) => {
+        const args = JSON.parse(options.body || "{}");
+        try {
+          if (url.endsWith("/auth/v1/user")) return Response.json({ id: owner });
+          if (url.endsWith("/game_claim_generation")) {
+            await one("select public.game_claim_generation($1,$2,$3)", [args.p_session_id, args.p_parent_id, args.p_generation_id]);
+            return new Response(null, { status: 204 });
+          }
+          if (url.endsWith("/game_store_generated")) {
+            await one("select public.game_store_generated($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
+              [args.p_session_id, args.p_parent_id, args.p_generation_id, JSON.stringify(args.p_theme),
+                JSON.stringify(args.p_cards), args.p_map_base64, args.p_stone_base64]);
+            return new Response(null, { status: 204 });
+          }
+          if (url.endsWith("/game_release_generation")) {
+            await one("select public.game_release_generation($1,$2)", [args.p_session_id, args.p_generation_id]);
+            return new Response(null, { status: 204 });
+          }
+          if (url.endsWith("/moderations")) return Response.json({ results: [{ flagged: false }] });
+          if (url.endsWith("/chat/completions")) return Response.json({ choices: [{ message: { content: JSON.stringify({
+            theme: { ...theme, landscape: "A woodland map", stoneDetail: "A glowing leaf-shaped stone" },
+            challenges: Array.from({ length: 6 }, (_, index) => ({
+              text: `Puzzle ${index + 1}`, answers: ["Gold", "Blue", "Green"], correctIndex: 1,
+            })),
+            effects: ["A breeze helps.", "A root blocks the path.", "A friend shares a gift.", "A gust scatters a token."],
+          }) } }] });
+          if (url.endsWith("/images/generations")) return Response.json({ data: [{ b64_json: image }] });
+          throw new Error("Unexpected request");
+        } catch (error) {
+          return Response.json({ message: error.message }, { status: 400 });
+        }
+      },
+    });
+    const prepared = await generate(new Request("https://example.test", {
+      method: "POST", headers: { authorization: "Bearer example" },
+      body: JSON.stringify({ action: "generate", sessionId: id, concept: "A forest adventure", audience: "children" }),
+    }));
+    assert.equal(prepared.status, 200);
+    for (let i = 0; i < 4; i++) {
+      const job = crypto.randomUUID();
+      await one("select public.game_claim_generation($1,$2,$3)", [id, owner, job]);
+      await one("select public.game_release_generation($1,$2)", [id, job]);
+    }
+    await assert.rejects(() => one("select public.game_claim_generation($1,$2,$3)",
+      [id, owner, crypto.randomUUID()]), /limit reached/);
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.game_host_art($1,'map')", [id]), /not available/);
+    await assert.rejects(() => one("select public.game_start($1)", [id]), /Prepare and review/);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.game_host_art($1,'map') as image", [id])).image, image);
+    assert.equal((await one("select public.game_host_art($1,'stone') as image", [id])).image, image);
+    await one("select public.game_start($1)", [id]);
+  });
+
+  await t.test("invalid games and duplicate player credentials are rejected", async () => {
+    await assert.rejects(() => one("select public.game_create($1, $2::jsonb, $3::integer[])", [25, players, [1]]), /Invalid game setup/);
+    await assert.rejects(() => one("select public.game_create($1, $2::jsonb, $3::integer[])", [20, players, [1, 1]]), /Invalid card stones/);
+    await assert.rejects(() => one("select public.game_create($1, $2::jsonb, $3::integer[])", [20, players, [1]]), /duplicate key/);
+    assert.equal((await one("select count(*)::int as n from public.game_sessions")).n, 1);
+  });
+
+  await t.test("only the owner can issue and replace a player's code", async () => {
+    const code = "ABCDEFGHJK";
+    const args = [id, 0, hash(tokenA), hash(code), "a".repeat(160), "b".repeat(24)];
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.game_create_join_code($1,$2,$3,$4,$5,$6)", args), /Active player not found/);
+    assert.equal((await one("select count(*)::int as n from public.game_sessions")).n, 0);
+    await identity("authenticated", owner);
+    const row = await one("select public.game_create_join_code($1,$2,$3,$4,$5,$6) as result", args);
+    assert.ok(row.result.expires_at);
+    const encrypted = await joinCodes.encryptJoinToken("KJHGFEDCBA", tokenA);
+    await one("select public.game_create_join_code($1,$2,$3,$4,$5,$6)",
+      [id, 0, hash(tokenA), hash("KJHGFEDCBA"), encrypted.encryptedToken, encrypted.iv]);
+    await identity("anon");
+    assert.equal((await one("select public.redeem_game_join_code($1) as result", [code])).result.status, "invalid");
+    const redeemed = (await one("select public.redeem_game_join_code($1) as result", ["KJHGFEDCBA"])).result;
+    assert.equal(redeemed.status, "ok");
+    assert.equal(await joinCodes.decryptJoinToken("KJHGFEDCBA", redeemed.encrypted_token, redeemed.token_iv), tokenA);
+    assert.equal((await one("select public.redeem_game_join_code($1) as result", ["KJHGFEDCBA"])).result.status, "invalid");
+    await assert.rejects(() => one("select * from public.game_join_codes"), /permission denied/);
+  });
+
+  await t.test("expired codes fail and Game Mode has its own join rate limit", async () => {
+    const code = "ABCDEFGHJK";
+    await identity("authenticated", owner);
+    const encrypted = await joinCodes.encryptJoinToken(code, tokenB);
+    await one("select public.game_create_join_code($1,$2,$3,$4,$5,$6)",
+      [id, 1, hash(tokenB), hash(code), encrypted.encryptedToken, encrypted.iv]);
+    await db.exec("reset role");
+    await db.exec("update public.game_join_codes set expires_at = clock_timestamp() - interval '1 second'");
+    await identity("anon");
+    assert.equal((await one("select public.redeem_game_join_code($1) as result", [code])).result.status, "invalid");
+    await db.exec("reset role");
+    await db.exec("update public.game_join_attempt_limit set attempts = 60, window_started_at = clock_timestamp()");
+    await identity("anon");
+    assert.equal((await one("select public.redeem_game_join_code($1) as result", [code])).result.status, "busy");
+    await db.exec("reset role");
+    assert.equal((await one("select count(*)::int as n from public.adventure_join_attempt_limit")).n, 0);
+  });
+
+  await t.test("one code entry routes both modes and never consumes colliding codes", async () => {
+    await db.exec("reset role");
+    await db.exec("update public.game_join_attempt_limit set attempts = 0, window_started_at = clock_timestamp()");
+    await identity("authenticated", owner);
+    async function issue(mode, code, token) {
+      const encrypted = await joinCodes.encryptJoinToken(code, token);
+      if (mode === "story") {
+        await one("select public.parent_create_join_code($1,$2,$3,$4,$5,$6)",
+          [storyId, 0, hash(token), hash(code), encrypted.encryptedToken, encrypted.iv]);
+      } else {
+        await one("select public.game_create_join_code($1,$2,$3,$4,$5,$6)",
+          [id, 1, hash(token), hash(code), encrypted.encryptedToken, encrypted.iv]);
+      }
+    }
+    await issue("story", "ABCDEFGHJK", storyToken);
+    await issue("game", "KJHGFEDCBA", tokenB);
+    await identity("anon");
+    const story = (await one("select public.redeem_storybridge_join_code($1) as result", ["ABCDEFGHJK"])).result;
+    const game = (await one("select public.redeem_storybridge_join_code($1) as result", ["KJHGFEDCBA"])).result;
+    assert.equal(story.mode, "story");
+    assert.equal(await joinCodes.decryptJoinToken("ABCDEFGHJK", story.encrypted_token, story.token_iv), storyToken);
+    assert.equal(game.mode, "game");
+    assert.equal(await joinCodes.decryptJoinToken("KJHGFEDCBA", game.encrypted_token, game.token_iv), tokenB);
+    assert.equal((await one("select public.redeem_storybridge_join_code($1) as result", ["ABCDEFGHJK"])).result.status, "invalid");
+    await identity("authenticated", owner);
+    await issue("story", "ABCDEFGHJK", storyToken);
+    await issue("game", "ABCDEFGHJK", tokenB);
+    await identity("anon");
+    assert.equal((await one("select public.redeem_storybridge_join_code($1) as result", ["ABCDEFGHJK"])).result.status, "ambiguous");
+    await identity("authenticated", owner);
+    await issue("game", "KJHGFEDCBA", tokenB);
+    await identity("anon");
+    assert.equal((await one("select public.redeem_storybridge_join_code($1) as result", ["ABCDEFGHJK"])).result.mode, "story");
+    assert.equal((await one("select public.redeem_storybridge_join_code($1) as result", ["KJHGFEDCBA"])).result.mode, "game");
+  });
+
+  await t.test("players get only their own slot and cannot see challenge answers", async () => {
+    await db.exec("reset role");
+    await db.query(`update public.game_sessions set state = jsonb_set(state, '{challenge}',
+      '{"type":"challenge","text":"Pick one","answers":["A","B"],"correctIndex":1}'::jsonb) where id = $1`, [id]);
+    await identity("anon");
+    const result = (await one("select public.game_player_snapshot($1,$2) as result", [tokenA, connectionA])).result;
+    assert.equal(result.slot, 0);
+    assert.equal(result.state.challenge.correctIndex, undefined);
+    assert.deepEqual(result.state.challenge.answers, ["A", "B"]);
+    assert.equal((await one("select public.game_player_snapshot($1,$2) as result", [tokenB, connectionB])).result.slot, 1);
+    assert.equal((await one("select public.game_player_art($1,$2,'map') as image", [tokenA, connectionA])).image,
+      Buffer.from([255, 216, 255, 217]).toString("base64"));
+    assert.equal((await one("select public.game_player_art($1,$2,'stone') as image", [tokenA, connectionA])).image,
+      Buffer.from([255, 216, 255, 217]).toString("base64"));
+    await assert.rejects(() => one("select public.game_player_art($1,$2,'map')", ["ff".repeat(32), connectionA]), /Game link not found/);
+    await assert.rejects(() => one("select public.game_player_snapshot($1,$2)", ["ff".repeat(32), connectionA]), /Game link not found/);
+    await assert.rejects(() => one("select * from public.game_players"), /permission denied/);
+  });
+
+  await t.test("turns are server-validated and stale or unauthorised actions cannot commit", async () => {
+    await db.exec("reset role");
+    const deck = [{ type: "challenge", text: "Choose the key", answers: ["Gold", "Blue"], correctIndex: 1 }];
+    await db.query("update public.game_sessions set state = jsonb_set(state, '{challenge}', 'null'::jsonb), cards = $2::jsonb where id = $1", [id, JSON.stringify(deck)]);
+    await identity("anon");
+    await assert.rejects(() => one("select public.game_turn_context($1,$2)", [tokenA, connectionA]), /permission denied/);
+    await assert.rejects(() => one("select public.game_commit_turn($1,$2,$3,$4,$5::jsonb)",
+      [id, tokenA, connectionA, 0, "{}"]), /permission denied/);
+    await identity("service_role");
+    const { createTurnHandler } = await import("../supabase/functions/game-ai/turn-handler.mjs");
+    const revision = (await one("select public.game_turn_context($1,$2) as result", [tokenA, connectionA])).result.revision;
+    const handler = createTurnHandler({
+      url: "https://example.test", serviceKey: "test-key", randomInt: n => n === 6 ? 2 : 0,
+      fetchImpl: async (url, options) => {
+        const args = JSON.parse(options.body);
+        try {
+          let value;
+          if (url.endsWith("/game_turn_context")) {
+            value = (await one("select public.game_turn_context($1,$2) as result",
+              [args.p_token, args.p_connection])).result;
+          } else if (url.endsWith("/game_commit_turn")) {
+            value = Number((await one("select public.game_commit_turn($1,$2,$3,$4,$5::jsonb) as result",
+              [args.p_session_id, args.p_token, args.p_connection, args.p_revision, JSON.stringify(args.p_state)])).result);
+          } else throw new Error("Unexpected RPC");
+          return Response.json(value);
+        } catch {
+          return Response.json({ error: "Database rejected request" }, { status: 409 });
+        }
+      },
+    });
+    const call = (token, connection, revision, action) => handler(new Request("https://example.test", {
+      method: "POST", body: JSON.stringify({ token, connection, revision, action }),
+    }));
+    const rolled = await call(tokenA, connectionA, revision, { type: "roll" });
+    assert.equal(rolled.status, 200);
+    const body = await rolled.json();
+    assert.equal(body.state.players[0].position, 3);
+    assert.equal(body.state.challenge.correctIndex, undefined);
+    assert.equal((await call(tokenA, connectionA, revision, { type: "roll" })).status, 409);
+    assert.equal((await call(tokenB, connectionB, revision + 1, { type: "answer", answer: 1 })).status, 409);
+    const answered = await call(tokenA, connectionA, revision + 1, { type: "answer", answer: 1 });
+    assert.equal(answered.status, 200);
+    assert.equal((await answered.json()).state.players[0].points, 5);
+    await assert.rejects(() => one("select public.game_commit_turn($1,$2,$3,$4,$5::jsonb)",
+      [id, tokenA, connectionA, revision, "{}"]), /Game changed/);
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.game_host_skip_turn($1)", [id]), /not available/);
+    await identity("authenticated", owner);
+    await one("select public.game_host_skip_turn($1)", [id]);
+    const state = (await one("select state from public.game_sessions where id=$1", [id])).state;
+    assert.equal(state.turn, 0);
+    assert.equal(state.phase, "roll");
+  });
+
+  await t.test("one browser owns each connection and the host can release it", async () => {
+    await identity("anon");
+    await assert.rejects(() => one("select public.game_player_snapshot($1,$2)", [tokenA, connectionB]), /already in use/);
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.game_release_player_connection($1,0)", [id]), /Active player not found/);
+    await identity("authenticated", owner);
+    await one("select public.game_release_player_connection($1,0)", [id]);
+    await identity("anon");
+    await assert.rejects(() => one("select public.game_player_snapshot($1,$2)", [tokenA, connectionA]), /connection released/);
+    assert.equal((await one("select public.game_player_snapshot($1,$2) as result", [tokenA, connectionB])).result.slot, 0);
+    await db.exec("reset role");
+    await db.query("update public.game_players set connection_expires_at = clock_timestamp() - interval '1 second' where session_id = $1 and slot = 0", [id]);
+    await identity("anon");
+    assert.equal((await one("select public.game_player_snapshot($1,$2) as result", [tokenA, "56".repeat(32)])).result.slot, 0);
+  });
+
+  await t.test("ending a game removes its player links and only the owner may end it", async () => {
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.game_end($1)", [id]), /Active game not found/);
+    await identity("authenticated", owner);
+    await one("select public.game_end($1)", [id]);
+    const row = await one("select ended, state from public.game_sessions where id=$1", [id]);
+    assert.equal(row.ended, true);
+    assert.deepEqual(row.state, {});
+    await identity("anon");
+    await assert.rejects(() => one("select public.game_player_snapshot($1,$2)", [tokenB, connectionB]), /Game link not found/);
+    await assert.rejects(() => one("select public.purge_expired_games()"), /permission denied/);
+    await identity("service_role");
+    await one("select public.purge_expired_games()");
+    await identity("authenticated", owner);
+    assert.equal((await one("select count(*)::int as n from public.game_sessions")).n, 0);
+  });
+
+  await t.test("expired games, player credentials and both images are purged", async () => {
+    await identity("authenticated", owner);
+    const expired = (await one("select public.game_create($1,$2::jsonb,$3::integer[]) as id",
+      [20, players, [3, 6, 9]])).id;
+    await db.exec("reset role");
+    await one("insert into public.game_assets(session_id,map_image,stone_image) values ($1,decode('ffd8ffd9','hex'),decode('ffd8ffd9','hex'))",
+      [expired]);
+    await one("update public.game_sessions set expires_at=now()-interval '1 minute' where id=$1", [expired]);
+    await one("select public.purge_expired_games()");
+    assert.equal((await one("select count(*)::int as n from public.game_sessions where id=$1", [expired])).n, 0);
+    assert.equal((await one("select count(*)::int as n from public.game_players where session_id=$1", [expired])).n, 0);
+    assert.equal((await one("select count(*)::int as n from public.game_assets where session_id=$1", [expired])).n, 0);
+  });
+});

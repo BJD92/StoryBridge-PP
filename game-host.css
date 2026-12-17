@@ -1,0 +1,14 @@
+.game-host-main { width: min(1050px, 100%); margin: 0 auto; padding: 28px 16px 60px; }
+.game-host-panel { padding: clamp(18px, 3vw, 30px); margin: 18px 0; }
+.game-host-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.game-host-main textarea, .game-host-main select { width: 100%; }
+.game-host-main textarea { resize: vertical; }
+.game-host-main .button { margin-top: 10px; min-height: 44px; }
+.game-host-art { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+.game-host-map { display: block; width: min(100%, 650px); max-height: 420px; object-fit: contain; border-radius: 14px; }
+.game-host-stone { display: block; width: 140px; max-width: 100%; border: 3px solid #f5df99; border-radius: 24px; }
+.game-host-list { padding-left: 22px; line-height: 1.6; }
+.game-host-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.game-invitation { border-top: 1px solid #ffffff30; padding: 12px 0; }
+.game-invitation input { width: min(100%, 640px); }
+@media (max-width: 600px) { .game-host-fields { grid-template-columns: 1fr; } }

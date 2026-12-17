@@ -489,8 +489,8 @@ body#parent-page:has(#studio.hidden)::before,
 body.child-body:has(#child-story.hidden)::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(ellipse at 50% 45%, rgba(12, 10, 38, .72), rgba(12, 10, 38, .18) 70%),
-    url("images/adventure-backdrop.svg") center / cover no-repeat;
+    radial-gradient(ellipse at 50% 45%, rgba(12, 10, 38, .45), rgba(12, 10, 38, .12) 70%),
+    url("images/storybridge-landscape.jpg") 28% center / cover no-repeat;
 }
 body.landing .landing-main h1, body.landing .landing-main .lead, body.landing .landing-main .eyebrow, body.landing .landing-actions p { text-shadow: 0 2px 14px rgba(8, 7, 30, .85); }
 body.landing .landing-footer { color: #e5e0ff; text-shadow: 0 1px 8px rgba(8, 7, 30, .9); }

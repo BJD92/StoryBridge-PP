@@ -14,6 +14,8 @@
   var mapLoading = false;
   var mapLoaded = false;
   var mapFailed = false;
+  var camera = window.StoryBridgeBoard.createCamera($("game-board-viewport"), $("game-board"), $("game-stones"),
+    $("game-map-overview"), $("game-map-follow"));
 
   function status(message) { $("game-status").textContent = message; }
 
@@ -52,7 +54,7 @@
     $("game-event").textContent = state.lastEvent || "";
     $("game-roll").disabled = busy || !connected || !ownTurn || state.phase !== "roll";
     $("game-boost").disabled = busy || !connected || !ownTurn || state.phase !== "roll" ||
-      state.boostUsed || state.players[current.slot].points < 5;
+      state.boostUsed || state.players[current.slot].points < 6;
 
     var challenge = state.phase === "challenge" && state.challenge;
     $("game-challenge").classList.toggle("hidden", !challenge);
@@ -73,11 +75,30 @@
     $("game-players").replaceChildren();
     state.players.forEach(function (player, index) {
       var item = document.createElement("li");
-      item.textContent = window.StoryBridgeBoard.playerLabel(player) + (index === current.slot ? " (you)" : "") +
+      item.textContent = window.StoryBridgeBoard.playerLabel(player, index) + (index === current.slot ? " (you)" : "") +
         " · Stone " + player.position + " · " + player.points + " points";
       $("game-players").appendChild(item);
     });
-    window.StoryBridgeBoard.render($("game-stones"), state);
+    window.StoryBridgeBoard.render($("game-stones"), state, $("game-board-path"), $("game-board-start"));
+    camera.update(state);
+  }
+
+  function showDice() {
+    $("game-dice-face").classList.remove("landed");
+    $("game-dice-face").classList.add("rolling");
+    $("game-dice-face").textContent = "🎲";
+    $("game-dice-text").textContent = "Rolling the dice…";
+    $("game-dice-overlay").classList.remove("hidden");
+  }
+
+  function hideDice() { $("game-dice-overlay").classList.add("hidden"); }
+
+  async function revealDice(move, event) {
+    $("game-dice-face").classList.remove("rolling");
+    $("game-dice-face").classList.add("landed");
+    $("game-dice-face").textContent = String(move.roll);
+    $("game-dice-text").textContent = "You rolled a " + move.roll + "! " + (event || "");
+    await new Promise(function (resolve) { window.setTimeout(resolve, 3800); });
   }
 
   async function loadMap() {
@@ -119,6 +140,7 @@
         if (/Player link already in use|Player connection released/i.test(message)) {
           blocked = true;
           connected = false;
+          hideDice();
           if (current) render();
           $("game-retry").classList.remove("hidden");
           status("This player link is already in use or was released. Ask the Game Master for help, or retry after the other device disconnects.");
@@ -127,6 +149,7 @@
         if (/Game has ended|Game link not found/i.test(message)) {
           blocked = true;
           connected = false;
+          hideDice();
           $("game-content").classList.add("hidden");
           $("game-join").classList.remove("hidden");
           status("This game has ended or the link is no longer available.");
@@ -171,30 +194,50 @@
     render();
     status("Sending your move…");
     var failed = false;
+    var rollNotice = "";
     var sentRevision = current.revision;
     var sentSlot = current.slot;
     var gameId = current.id;
+    var previousMove = current.state.lastMove && current.state.lastMove.number || 0;
+    var rollDelay = action.type === "roll" ?
+      new Promise(function (resolve) { window.setTimeout(resolve, 600); }) : Promise.resolve();
+    if (action.type === "roll") showDice();
     try {
       var result = await client.functions.invoke("game-ai", {
         body: { token: token, connection: connection, revision: sentRevision, action: action }
       });
       if (result.error) throw new Error(await window.StoryBridge.edgeErrorMessage(result.error));
+      await rollDelay;
       var next = Object.assign({ id: gameId }, result.data);
       if (!validSnapshot(next) || next.slot !== sentSlot || next.revision <= sentRevision) {
         throw new Error("The game server returned an invalid turn result.");
       }
       if (!current || (current.id === gameId && next.revision > current.revision)) current = next;
+      if (action.type === "roll" && !blocked) {
+        var move = next.state.lastMove;
+        if (move && move.slot === sentSlot && Number.isSafeInteger(move.number) && move.number > previousMove &&
+            Number.isInteger(move.roll) && move.roll >= 1 && move.roll <= 6) {
+          await revealDice(move, next.state.lastEvent);
+        } else {
+          rollNotice = "Your move was saved, but the dice result could not be displayed.";
+        }
+      }
       if (!blocked) status("Move saved.");
     } catch (error) {
       console.error("Could not confirm game move", error);
       failed = true;
     } finally {
+      if (action.type === "roll") hideDice();
       busy = false;
       var wasRefreshing = Boolean(loading);
       await refresh();
       if (wasRefreshing && !blocked) await refresh();
       if (current && !blocked) render();
       if (failed && !blocked) status("Couldn't confirm your move. Check the board before trying again.");
+      else if (rollNotice && !blocked) status(rollNotice);
+      if (action.type === "roll" && !failed && !blocked && window.matchMedia("(max-width: 700px)").matches) {
+        $("game-board-viewport").scrollIntoView({ behavior: "auto", block: "nearest" });
+      }
     }
   }
 

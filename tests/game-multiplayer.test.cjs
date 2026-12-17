@@ -325,12 +325,17 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     assert.equal(rolled.status, 200);
     const body = await rolled.json();
     assert.equal(body.state.players[0].position, 3);
+    assert.deepEqual(body.state.lastMove, { number: 1, slot: 0, position: 3, roll: 3 });
     assert.equal(body.state.challenge.correctIndex, undefined);
+    await identity("anon");
+    const observed = (await one("select public.game_player_snapshot($1,$2) as result", [tokenB, connectionB])).result;
+    assert.deepEqual(observed.state.lastMove, body.state.lastMove);
+    await identity("service_role");
     assert.equal((await call(tokenA, connectionA, revision, { type: "roll" })).status, 409);
     assert.equal((await call(tokenB, connectionB, revision + 1, { type: "answer", answer: 1 })).status, 409);
     const answered = await call(tokenA, connectionA, revision + 1, { type: "answer", answer: 1 });
     assert.equal(answered.status, 200);
-    assert.equal((await answered.json()).state.players[0].points, 5);
+    assert.equal((await answered.json()).state.players[0].points, 2);
     await assert.rejects(() => one("select public.game_commit_turn($1,$2,$3,$4,$5::jsonb)",
       [id, tokenA, connectionA, revision, "{}"]), /Game changed/);
     await identity("authenticated", other);
@@ -340,6 +345,11 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     const state = (await one("select state from public.game_sessions where id=$1", [id])).state;
     assert.equal(state.turn, 0);
     assert.equal(state.phase, "roll");
+    await identity("service_role");
+    const updatedRevision = (await one("select public.game_turn_context($1,$2) as result", [tokenA, connectionA])).result.revision;
+    const insufficient = await call(tokenA, connectionA, updatedRevision, { type: "boost" });
+    assert.equal(insufficient.status, 409);
+    assert.match((await insufficient.json()).error, /need 6 points/);
   });
 
   await t.test("one browser owns each connection and the host can release it", async () => {

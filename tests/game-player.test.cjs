@@ -20,13 +20,14 @@ function snapshot() {
   };
 }
 
-function player(client, legacy = false) {
+function player(client, legacy = false, holdReveal = false) {
   const elements = new Map();
   const values = new Map([["storybridge.game-connection." + token, connection]]);
   function makeElement(id = "") {
     const classes = new Set(["game-content", "game-retry", "game-join", "game-challenge"].includes(id) ? ["hidden"] : []);
     return {
       children: [], textContent: "", disabled: false, dataset: {},
+      firstElementChild: { setAttribute(key, value) { this[key] = value; } },
       style: { setProperty(key, value) { this[key] = value; } },
       classList: {
         add(name) { classes.add(name); }, remove(name) { classes.delete(name); },
@@ -34,6 +35,7 @@ function player(client, legacy = false) {
         toggle(name, force) { if (force) classes.add(name); else classes.delete(name); },
       },
       addEventListener(name, fn) { this[name] = fn; },
+      setAttribute(key, value) { this[key] = value; },
       appendChild(child) { this.children.push(child); },
       replaceChildren() { this.children = []; },
     };
@@ -54,6 +56,7 @@ function player(client, legacy = false) {
     matchMedia() { return { matches: false }; },
     addEventListener() {},
     setInterval(fn) { window.poll = fn; },
+    setTimeout(fn, delay) { if (holdReveal && delay === 3800) window.finishReveal = fn; else fn(); },
   };
   const document = { hidden: false, getElementById: element, createElement: () => makeElement(), addEventListener() {} };
   const context = { window, document, URLSearchParams, console };
@@ -70,6 +73,7 @@ test("the player board displays server turns and challenges", async () => {
   next.revision = 1;
   next.state.players[0].position = 3;
   next.state.players[0].appearance = "boy";
+  next.state.lastMove = { number: 1, slot: 0, position: 3, roll: 3 };
   next.state.phase = "challenge";
   next.state.challenge = { text: "Which key?", answers: ["Gold", "Blue"] };
   let result = initial;
@@ -92,7 +96,112 @@ test("the player board displays server turns and challenges", async () => {
   assert.equal(app.element("game-question").textContent, "Which key?");
   assert.deepEqual(app.element("game-answers").children.map(child => child.textContent), ["Gold", "Blue"]);
   assert.equal(app.element("game-stones").children.length, 20);
-  assert.equal(app.element("game-stones").children[2].children[1].textContent, "👦 Ada");
+  assert.equal(app.element("game-stones").children[2].children[0].children[1].children[0].textContent, "🦊");
+  assert.match(app.element("game-stones").children[2]["aria-label"], /🦊 👦 Ada/);
+  assert.match(app.element("game-board-path").firstElementChild.d, /^M /);
+});
+
+test("the boost is enabled only with at least six points", async () => {
+  let state = snapshot();
+  state.state.players[0].points = 5;
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state, error: null }; },
+    functions: {},
+  });
+  await tick();
+  assert.equal(app.element("game-boost").disabled, true);
+  state = structuredClone(state);
+  state.revision++;
+  state.state.players[0].points = 6;
+  await app.window.poll();
+  assert.equal(app.element("game-boost").disabled, false);
+});
+
+test("crowded stones retain all player names for accessibility", async () => {
+  const state = snapshot();
+  state.state.players = Array.from({ length: 10 }, (_, i) => ({
+    name: `Player${i + 1}`, position: 1, points: 0,
+  }));
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state, error: null }; },
+    functions: {},
+  });
+  await tick();
+  const stone = app.element("game-stones").children[0];
+  const pieces = stone.children[0].children[1].children.map(piece => piece.textContent);
+  assert.equal(pieces.length, 10);
+  assert.equal(new Set(pieces).size, 10);
+  assert.match(stone["aria-label"], /Player1.*Player10/);
+});
+
+test("the dice overlay reveals the server roll before returning to the board", async () => {
+  const initial = snapshot();
+  const next = structuredClone(initial);
+  next.revision = 1;
+  next.state.players[0].position = 4;
+  next.state.lastMove = { number: 1, slot: 0, position: 4, roll: 4 };
+  let state = initial;
+  let finishMove;
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state, error: null }; },
+    functions: { invoke() { return new Promise(resolve => { finishMove = resolve; }); } },
+  }, false, true);
+  await tick();
+  app.element("game-roll").click();
+  assert.equal(app.element("game-dice-overlay").classList.contains("hidden"), false);
+  assert.equal(app.element("game-dice-face").textContent, "🎲");
+  state = next;
+  finishMove({ data: next, error: null });
+  await tick();
+  assert.equal(app.element("game-dice-face").textContent, "4");
+  assert.match(app.element("game-dice-text").textContent, /rolled a 4/);
+  app.window.finishReveal();
+  await tick();
+  assert.equal(app.element("game-dice-overlay").classList.contains("hidden"), true);
+});
+
+test("the camera starts in overview, follows new moves, and allows overview again", async () => {
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : snapshot(), error: null }; },
+    functions: {},
+  });
+  await tick();
+  const viewport = { clientWidth: 600, clientHeight: 400 };
+  const board = { style: {} };
+  const tile = { offsetLeft: 100, offsetTop: 200, firstElementChild: { offsetLeft: 40, offsetTop: 60 } };
+  const stones = { children: [tile] };
+  const button = () => ({ disabled: false, addEventListener(_name, fn) { this.click = fn; } });
+  const overview = button();
+  const follow = button();
+  const camera = app.window.StoryBridgeBoard.createCamera(viewport, board, stones, overview, follow);
+  const state = snapshot().state;
+  camera.update(state);
+  assert.match(board.style.transform, /scale\(0\.5\)/);
+  state.lastMove = { number: 1, slot: 0, position: 1 };
+  camera.update(state);
+  assert.match(board.style.transform, /scale\(1\.25\)/);
+  overview.click();
+  camera.update(state);
+  assert.match(board.style.transform, /scale\(0\.5\)/);
+  state.lastMove = { number: 2, slot: 0, position: 1 };
+  camera.update(state);
+  assert.match(board.style.transform, /scale\(1\.25\)/);
+  camera.reset();
+  camera.update(state);
+  assert.match(board.style.transform, /scale\(0\.5\)/);
+});
+
+test("a failed dice roll closes the overlay without showing a result", async () => {
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : snapshot(), error: null }; },
+    functions: { async invoke() { return { error: { message: "Network down" } }; } },
+  });
+  await tick();
+  app.element("game-roll").click();
+  await tick();
+  assert.equal(app.element("game-dice-overlay").classList.contains("hidden"), true);
+  assert.equal(app.element("game-dice-face").classList.contains("landed"), false);
+  assert.match(app.element("game-status").textContent, /Couldn't confirm/);
 });
 
 test("previous game links with a query-string token still connect", async () => {

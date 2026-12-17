@@ -19,6 +19,8 @@
   var signingOut = false;
   var openVersion = 0;
   var playerValues = [{ name: "", gender: "girl" }, { name: "", gender: "girl" }];
+  var camera = window.StoryBridgeBoard.createCamera($("host-board-viewport"), $("host-board"), $("host-board-stones"),
+    $("host-map-overview"), $("host-map-follow"));
 
   function message(text) { $("host-game-message").textContent = text; }
   function tokenKey(id) { return "storybridge.game-tokens." + id; }
@@ -195,6 +197,7 @@
     var changed = !current || current.id !== result.data.id;
     current = result.data;
     if (changed) {
+      camera.reset();
       $("game-settings").open = false;
       document.querySelector(".game-host-main").classList.add("has-game");
     }
@@ -262,13 +265,14 @@
     $("game-board-placeholder").classList.toggle("hidden", Boolean(hasBoard));
     if (hasBoard) {
       $("host-board").classList.remove("hidden");
-      window.StoryBridgeBoard.render($("host-board-stones"), state);
+      window.StoryBridgeBoard.render($("host-board-stones"), state, $("host-board-path"), $("host-board-start"));
+      camera.update(state);
     } else {
       $("host-board").classList.add("hidden");
     }
     $("game-management-title").textContent = state.theme ? state.theme.title : "Game being prepared";
     $("game-management-status").textContent = state.phase === "setup" ?
-      (state.theme ? "Review the map and cards before starting." : "Prepare the game to create its map and cards.") :
+      (state.theme ? "Your game is ready to start. You can inspect the artwork and cards if you wish." : "Prepare the game to create its map and cards.") :
       state.phase === "finished" ? state.players[state.winner].name + " won!" :
         "Current turn: " + state.players[state.turn].name + ". " + (state.lastEvent || "");
     $("game-management-settings").textContent = state.audience && state.difficulty ?
@@ -276,9 +280,9 @@
         state.difficulty + ". These settings are fixed for this game." :
       "This older game has no saved audience or difficulty. Choose them above before preparing it.";
     $("game-host-players").replaceChildren();
-    state.players.forEach(function (player) {
+    state.players.forEach(function (player, index) {
       var item = document.createElement("li");
-      item.textContent = window.StoryBridgeBoard.playerLabel(player) + " · Stone " + player.position + " · " + player.points + " points";
+      item.textContent = window.StoryBridgeBoard.playerLabel(player, index) + " · Stone " + player.position + " · " + player.points + " points";
       $("game-host-players").appendChild(item);
     });
     $("host-cards").replaceChildren();
@@ -294,7 +298,7 @@
       invitationsFor = current.id;
     } else if (state.phase === "setup") {
       invitationsFor = "";
-      $("game-invitations").textContent = "Invitations become available after you review and start the game.";
+      $("game-invitations").textContent = "Invitations become available after you start the game.";
     }
     await showMap();
   }
@@ -447,7 +451,7 @@
     await openGame(id);
     $("game-settings").open = false;
     await loadList();
-    message("Review the map and every card before starting the game.");
+    message("Your game is ready. Start it when you are ready to invite your players.");
   }
 
   async function recoverDraft() {
@@ -516,7 +520,7 @@
       });
       await recoverDraft();
       await prepare();
-      if (cleanupWarning) message("Review the map and every card before starting. Some previous links could not be cleared from this browser.");
+      if (cleanupWarning) message("Your game is ready. Some previous links could not be cleared from this browser.");
     } catch (error) {
       showError(error);
       if (cleanupWarning) message($("host-game-message").textContent + " Some previous links could not be cleared from this browser.");
@@ -534,7 +538,7 @@
     showMap().catch(showError);
   });
   $("game-start").addEventListener("click", async function () {
-    if (busy || !current || !window.confirm("Have you reviewed the map and all cards for your players?")) return;
+    if (busy || !current) return;
     setBusy(true);
     try {
       var result = await client.rpc("game_start", { p_session_id: current.id });
@@ -617,7 +621,8 @@
   }
   window.addEventListener("resize", function () {
     if (current && current.state.theme && window.StoryBridgeBoard.validTheme(current.state.theme)) {
-      window.StoryBridgeBoard.render($("host-board-stones"), current.state);
+      window.StoryBridgeBoard.render($("host-board-stones"), current.state, $("host-board-path"), $("host-board-start"));
+      camera.draw();
     }
   });
   async function signOut(timedOut) {

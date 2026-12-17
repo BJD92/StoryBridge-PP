@@ -8,12 +8,12 @@
   <title>StoryBridge - Game Board</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=private-images2">
-  <link rel="stylesheet" href="game-player.css?v=themed2">
+  <link rel="stylesheet" href="game-player.css?v=map2">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=private-images2" defer></script>
-  <script src="js/game-board.js?v=2" defer></script>
-  <script src="js/game-player.js?v=themed3" defer></script>
+  <script src="js/game-board.js?v=map2" defer></script>
+  <script src="js/game-player.js?v=map2" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -26,36 +26,56 @@
       <p id="game-status" role="status" aria-live="polite">Connecting to your game…</p>
       <details>
         <summary>How to play</summary>
-        <p>Take turns rolling the dice. Land on a ✦ stone to draw a card. Correct challenge answers earn 5 points; 5 points buy a two-stone boost. Some cards move you or change your points. Roll exactly to finish, or reach it with a card or boost. The first player to finish wins.</p>
+        <p>Take turns rolling the dice. Land on a ✦ stone to draw a card. Correct challenge answers earn 2 points; 6 points buy a two-stone boost. Some cards move you or change your points. Roll exactly to finish, or reach it with a card or boost. The first player to finish wins.</p>
       </details>
       <button class="button button-outline hidden" id="game-retry" type="button">Retry connection</button>
       <a class="button button-outline hidden" id="game-join" href="story.html">Enter a player code</a>
       <p class="tiny-note"><a href="terms.html?v=2026-12-17.5&amp;from=player" target="_blank" rel="noopener noreferrer">What information is used</a></p>
       <div id="game-content" class="hidden">
-        <h2 id="game-theme-title"></h2>
-        <p id="game-turn" class="game-turn"></p>
-        <p id="game-event"></p>
-        <div class="game-controls">
-          <button class="button button-primary" id="game-roll" type="button">🎲 Roll the dice</button>
-          <button class="button button-outline" id="game-boost" type="button">Spend 5 points: move 2 stones</button>
-        </div>
-        <section id="game-challenge" class="game-challenge hidden" aria-labelledby="game-challenge-title">
-          <h2 id="game-challenge-title">Challenge</h2>
-          <p id="game-question"></p>
-          <div id="game-answers" class="game-controls"></div>
-        </section>
-        <h2>Players</h2>
-        <ul id="game-players" class="game-players"></ul>
-        <h2>Stepping stones</h2>
-        <p class="tiny-note">✦ marks a card stone. Scroll to explore the board.</p>
-        <p id="game-map-message" role="status" aria-live="polite"></p>
-        <button class="button button-outline hidden" id="game-map-retry" type="button">Retry map</button>
-        <div class="game-board-art">
-          <img id="game-map" alt="" aria-hidden="true">
-          <ol id="game-stones" class="game-stones" aria-label="Game board stepping stones"></ol>
+        <div class="game-play-layout">
+          <div class="game-play-info">
+            <h2 id="game-theme-title"></h2>
+            <p id="game-turn" class="game-turn"></p>
+            <p id="game-event"></p>
+            <div class="game-controls">
+              <button class="button button-primary" id="game-roll" type="button">🎲 Roll the dice</button>
+              <button class="button button-outline" id="game-boost" type="button">Spend 6 points: move 2 stones</button>
+            </div>
+            <section id="game-challenge" class="game-challenge hidden" aria-labelledby="game-challenge-title">
+              <h2 id="game-challenge-title">Challenge</h2>
+              <p id="game-question"></p>
+              <div id="game-answers" class="game-controls"></div>
+            </section>
+            <h2>Players</h2>
+            <ul id="game-players" class="game-players"></ul>
+          </div>
+          <div class="game-play-board">
+            <h2>Stepping stones</h2>
+            <p class="tiny-note">✦ marks a card stone. Each player has their own symbol. The map follows the latest move.</p>
+            <p id="game-map-message" role="status" aria-live="polite"></p>
+            <button class="button button-outline hidden" id="game-map-retry" type="button">Retry map</button>
+            <div class="game-map-controls">
+              <button class="button button-outline" id="game-map-overview" type="button">Show whole map</button>
+              <button class="button button-outline" id="game-map-follow" type="button">Focus latest move</button>
+            </div>
+            <div id="game-board-viewport" class="game-board-viewport">
+              <div id="game-board" class="game-board-art">
+                <img id="game-map" alt="" aria-hidden="true">
+                <svg id="game-board-path" class="game-board-path" aria-hidden="true" focusable="false" preserveAspectRatio="none"><path></path></svg>
+                <ol id="game-stones" class="game-stones" aria-label="Game board stepping stones"></ol>
+                <div id="game-board-start" class="game-board-start" aria-label="Players at the start"></div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
   </main>
+  <div id="game-dice-overlay" class="dice-overlay hidden" role="status" aria-live="polite">
+    <div class="dice-overlay-card">
+      <div id="game-dice-face" class="dice-overlay-die rolling" aria-hidden="true">🎲</div>
+      <p id="game-dice-text" class="dice-overlay-text">Rolling the dice…</p>
+    </div>
+  </div>
 </body>
 </html>

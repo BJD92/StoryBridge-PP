@@ -90,7 +90,7 @@ test("opening a game collapses its settings without closing them again on refres
   const context = {
     $: id => id === "game-settings" ? settings : { classList: { remove() {} } },
     document: { querySelector: () => ({ classList: { add() {} } }) },
-    current: null, openVersion: 0,
+    current: null, openVersion: 0, camera: { reset() {} },
     client: { from: () => ({ select() { return this; }, eq() { return this; }, async maybeSingle() { return { data: game }; } }) },
     renderGame: async () => {},
   };
@@ -143,7 +143,7 @@ test("starting a game creates all initial codes and reports individual failures"
       async () => { calls.push("first"); return false; },
       async () => { calls.push("second"); return true; },
     ],
-    window: { confirm: () => true },
+    window: { confirm() { throw new Error("Starting should not require card review confirmation"); } },
     setBusy(value) { context.busy = value; },
     client: { async rpc(name) { assert.equal(name, "game_start"); return { error: null }; } },
     openGame: async () => {}, loadList: async () => {},

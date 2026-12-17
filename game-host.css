@@ -49,11 +49,9 @@
 .game-preview-head h2 { margin: 0; font-size: 16px; }
 .game-preview-head span { color: var(--muted); font-size: 11px; text-align: right; }
 .game-board-placeholder { padding: 18px; color: var(--muted); }
-.game-board-scroll { max-height: 75vh; overflow: auto; overscroll-behavior: contain; border-radius: 18px; }
 #host-map-retry { margin-bottom: 10px; }
 @media (max-width: 720px) {
   .game-management { grid-template-columns: minmax(0, 1fr); }
-  .game-board-scroll { max-height: none; }
 }
 @media (max-width: 600px) {
   .game-player-entry { grid-template-columns: 1fr; gap: 10px; }

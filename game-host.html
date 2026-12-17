@@ -7,13 +7,13 @@
   <title>StoryBridge - Game Master Board Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=private-images2">
-  <link rel="stylesheet" href="game-player.css?v=themed2">
-  <link rel="stylesheet" href="game-host.css?v=4">
+  <link rel="stylesheet" href="game-player.css?v=map2">
+  <link rel="stylesheet" href="game-host.css?v=map2">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=private-images2" defer></script>
-  <script src="js/game-board.js?v=2" defer></script>
-  <script src="js/game-host.js?v=5" defer></script>
+  <script src="js/game-board.js?v=map2" defer></script>
+  <script src="js/game-host.js?v=map2" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -63,7 +63,7 @@
         <div class="field"><label class="field-label" for="game-size">Stepping stones</label>
           <select id="game-size"><option>20</option><option selected>30</option><option>40</option><option>50</option></select></div>
         <h2 class="setup-step-heading">5. Create your game</h2>
-        <p class="setup-step-note">Review the artwork and cards, then start the game and share each player's private code or link. Creating a new game ends your existing games, even if preparation fails.</p>
+        <p class="setup-step-note">Start the game when it is ready, then share each player's private code or link. Creating a new game ends your existing games, even if preparation fails.</p>
         <button class="button button-primary" id="game-create" type="submit" disabled>Create and prepare game</button>
       </form>
     </details>
@@ -80,6 +80,7 @@
         <h3 id="game-management-title">Your game</h3>
         <p id="game-management-status"></p>
         <p id="game-management-settings" class="tiny-note"></p>
+        <p class="tiny-note">AI safety checks are automatic but imperfect. Generated artwork and cards may contain mistakes or unsuitable content.</p>
         <div class="game-host-actions">
           <button class="button button-outline" id="game-regenerate" type="button">Prepare again using the concept above</button>
           <button class="button button-primary" id="game-start" type="button">Start game</button>
@@ -93,9 +94,9 @@
           <p>Share each player's own code or link privately. Codes are one-use and expire after 30 minutes.</p>
           <div id="game-invitations"></div>
         </div>
-        <details class="game-review" open>
-          <summary>Review artwork and cards</summary>
-          <p class="tiny-note">AI can make mistakes. Check every answer, card and picture before starting, especially for children.</p>
+        <details class="game-review">
+          <summary>Inspect artwork and cards (optional)</summary>
+          <p class="tiny-note">AI can make mistakes or produce unsuitable content. You can inspect the artwork, cards and answers, especially before playing with children.</p>
           <div class="game-host-art">
             <img id="host-map" class="game-host-map hidden" alt="AI-generated map for the game">
             <img id="host-stone" class="game-host-stone hidden" alt="AI-generated stepping-stone design">
@@ -107,10 +108,16 @@
         <div class="game-preview-head"><h2 id="game-live-title">Live Player View</h2><span>The board updates as you play</span></div>
         <p id="game-board-placeholder" class="panel game-board-placeholder">The board will appear when preparation is complete.</p>
         <button class="button button-outline hidden" id="host-map-retry" type="button">Retry map</button>
-        <div class="game-board-scroll">
+        <div class="game-map-controls">
+          <button class="button button-outline" id="host-map-overview" type="button">Show whole map</button>
+          <button class="button button-outline" id="host-map-follow" type="button">Focus latest move</button>
+        </div>
+        <div id="host-board-viewport" class="game-board-viewport">
           <div id="host-board" class="game-board-art hidden">
             <img id="host-board-map" alt="" aria-hidden="true">
+            <svg id="host-board-path" class="game-board-path" aria-hidden="true" focusable="false" preserveAspectRatio="none"><path></path></svg>
             <ol id="host-board-stones" class="game-stones" aria-label="Game board stepping stones"></ol>
+            <div id="host-board-start" class="game-board-start" aria-label="Players at the start"></div>
           </div>
         </div>
       </section>

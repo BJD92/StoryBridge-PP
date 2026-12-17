@@ -9,7 +9,7 @@ function content(stone = "leaf", palette = "forest") {
     theme: { title: "Forest Quest", stone, palette, landscape: "A friendly enchanted woodland map",
       stoneDetail: "A polished acorn-shaped stone covered in tiny glowing leaves" },
     challenges: Array.from({ length: 6 }, (_, index) => ({
-      text: `Puzzle ${index + 1}`, answers: ["Gold", "Blue", "Green"], correctIndex: 1,
+      text: `Clue ${index + 1}: the blue key opens the gate. Which key opens it?`, answers: ["Gold", "Blue", "Green"], correctIndex: 1,
     })),
     effects: ["A breeze helps you.", "A root crosses the path.", "A friend shares a gift.", "A gust scatters a token."],
   };
@@ -79,6 +79,8 @@ test("game preparation creates themed cards and a map only after safety checks",
   assert.equal(textRequest.response_format.type, "json_schema");
   assert.equal(textRequest.response_format.json_schema.strict, true);
   assert.equal(textRequest.response_format.json_schema.schema.properties.effects.minItems, 4);
+  assert.match(textRequest.messages[1].content, /include every clue needed/);
+  assert.match(textRequest.messages[1].content, /story event descriptions/);
 });
 
 test("invalid AI response shapes are retried before any images are generated", async () => {

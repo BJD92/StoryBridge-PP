@@ -26,14 +26,16 @@ test("correct answers earn points and incorrect answers leave the player in plac
   assert.equal(playerView(pending).challenge.correctIndex, undefined);
   assert.throws(() => playTurn(pending, 1, { type: "answer", answer: 1 }), /not your turn/);
   const correct = playTurn(pending, 0, { type: "answer", answer: 1 });
-  assert.equal(correct.players[0].points, 5);
+  assert.deepEqual(correct.lastMove, { number: 1, slot: 0, position: 3, roll: 3 });
+  assert.equal(correct.players[0].points, 2);
+  assert.match(correct.lastEvent, /earned 2 points/);
   assert.equal(correct.turn, 1);
   const wrong = playTurn(pending, 0, { type: "answer", answer: 0 });
   assert.equal(wrong.players[0].points, 0);
   assert.equal(wrong.players[0].position, 3);
 });
 
-test("points cards cannot make a balance negative and boosts cost five points", async () => {
+test("points cards cannot make a balance negative and boosts cost six points", async () => {
   const { newGame, playTurn } = await rules;
   const initial = makeGame(newGame);
   const loss = playTurn(initial, 0, { type: "roll" }, [points(-2)], random(0, 0));
@@ -41,9 +43,13 @@ test("points cards cannot make a balance negative and boosts cost five points", 
   const gain = playTurn(initial, 0, { type: "roll" }, [points(2)], random(0, 0));
   assert.equal(gain.players[0].points, 2);
   initial.players[0].points = 5;
+  assert.throws(() => playTurn(initial, 0, { type: "boost" }), /need 6 points/);
+  initial.players[0].points = 6;
   const boosted = playTurn(initial, 0, { type: "boost" });
   assert.equal(boosted.players[0].position, 2);
   assert.equal(boosted.players[0].points, 0);
+  assert.deepEqual(boosted.lastMove, { number: 1, slot: 0, position: 2, roll: null });
+  assert.match(boosted.lastEvent, /spent 6 points/);
   assert.throws(() => playTurn(boosted, 0, { type: "boost" }), /not available/);
 });
 
@@ -54,8 +60,9 @@ test("dice need an exact finish while a card or boost can pass the finish", asyn
   const overshoot = playTurn(game, 0, { type: "roll" }, [points(2)], random(1));
   assert.equal(overshoot.players[0].position, 19);
   assert.equal(overshoot.turn, 1);
+  assert.deepEqual(overshoot.lastMove, { number: 1, slot: 0, position: 19, roll: 2 });
   assert.equal(playTurn(game, 0, { type: "roll" }, [points(2)], random(0)).winner, 0);
-  game.players[0].points = 5;
+  game.players[0].points = 6;
   assert.equal(playTurn(game, 0, { type: "boost" }).winner, 0);
   game.players[0].position = 17;
   assert.equal(playTurn(game, 0, { type: "roll" }, [move(2)], random(1, 0)).winner, 0);
@@ -75,6 +82,9 @@ test("ordinary stones end the turn without drawing a card", async () => {
   const result = playTurn(game, 0, { type: "roll" }, [], random(1));
   assert.equal(result.players[0].position, 2);
   assert.equal(result.turn, 1);
+  assert.deepEqual(result.lastMove, { number: 1, slot: 0, position: 2, roll: 2 });
+  const next = playTurn(result, 1, { type: "roll" }, [], random(1));
+  assert.deepEqual(next.lastMove, { number: 2, slot: 1, position: 2, roll: 2 });
 });
 
 test("challenge views never include unexpected answer metadata", async () => {

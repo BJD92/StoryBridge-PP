@@ -36,5 +36,5 @@ test("sign-in offers a mode choice without interrupting an already selected Stor
   assert.equal(element("studio").hidden, true);
   const html = fs.readFileSync(path.join(__dirname, "..", "host.html"), "utf8");
   assert.match(html, /id="choose-story-mode"/);
-  assert.match(html, /href="game-host\.html">Game Mode/);
+  assert.match(html, /href="game-host\.html">Game Mode \(In Development\)<\/a>/);
 });

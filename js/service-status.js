@@ -125,6 +125,13 @@
         }
       }
     });
+    var googleSection = add(content, "section", "", "service-status-provider");
+    var googleHeading = add(googleSection, "h3", "Google AI (board prototype) ");
+    var googleLink = add(googleHeading, "a", "Official status");
+    googleLink.href = "https://aistudio.google.com/status";
+    googleLink.target = "_blank";
+    googleLink.rel = "noopener noreferrer";
+    add(googleSection, "p", "Check Google manually. It is not included in the status light.");
     var parts = [];
     if (reports) parts.push(reports + (reports === 1 ? " provider has reports" : " providers have reports"));
     if (unknown) parts.push(unknown + (unknown === 1 ? " status unavailable" : " statuses unavailable"));

@@ -104,3 +104,10 @@ test("language and device help opens from each requested page without leaving it
     assert.match(html, /id="reference-dialog"/);
   }
 });
+
+test("the home page opens How to Play in the existing reference panel", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /href="how-to-play\.html\?from=home" data-reference-title="How to Play"/);
+  assert.match(html, /js\/reference-viewer\.js\?v=2/);
+  assert.match(html, /id="reference-dialog"/);
+});

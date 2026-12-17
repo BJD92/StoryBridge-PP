@@ -11,9 +11,9 @@
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=setup1" defer></script>
+  <script src="js/common.js?v=private-images1" defer></script>
   <script src="js/site-reviews.js?v=5" defer></script>
-  <script src="js/host.js?v=privacy1" defer></script>
+  <script src="js/host.js?v=private-images1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -69,7 +69,7 @@
           <input id="mobile-number" name="mobile-number" type="tel" autocomplete="tel" maxlength="32" disabled>
           <label class="terms-check" for="accept-terms">
             <input id="accept-terms" name="accept-terms" type="checkbox" required disabled>
-            <span>I am 18 or older and I accept the <a href="terms.html?v=2026-12-17.1&amp;from=studio" data-reference-title="Terms and Privacy">Terms of Use and Privacy Notice</a>, including how AI is used and what information is collected about me and my players.</span>
+            <span>I am 18 or older and I accept the <a href="terms.html?v=2026-12-17.3&amp;from=studio" data-reference-title="Terms and Privacy">Terms of Use and Privacy Notice</a>, including how AI is used and what information is collected about me and my players.</span>
           </label>
         </div>
         <label class="field-label" for="email">Email address</label>
@@ -81,7 +81,7 @@
         <p class="tiny-note" id="auth-script-status">Secure account access is loading. If this message stays visible, refresh later or contact the site owner.</p>
       </form>
       <button class="button button-outline button-wide auth-switch" id="auth-switch" type="button" disabled>Create a Game Master account</button>
-      <p class="tiny-note">Players join with private codes or links—no player accounts needed. <a href="terms.html?v=2026-12-17.1&amp;from=studio" data-reference-title="Terms and Privacy">Terms &amp; Privacy</a></p>
+      <p class="tiny-note">Players join with private codes or links—no player accounts needed. <a href="terms.html?v=2026-12-17.3&amp;from=studio" data-reference-title="Terms and Privacy">Terms &amp; Privacy</a></p>
       <a class="button button-outline button-wide auth-switch" href="index.html">Back to main screen</a>
     </section>
 
@@ -157,6 +157,7 @@
               <div class="field" id="participant-names-field">
                 <div id="participant-name-inputs"></div>
                 <p class="tiny-note" id="participant-names-note">Enter the name to use in the story.</p>
+                <p class="tiny-note">Use a first name or nickname, not a full name. Names are sent to OpenAI.</p>
               </div>
               <p class="form-message" id="player-setup-message" role="status" aria-live="polite"></p>
               <div class="form-actions">
@@ -175,7 +176,7 @@
             <div class="field">
               <label class="field-label" for="concept">What's the adventure about?<small>One sentence is plenty</small></label>
               <textarea id="concept" maxlength="400" required>A tiny dragon has lost the moonstone that lights up the forest.</textarea>
-              <p class="tiny-note">Story audience, player and character names, character strengths and items, illustration choices, story details, and scenes are sent to OpenAI to create text, illustrations, and AI challenges. Each chapter is generated and illustrated as the adventure unfolds. Images are stored in a public-read, unlisted bucket. AI usage and image-generation charges apply. Avoid entering sensitive information.</p>
+              <p class="tiny-note">Player and character names, character details, story ideas, discussion notes and scenes are sent to OpenAI to create the adventure. Use first names or nicknames; don't include surnames, schools, addresses, contact details, passwords or health information. Sensitive details are not automatically removed. AI usage and image-generation charges apply.</p>
               <p class="tiny-note">⚠️ Story ideas and generated stories are checked for inappropriate content. Anything flagged is saved, reported to our support team for review, and repeated reports may lead to your Game Master account being suspended.</p>
             </div>
             <div class="field"><label class="field-label" for="story-tone">Story Feeling</label>
@@ -348,7 +349,7 @@
               <div class="discussion-notes hidden" id="discussion-notes">
                 <label for="discussion-note">Discussion notes <span>(optional)</span></label>
                 <textarea id="discussion-note" rows="2" maxlength="500" placeholder="What did the group discuss?"></textarea>
-                <p>Players can see saved notes. Wait for save confirmation before choosing; saved notes go to OpenAI. Updating the story clears notes. Avoid sensitive information.</p>
+                <p>Players can see saved notes. Wait for save confirmation before choosing; saved notes go to OpenAI. Don't include personal or sensitive details. Updating the story clears notes.</p>
                 <p id="discussion-note-status" role="status" aria-live="polite"></p>
                 <button class="button button-outline hidden" id="retry-discussion-note" type="button">Retry saving notes</button>
               </div>

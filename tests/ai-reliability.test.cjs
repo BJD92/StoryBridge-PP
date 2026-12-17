@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const {webcrypto} = require("node:crypto");
+const {webcrypto, createHash} = require("node:crypto");
 const {stripTypeScriptTypes} = require("node:module");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "supabase", "functions", "story-ai", "index.ts"), "utf8");
@@ -61,6 +61,134 @@ function moderation(flagged = false) {
 function description(text) {
   return completion(JSON.stringify({description: text}));
 }
+
+test("story illustrations require the owning host and the saved current chapter", async () => {
+  const owner = "parent-id";
+  const sessionId = "11111111-1111-4111-8111-111111111111";
+  const imagePath = createHash("sha256").update(owner).digest("hex") + "/" + sessionId +
+    "/22222222-2222-4222-8222-222222222222/chapter-1.jpg";
+  const session = {id: sessionId, parent_id: owner, chapter: 0, ended: false,
+    generated_story: {chapters: [{image_path: imagePath}]}};
+  const mock = service([Response.json([session]), new Response("jpeg")]);
+  vm.runInNewContext('requireParent = async () => "parent-id"', mock.context);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify({action: "story_image", session_id: sessionId, chapter: 0})
+  }));
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("content-type"), "application/octet-stream");
+  assert.equal(result.headers.get("cache-control"), "no-store");
+  assert.match(String(mock.calls[0][0]), /parent_id=eq\.parent-id/);
+  assert.match(String(mock.calls[1][0]), /\/object\/authenticated\/story-art\//);
+});
+
+test("story illustration requests reject other owners and paths", async () => {
+  const sessionId = "11111111-1111-4111-8111-111111111111";
+  const foreignPath = "a".repeat(64) + "/" + sessionId +
+    "/22222222-2222-4222-8222-222222222222/chapter-1.jpg";
+  for (const session of [
+    {id: sessionId, parent_id: "other-parent", chapter: 0, ended: false, generated_story: {chapters: []}},
+    {id: sessionId, parent_id: "parent-id", chapter: 0, ended: false, generated_story: {chapters: [{image_path: foreignPath}]}}
+  ]) {
+    const mock = service([Response.json([session])]);
+    vm.runInNewContext('requireParent = async () => "parent-id"', mock.context);
+    const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+      method: "POST", body: JSON.stringify({action: "story_image", session_id: sessionId, chapter: 0})
+    }));
+    assert.ok([403, 404].includes(result.status));
+    assert.equal(mock.calls.length, 1);
+  }
+});
+
+test("player illustration requests require an active player connection", async () => {
+  const mock = service([]);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify({action: "story_image", token: "invalid", connection: "invalid", chapter: 0})
+  }));
+  assert.equal(result.status, 400);
+  assert.equal(mock.calls.length, 0);
+});
+
+test("a connected player can load their current illustration", async () => {
+  const sessionId = "11111111-1111-4111-8111-111111111111";
+  const imagePath = createHash("sha256").update("parent-id").digest("hex") + "/" + sessionId +
+    "/22222222-2222-4222-8222-222222222222/chapter-1.jpg";
+  const mock = service([new Response("jpeg")]);
+  mock.context.testSession = {id: sessionId, parent_id: "parent-id", chapter: 0, ended: false,
+    generated_story: {chapters: [{image_path: imagePath}]}};
+  vm.runInNewContext('verifyPlayerConnection = async (token, connection) => { if (token !== "player" || connection !== "active") throw new Error("bad connection"); }; getSession = async () => ({session: testSession});', mock.context);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify({action: "story_image", token: "player", connection: "active", chapter: 0})
+  }));
+  assert.equal(result.status, 200);
+  assert.match(String(mock.calls[0][0]), /\/object\/authenticated\/story-art\//);
+});
+
+test("scheduled cleanup rejects missing or incorrect secrets before database access", async () => {
+  for (const supplied of ["", "b".repeat(64)]) {
+    const mock = service([]);
+    const env = mock.context.Deno.env.get;
+    mock.context.Deno.env.get = key => key === "SCHEDULED_CLEANUP_SECRET" ? "a".repeat(64) : env(key);
+    const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+      method: "POST", headers: {"x-storybridge-cleanup-secret": supplied},
+      body: JSON.stringify({action: "scheduled_cleanup"})
+    }));
+    assert.equal(result.status, 403);
+    assert.equal(mock.calls.length, 0);
+  }
+});
+
+test("scheduled cleanup removes only validated queued images and then acknowledges them", async () => {
+  const parent = "parent-id";
+  const sessionId = "11111111-1111-4111-8111-111111111111";
+  const imagePath = createHash("sha256").update(parent).digest("hex") + "/" + sessionId +
+    "/22222222-2222-4222-8222-222222222222/chapter-1.jpg";
+  const mock = service([Response.json(null), Response.json([{session_id: sessionId, parent_id: parent, paths: [imagePath]}]),
+    Response.json([]), Response.json(null)]);
+  const env = mock.context.Deno.env.get;
+  mock.context.Deno.env.get = key => key === "SCHEDULED_CLEANUP_SECRET" ? "a".repeat(64) : env(key);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", headers: {"x-storybridge-cleanup-secret": "a".repeat(64)},
+    body: JSON.stringify({action: "scheduled_cleanup"})
+  }));
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), {removed: 1});
+  assert.match(String(mock.calls[0][0]), /run_scheduled_adventure_cleanup$/);
+  assert.match(String(mock.calls[1][0]), /claim_scheduled_adventure_images$/);
+  assert.equal(mock.calls[2][1].method, "DELETE");
+  assert.deepEqual(JSON.parse(mock.calls[3][1].body).p_paths, [imagePath]);
+});
+
+test("scheduled cleanup leaves failed illustration deletions queued", async () => {
+  const parent = "parent-id";
+  const sessionId = "11111111-1111-4111-8111-111111111111";
+  const imagePath = createHash("sha256").update(parent).digest("hex") + "/" + sessionId +
+    "/22222222-2222-4222-8222-222222222222/chapter-1.jpg";
+  const mock = service([Response.json(null), Response.json([{session_id: sessionId, parent_id: parent, paths: [imagePath]}]),
+    new Response("failed", {status: 500})]);
+  const env = mock.context.Deno.env.get;
+  mock.context.Deno.env.get = key => key === "SCHEDULED_CLEANUP_SECRET" ? "a".repeat(64) : env(key);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", headers: {"x-storybridge-cleanup-secret": "a".repeat(64)},
+    body: JSON.stringify({action: "scheduled_cleanup"})
+  }));
+  assert.equal(result.status, 502);
+  assert.equal(mock.calls.length, 3);
+});
+
+test("scheduled cleanup never deletes a path belonging to another adventure", async () => {
+  const sessionId = "11111111-1111-4111-8111-111111111111";
+  const otherPath = "a".repeat(64) + "/" + sessionId +
+    "/22222222-2222-4222-8222-222222222222/chapter-1.jpg";
+  const mock = service([Response.json(null), Response.json([{session_id: sessionId, parent_id: "parent-id", paths: [otherPath]}])]);
+  const env = mock.context.Deno.env.get;
+  mock.context.Deno.env.get = key => key === "SCHEDULED_CLEANUP_SECRET" ? "a".repeat(64) : env(key);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", headers: {"x-storybridge-cleanup-secret": "a".repeat(64)},
+    body: JSON.stringify({action: "scheduled_cleanup"})
+  }));
+  assert.equal(result.status, 502);
+  assert.equal(mock.calls.length, 2);
+});
 
 test("site reviews reject unsigned submissions before saving", async () => {
   const mock = service([]);

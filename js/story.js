@@ -510,7 +510,11 @@
     $("chapter-count").textContent = "CHAPTER " + (chapter + 1) + " OF " + count;
     renderQuestMap(chapter, count, scene.emoji);
     renderRecap(chapter);
-    window.StoryBridge.showChapterImage($("child-image"), story, chapter);
+    window.StoryBridge.showChapterImage($("child-image"), story, chapter, function () {
+      return client.functions.invoke("story-ai", {
+        body: { action: "story_image", token: token, connection: connection, chapter: chapter }
+      });
+    });
     $("child-scene-label").textContent = (adultAudience ? "◆  " : "🌙  ") + scene.place;
     $("child-emoji").textContent = scene.emoji;
     $("child-chapter-label").textContent = characterPending ? "GET READY" : window.StoryBridge.chapterName(story, chapter).toUpperCase();

@@ -229,44 +229,48 @@
     });
   }
 
-  function chapterImage(story, index) {
+  function chapterImagePath(story, index) {
     var chapter = generatedChapter(story, index);
     if (!chapter || typeof chapter.image_path !== "string") return "";
     var pathPattern = /^[0-9a-f]{64}\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/){2}chapter-(\d+)\.jpg$/i;
     var match = pathPattern.exec(chapter.image_path);
-    var config = window.STORYBRIDGE_CONFIG || {};
-    if (!match || Number(match[2]) !== index + 1 || typeof config.supabaseUrl !== "string") return "";
-    var encodedPath = chapter.image_path.split("/").map(encodeURIComponent).join("/");
-    return config.supabaseUrl.replace(/\/$/, "") + "/storage/v1/object/public/story-art/" + encodedPath;
+    return match && Number(match[2]) === index + 1 ? chapter.image_path : "";
   }
 
-  function showChapterImage(image, story, index) {
+  function showChapterImage(image, story, index, loadImage) {
     var container = image.parentElement;
-    var imageUrl = chapterImage(story, index);
-    if (!imageUrl) {
-      image.onerror = null;
-      image.removeAttribute("src");
-      image.dataset.imageUrl = "";
-      image.dataset.imageFailed = "";
-      image.classList.add("hidden");
-      container.classList.remove("has-generated-image");
-      return;
-    }
-    if (image.dataset.imageUrl === imageUrl && image.dataset.imageFailed === "true") return;
+    var path = chapterImagePath(story, index);
+    var previous = image.storyImage;
+    var key = path && story.id ? story.id + ":" + path : "";
+    if (previous && previous.key === key) return;
     image.onerror = function () {
       image.onerror = null;
-      image.dataset.imageFailed = "true";
       image.classList.add("hidden");
       container.classList.remove("has-generated-image");
       toast("This story illustration couldn't load. Check your connection.");
     };
-    if (image.dataset.imageUrl !== imageUrl) {
-      image.dataset.imageUrl = imageUrl;
-      image.dataset.imageFailed = "";
-      image.src = imageUrl;
-    }
-    image.classList.remove("hidden");
-    container.classList.add("has-generated-image");
+    image.removeAttribute("src");
+    if (previous && previous.url) URL.revokeObjectURL(previous.url);
+    image.classList.add("hidden");
+    container.classList.remove("has-generated-image");
+    image.storyImage = { key: key, url: "" };
+    if (!key) return;
+    var current = image.storyImage;
+    Promise.resolve().then(loadImage).then(function (result) {
+      if (image.storyImage !== current) return;
+      if (result.error) throw result.error;
+      if (!(result.data instanceof Blob) || result.data.type !== "application/octet-stream") {
+        throw new Error("Invalid story illustration response.");
+      }
+      current.url = URL.createObjectURL(new Blob([result.data], { type: "image/jpeg" }));
+      image.src = current.url;
+      image.classList.remove("hidden");
+      container.classList.add("has-generated-image");
+    }).catch(function (error) {
+      if (image.storyImage !== current) return;
+      console.error("Could not load story illustration", error);
+      image.onerror();
+    });
   }
 
   function chapterTitle(story, index) {
@@ -531,7 +535,6 @@
     choicesVisible: choicesVisible,
     hasPendingChallenge: hasPendingChallenge,
     activeTurnSlot: activeTurnSlot,
-    chapterImage: chapterImage,
     choiceGateMessage: choiceGateMessage,
     formatTime: formatTime,
     getClient: getClient,

@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var TERMS_VERSION = "2026-12-17.1";
+  var TERMS_VERSION = "2026-12-17.3";
   var stageSignature = "";
   var stageChimeOn = true;
   var stageAudio = null;
@@ -800,7 +800,11 @@
     $("preview-storybook").classList.toggle("hidden", awaitingCharacters);
     $("preview-storybook").classList.toggle("adult-audience", story.audience === "adult");
     $("preview-activity-title").textContent = story.audience === "adult" ? "Discuss at the Table" : "Try This Together";
-    window.StoryBridge.showChapterImage($("preview-image"), story, index);
+    window.StoryBridge.showChapterImage($("preview-image"), story, index, function () {
+      return client.functions.invoke("story-ai", {
+        body: { action: "story_image", session_id: story.id, chapter: index }
+      });
+    });
     $("preview-emoji").textContent = scene.emoji;
     $("preview-label").textContent = window.StoryBridge.chapterName(story, index).toUpperCase();
     $("preview-step").textContent = "CHAPTER " + (index + 1) + " OF " + count;

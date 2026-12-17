@@ -104,7 +104,35 @@ After an adventure is created, the Studio settings collapse and the active adven
 
 For the automatic return to player codes, apply the current `supabase/ai.sql` to existing projects and publish the updated website. Reload any already-open Player and Studio pages after updating.
 
-**Clean-up.** Apply [`supabase/cleanup-sessions.sql`](supabase/cleanup-sessions.sql) (after the other SQL files) and redeploy `story-ai`. When an adventure is ended by the Game Master, finished by the players, or abandoned, its story, choices, challenge, notes and join codes are erased immediately and its illustrations are deleted from storage by the Studio (on ending, and again whenever the Studio is opened). If the Game Master and every player are inactive for 20 minutes the adventure ends automatically. Optionally apply [`supabase/purge-ended-adventures.sql`](supabase/purge-ended-adventures.sql) to remove the remaining ended rows, and run `scripts/purge-story-images.ps1` (add `-Delete`) once to empty the `story-art` bucket of existing images. Deletions cannot be undone.
+**Clean-up.** Apply [`supabase/cleanup-sessions.sql`](supabase/cleanup-sessions.sql) after the other SQL files. Ending an adventure clears its story, choices, challenge, notes and join codes and queues illustrations for deletion. The Studio processes its owner's queue when opened. To run clean-up without a Game Master online, also configure **Scheduled retention** below. Until it is configured, or if it fails, images and ended participant records can remain longer. Deletions cannot be undone.
+
+### Scheduled retention
+
+Back up the database and compare the deployed `story-ai` function with this local version before deploying: deploying replaces the function for existing Story mode too. Schedule maintenance when no one is playing. `cleanup-sessions.sql` immediately ends inactive adventures when applied; active adventures with no host or player activity for 20 minutes will be ended by the scheduled job.
+
+1. Apply `supabase/cleanup-sessions.sql`, then [`supabase/scheduled-cleanup.sql`](supabase/scheduled-cleanup.sql). Deploy the matching `story-ai` function. Do not run these commands against a project without first checking its identity.
+2. In the project's database, enable `pg_cron`, `pg_net`, Vault and `pgcrypto`. Create a dedicated 256-bit secret in Vault once, using `select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'storybridge_cleanup_secret');`. Do not create a duplicate if the named secret already exists.
+3. Retrieve that Vault secret privately using `select decrypted_secret from vault.decrypted_secrets where name = 'storybridge_cleanup_secret';` and set the identical value as the Edge Function secret `SCHEDULED_CLEANUP_SECRET`. Never put it in website code, source control or chat. Restrict database access: `pg_net` temporarily stores the request headers, including this dedicated secret, in its request queue. Anyone who can read the queue could trigger cleanup; do not use a Supabase service-role key as this secret.
+4. Create the following job in the SQL Editor, replacing the project URL and publishable/anon key with those from the project's API settings. The key is public; the cleanup secret stays in Vault.
+
+   ```sql
+   select cron.schedule('storybridge-retention', '*/10 * * * *', $job$
+     select net.http_post(
+       url := 'https://YOUR-PROJECT.supabase.co/functions/v1/story-ai',
+       headers := jsonb_build_object(
+         'Content-Type', 'application/json',
+         'apikey', 'YOUR-PUBLISHABLE-OR-ANON-KEY',
+         'x-storybridge-cleanup-secret', (select decrypted_secret from vault.decrypted_secrets
+                                          where name = 'storybridge_cleanup_secret')
+       ),
+       body := '{"action":"scheduled_cleanup"}'::jsonb
+     );
+   $job$);
+   ```
+
+5. Test using a disposable adventure and verify that ended rows and their queued images are actually removed. The job ends idle adventures after 20 minutes, deletes ended rows after an hour, and processes up to 20 queued adventures per run. Check Edge Function logs, `cron.job_run_details` and `net._http_response`: a successful cron run only means the HTTP request was queued, not that cleanup succeeded. Monitor failures and queue growth; failed deletions remain queued for retry. Provider backups, cached content, moderation incidents and notification emails can persist separately.
+
+Do not use `scripts/purge-story-images.ps1 -Delete` for routine clean-up: it deletes illustrations for all adventures, including active ones.
 
 For story difficulty and staged discussion, apply the current `supabase/ai.sql`, then reapply `supabase/finish-adventure.sql` and `supabase/teamwork-challenges.sql` when no adventure is active. Deploy the updated `story-ai` Edge Function and publish the matching host, player and shared scripts and pages together. Reload open pages before starting a new adventure. Existing adventures default to Medium; updating an adventure's difficulty restarts its story. Difficulty is guidance rather than a guarantee of age suitability, especially for AI-generated content.
 
@@ -114,7 +142,7 @@ For story difficulty and staged discussion, apply the current `supabase/ai.sql`,
 2. In the Supabase Dashboard, open **Edge Functions → Secrets** and add `OPENAI_API_KEY`. Optionally add `OPENAI_MODEL` (defaults to `gpt-4o-mini`) and `OPENAI_IMAGE_MODEL` (defaults to `gpt-image-2.5-flare`). Never put these values in `js/config.js`, the website, or a chat message.
 
 **Safety review.** Apply [`supabase/moderation.sql`](supabase/moderation.sql) and redeploy `story-ai`. The Game Master's story concept, player names and twists, and every generated chapter, are checked with OpenAI moderation. Flagged content is not used, is kept in `moderation_incidents` (it is not erased when the adventure ends), shows a warning in the Studio, and is emailed to the support address. Add the secret `RESEND_API_KEY` (from resend.com), and optionally `SUPPORT_EMAIL` (defaults to `admin.storybridge@gmail.com`) and `RESEND_FROM` (defaults to Resend's test sender, which can only deliver to your own Resend account email until you verify a domain). Three flagged Game Master inputs suspend the account automatically. To ban manually run `select public.ban_host_by_email('host@example.com', 'reason');` in the SQL Editor, and to unban delete the row from `public.host_bans`.
-3. Before deploying the Edge Function, apply the current [`supabase/ai.sql`](supabase/ai.sql) in the SQL Editor. Reapply it if you ran an earlier version; it safely updates the functions, adds the audience field, multiplayer support and player connection locks, and creates the public-read `story-art` Storage bucket. Then apply [`supabase/narration-limits.sql`](supabase/narration-limits.sql) to add the server-side cloud narration request limit. Publish the current website and deploy the current Edge Function at the same time: older pages and Edge Functions do not support challenge generation and timer holds. Image URLs use unguessable paths and the bucket does not allow public listing. GPT Image access may require OpenAI organization verification.
+3. The current [`supabase/ai.sql`](supabase/ai.sql) configures the `story-art` bucket as private. For an existing installation, first back up and compare the deployed `story-ai` function, deploy the matching function, and publish the matching website before making the bucket private; old pages cannot load private images. When no adventure is active, apply the current SQL (or update the existing bucket's public setting to false). Check existing Storage policies do not grant anonymous or unrelated authenticated users access to `story-art`; making the bucket private does not remove permissive policies. Verify the host and connected player can view an image, another account cannot, and its former public URL is denied. Previously downloaded or cached images may remain accessible outside the app. Apply [`supabase/narration-limits.sql`](supabase/narration-limits.sql) for the cloud narration limit. GPT Image access may require OpenAI organization verification.
 4. Install the Supabase CLI. On Windows, first install [Scoop](https://scoop.sh) if needed, then run:
 
    ```powershell

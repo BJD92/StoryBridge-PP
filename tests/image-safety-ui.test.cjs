@@ -4,6 +4,40 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+test("private images ignore stale responses and release replaced object URLs", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8");
+  const created = [];
+  const revoked = [];
+  const context = {
+    Blob, Promise, console,
+    URL: {
+      createObjectURL(blob) { created.push(blob); return "blob:" + created.length; },
+      revokeObjectURL(url) { revoked.push(url); }
+    },
+    window: {}, document: {getElementById: () => null}
+  };
+  vm.runInNewContext(source, context);
+  const classes = () => ({add() {}, remove() {}});
+  const image = {classList: classes(), parentElement: {classList: classes()}, removeAttribute() {}};
+  const sessionId = "11111111-1111-4111-8111-111111111111";
+  const imagePath = chapter => "a".repeat(64) + "/" + sessionId +
+    "/22222222-2222-4222-8222-222222222222/chapter-" + chapter + ".jpg";
+  const story = {id: sessionId, generated_story: {chapters: [{image_path: imagePath(1)}, {image_path: imagePath(2)}]}};
+  let release;
+  const first = new Promise(resolve => { release = resolve; });
+  const show = context.window.StoryBridge.showChapterImage;
+  show(image, story, 0, () => first);
+  show(image, story, 1, async () => ({data: new Blob(["new"], {type: "application/octet-stream"}), error: null}));
+  await new Promise(setImmediate);
+  release({data: new Blob(["old"], {type: "application/octet-stream"}), error: null});
+  await new Promise(setImmediate);
+  assert.equal(image.src, "blob:1");
+  assert.equal(created.length, 1);
+  assert.equal(await created[0].text(), "new");
+  show(image, null, 0, () => { throw new Error("Unexpected request"); });
+  assert.deepEqual(revoked, ["blob:1"]);
+});
+
 function playerHarness() {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "story.js"), "utf8");
   const marker = '  $("read-aloud").addEventListener("click", readAloud);';

@@ -12,8 +12,8 @@
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=setup1" defer></script>
-  <script src="js/story.js?v=privacy1" defer></script>
+  <script src="js/common.js?v=private-images1" defer></script>
+  <script src="js/story.js?v=private-images1" defer></script>
 </head>
 <body class="child-body dark-theme">
   <header class="topbar child-topbar">
@@ -60,7 +60,7 @@
         <button class="button button-primary button-wide" id="join-submit" type="submit">Join the adventure</button>
         <button class="button button-outline button-wide hidden" id="resume-adventure" type="button">Continue last adventure</button>
         <a class="button button-outline button-wide" href="index.html">Back to main screen</a>
-        <p class="tiny-note">Players don't need an account. <a href="terms.html?v=2026-12-17.1&amp;from=player" data-reference-title="Terms and Privacy">What information is used</a></p>
+        <p class="tiny-note">Players don't need an account. <a href="terms.html?v=2026-12-17.3&amp;from=player" data-reference-title="Terms and Privacy">What information is used</a></p>
       </form>
     </section>
     <section id="child-story" class="hidden">
@@ -84,6 +84,7 @@
             <h2 id="player-character-title">Create your character</h2>
             <p id="player-character-intro">Complete each field to create your hero. Your story will be created once everyone has saved their character.</p>
             <form id="player-character-form">
+              <p>Pick a made-up name if you like. Don't write your full name, school, address, phone number or other private details. Your character details are sent to OpenAI to make the story.</p>
               <div>
                 <label class="field-label" for="player-character-name">Character name</label>
                 <input id="player-character-name" maxlength="24" autocomplete="off" required>

@@ -102,6 +102,8 @@ Keep the Game Master Studio open during play: refreshing it currently loses the 
 
 After an adventure is created, the Studio settings collapse and the active adventure and live Player View appear. Reopen the settings to edit them; the Player View continues to show the saved adventure until **Apply changes & restart story** applies the changes and restarts it. Player-specific information, such as private teamwork clues, is not shown in the shared view.
 
+If an illustration cannot be loaded, the host and player pages retry the saved image a few times, then offer **Retry picture**. This only reloads the existing image; it does not request another OpenAI illustration. Returning to the Studio tab also refreshes the adventure view. Publish `host.html`, `story.html`, `styles.css`, `js/common.js` and `js/host.js` together for these changes.
+
 For the automatic return to player codes, apply the current `supabase/ai.sql` to existing projects and publish the updated website. Reload any already-open Player and Studio pages after updating.
 
 **Clean-up.** Apply [`supabase/cleanup-sessions.sql`](supabase/cleanup-sessions.sql) after the other SQL files. Ending an adventure clears its story, choices, challenge, notes and join codes and queues illustrations for deletion. The Studio processes its owner's queue when opened. To run clean-up without a Game Master online, also configure **Scheduled retention** below. Until it is configured, or if it fails, images and ended participant records can remain longer. Deletions cannot be undone.

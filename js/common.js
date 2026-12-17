@@ -239,38 +239,85 @@
 
   function showChapterImage(image, story, index, loadImage) {
     var container = image.parentElement;
+    var feedback = container.querySelector("[data-image-feedback]");
+    var message = container.querySelector("[data-image-message]");
+    var retry = container.querySelector("[data-image-retry]");
     var path = chapterImagePath(story, index);
     var previous = image.storyImage;
     var key = path && story.id ? story.id + ":" + path : "";
-    if (previous && previous.key === key) return;
-    image.onerror = function () {
-      image.onerror = null;
-      image.classList.add("hidden");
-      container.classList.remove("has-generated-image");
-      toast("This story illustration couldn't load. Check your connection.");
-    };
+    var missing = Boolean(!path && generatedChapter(story, index) && !story.ended);
+    if (previous && previous.key === key && previous.missing === missing) return;
+    image.onerror = null;
     image.removeAttribute("src");
+    if (previous && previous.timer !== null) window.clearTimeout(previous.timer);
     if (previous && previous.url) URL.revokeObjectURL(previous.url);
     image.classList.add("hidden");
     container.classList.remove("has-generated-image");
-    image.storyImage = { key: key, url: "" };
-    if (!key) return;
-    var current = image.storyImage;
-    Promise.resolve().then(loadImage).then(function (result) {
-      if (image.storyImage !== current) return;
-      if (result.error) throw result.error;
-      if (!(result.data instanceof Blob) || result.data.type !== "application/octet-stream") {
-        throw new Error("Invalid story illustration response.");
+    feedback.classList.add("hidden");
+    retry.classList.add("hidden");
+    image.storyImage = { key: key, missing: missing, url: "", timer: null, attempts: 0 };
+    if (!key) {
+      if (missing) {
+        message.textContent = "No picture is available for this story moment.";
+        feedback.classList.remove("hidden");
       }
-      current.url = URL.createObjectURL(new Blob([result.data], { type: "image/jpeg" }));
-      image.src = current.url;
-      image.classList.remove("hidden");
-      container.classList.add("has-generated-image");
-    }).catch(function (error) {
+      return;
+    }
+    var current = image.storyImage;
+
+    async function failed(error) {
       if (image.storyImage !== current) return;
       console.error("Could not load story illustration", error);
-      image.onerror();
-    });
+      image.onerror = null;
+      image.onload = null;
+      image.removeAttribute("src");
+      if (current.url) URL.revokeObjectURL(current.url);
+      current.url = "";
+      image.classList.add("hidden");
+      container.classList.remove("has-generated-image");
+      feedback.classList.remove("hidden");
+      message.textContent = "The picture couldn't load.";
+      var detail = await edgeErrorMessage(error);
+      if (image.storyImage !== current) return;
+      if (current.attempts < 4) {
+        message.textContent = "The picture couldn't load: " + detail + " Retrying...";
+        current.timer = window.setTimeout(attempt, Math.pow(2, current.attempts) * 1000);
+      } else {
+        message.textContent = "The picture couldn't load: " + detail + " Check your connection and try again.";
+        retry.classList.remove("hidden");
+      }
+    }
+
+    function attempt() {
+      if (image.storyImage !== current) return;
+      current.timer = null;
+      current.attempts += 1;
+      retry.classList.add("hidden");
+      Promise.resolve().then(loadImage).then(function (result) {
+        if (image.storyImage !== current) return;
+        if (result.error) throw result.error;
+        if (!(result.data instanceof Blob) || result.data.type !== "application/octet-stream") {
+          throw new Error("Invalid story illustration response.");
+        }
+        current.url = URL.createObjectURL(new Blob([result.data], { type: "image/jpeg" }));
+        image.onerror = function () { failed(new Error("The illustration couldn't be displayed.")); };
+        image.onload = function () {
+          if (image.storyImage !== current) return;
+          feedback.classList.add("hidden");
+          image.classList.remove("hidden");
+          container.classList.add("has-generated-image");
+        };
+        image.src = current.url;
+      }).catch(failed);
+    }
+
+    retry.onclick = function () {
+      if (image.storyImage !== current) return;
+      current.attempts = 0;
+      message.textContent = "Loading the picture...";
+      attempt();
+    };
+    attempt();
   }
 
   function chapterTitle(story, index) {

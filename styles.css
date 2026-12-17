@@ -214,6 +214,8 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .storybook { min-height: 0; overflow: hidden; border-radius: 22px; background: #244b4b; box-shadow: var(--shadow); color: white; display: flex; flex-direction: column; flex: 1; }
 .scene-art { position: relative; min-height: 245px; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse at 70% 22%, #ffe6a1 0 4%, transparent 4.5%), radial-gradient(ellipse at 70% 22%, #ffe6a130 0 13%, transparent 13.5%), linear-gradient(160deg, #639d9a 0%, #75ae9a 46%, #d7bd75 100%); }
 .generated-scene-image { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.image-load-feedback { position: absolute; z-index: 4; left: 12px; right: 12px; bottom: 12px; padding: 10px 12px; border-radius: 10px; background: #171433ed; color: #fff; font-size: 13px; }
+.image-load-feedback .button { margin-left: 8px; }
 .scene-art::before, .scene-art::after { content: ""; position: absolute; z-index: 1; width: 135%; height: 55%; left: -12%; bottom: -19%; border-radius: 50% 50% 0 0; background: #436e57; transform: rotate(-5deg); }
 .scene-art::after { width: 120%; left: 22%; bottom: -30%; background: #315a4c; transform: rotate(7deg); }
 .scene-art.has-generated-image::before, .scene-art.has-generated-image::after { opacity: .2; }

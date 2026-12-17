@@ -2453,9 +2453,12 @@
   $("unlock-choice").addEventListener("click", unlockNextChoice);
   $("stage-sound").addEventListener("click", toggleStageChime);
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden && stageBaseTitle) {
-      document.title = stageBaseTitle;
-      stageBaseTitle = "";
+    if (!document.hidden) {
+      if (stageBaseTitle) {
+        document.title = stageBaseTitle;
+        stageBaseTitle = "";
+      }
+      if (user && currentSession) pollSession();
     }
   });
   $("new-session").addEventListener("click", startNewSession);

@@ -4,31 +4,51 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-test("private images ignore stale responses and release replaced object URLs", async () => {
+function imageHarness() {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8");
   const created = [];
   const revoked = [];
+  const timers = new Map();
+  let nextTimer = 0;
+  const classes = () => {
+    const values = new Set(["hidden"]);
+    return {add: value => values.add(value), remove: value => values.delete(value), contains: value => values.has(value)};
+  };
+  const feedback = {classList: classes()};
+  const message = {textContent: ""};
+  const retry = {classList: classes(), onclick: null};
+  const container = {classList: classes(), querySelector: selector => ({
+    "[data-image-feedback]": feedback, "[data-image-message]": message, "[data-image-retry]": retry
+  })[selector]};
   const context = {
-    Blob, Promise, console,
+    Blob, Promise, console: {error() {}},
     URL: {
       createObjectURL(blob) { created.push(blob); return "blob:" + created.length; },
       revokeObjectURL(url) { revoked.push(url); }
     },
-    window: {}, document: {getElementById: () => null}
+    window: {
+      setTimeout(callback, delay) { const id = ++nextTimer; timers.set(id, {callback, delay}); return id; },
+      clearTimeout(id) { timers.delete(id); }
+    },
+    document: {getElementById: () => null}
   };
   vm.runInNewContext(source, context);
-  const classes = () => ({add() {}, remove() {}});
-  const image = {classList: classes(), parentElement: {classList: classes()}, removeAttribute() {}};
+  const image = {classList: classes(), parentElement: container, removeAttribute() {}};
   const sessionId = "11111111-1111-4111-8111-111111111111";
   const imagePath = chapter => "a".repeat(64) + "/" + sessionId +
     "/22222222-2222-4222-8222-222222222222/chapter-" + chapter + ".jpg";
   const story = {id: sessionId, generated_story: {chapters: [{image_path: imagePath(1)}, {image_path: imagePath(2)}]}};
+  return {show: context.window.StoryBridge.showChapterImage, image, story, feedback, message, retry, timers, created, revoked};
+}
+
+test("private images ignore stale responses and release replaced object URLs", async () => {
+  const {show, image, story, created, revoked} = imageHarness();
   let release;
   const first = new Promise(resolve => { release = resolve; });
-  const show = context.window.StoryBridge.showChapterImage;
   show(image, story, 0, () => first);
   show(image, story, 1, async () => ({data: new Blob(["new"], {type: "application/octet-stream"}), error: null}));
   await new Promise(setImmediate);
+  image.onload();
   release({data: new Blob(["old"], {type: "application/octet-stream"}), error: null});
   await new Promise(setImmediate);
   assert.equal(image.src, "blob:1");
@@ -36,6 +56,97 @@ test("private images ignore stale responses and release replaced object URLs", a
   assert.equal(await created[0].text(), "new");
   show(image, null, 0, () => { throw new Error("Unexpected request"); });
   assert.deepEqual(revoked, ["blob:1"]);
+});
+
+test("an image failure retries and recovers without waiting for a chapter change", async () => {
+  const {show, image, story, feedback, message, timers} = imageHarness();
+  let calls = 0;
+  show(image, story, 0, async () => {
+    calls += 1;
+    return calls === 1 ? {error: new Error("temporary failure")} :
+      {data: new Blob(["jpeg"], {type: "application/octet-stream"}), error: null};
+  });
+  await new Promise(setImmediate);
+  assert.match(message.textContent, /retrying/i);
+  assert.equal(feedback.classList.contains("hidden"), false);
+  assert.equal(timers.size, 1);
+  const [id, timer] = timers.entries().next().value;
+  timers.delete(id);
+  timer.callback();
+  await new Promise(setImmediate);
+  image.onload();
+  assert.equal(calls, 2);
+  assert.equal(image.classList.contains("hidden"), false);
+  assert.equal(feedback.classList.contains("hidden"), true);
+});
+
+test("a chapter change cancels a pending retry for the old picture", async () => {
+  const {show, image, story, timers} = imageHarness();
+  let oldCalls = 0;
+  show(image, story, 0, async () => { oldCalls += 1; return {error: new Error("unavailable")}; });
+  await new Promise(setImmediate);
+  assert.equal(timers.size, 1);
+  show(image, story, 1, async () => ({data: new Blob(["new"], {type: "application/octet-stream"}), error: null}));
+  await new Promise(setImmediate);
+  image.onload();
+  assert.equal(timers.size, 0);
+  assert.equal(oldCalls, 1);
+});
+
+test("a saved chapter without an image is reported rather than silently showing a placeholder", () => {
+  const {show, image, story, feedback, message} = imageHarness();
+  show(image, null, 0, () => { throw new Error("Unexpected request"); });
+  show(image, {id: story.id, ended: false, generated_story: {chapters: [{}]}}, 0,
+    () => { throw new Error("Unexpected request"); });
+  assert.equal(feedback.classList.contains("hidden"), false);
+  assert.match(message.textContent, /no picture/i);
+});
+
+test("failed pictures offer a manual retry after bounded automatic retries", async () => {
+  const {show, image, story, message, retry, timers} = imageHarness();
+  let calls = 0;
+  show(image, story, 0, async () => {
+    calls += 1;
+    return calls <= 4 ? {error: new Error("unavailable")} :
+      {data: new Blob(["jpeg"], {type: "application/octet-stream"}), error: null};
+  });
+  await new Promise(setImmediate);
+  for (const delay of [2000, 4000, 8000]) {
+    const [id, timer] = timers.entries().next().value;
+    assert.equal(timer.delay, delay);
+    timers.delete(id);
+    timer.callback();
+    await new Promise(setImmediate);
+  }
+  assert.equal(calls, 4);
+  assert.equal(timers.size, 0);
+  assert.match(message.textContent, /check your connection/i);
+  assert.equal(retry.classList.contains("hidden"), false);
+  retry.onclick();
+  await new Promise(setImmediate);
+  image.onload();
+  assert.equal(calls, 5);
+  assert.equal(image.classList.contains("hidden"), false);
+});
+
+test("returning to the host tab refreshes the active adventure immediately", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8").replace(/\r\n/g, "\n");
+  const marker = '  document.addEventListener("visibilitychange", function () {\n    if (!document.hidden) {';
+  const start = source.indexOf(marker);
+  assert.notEqual(start, -1);
+  const end = source.indexOf("\n  });", start);
+  let handler;
+  let refreshes = 0;
+  const document = {hidden: false, title: "", addEventListener(name, callback) { handler = callback; }};
+  const context = {document, user: {id: "host"}, currentSession: {id: "adventure"},
+    stageBaseTitle: "StoryBridge", pollSession() { refreshes++; }};
+  vm.runInNewContext(source.slice(start, end + "\n  });".length), context);
+  handler();
+  assert.equal(document.title, "StoryBridge");
+  assert.equal(refreshes, 1);
+  document.hidden = true;
+  handler();
+  assert.equal(refreshes, 1);
 });
 
 function playerHarness() {

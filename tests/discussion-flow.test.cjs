@@ -141,7 +141,10 @@ function playerHarness() {
       querySelectorAll() { return this.children; },
       querySelector() { return null; }
     };
-    node.parentElement = {classList: {add() {}, remove() {}}};
+    node.parentElement = {
+      classList: {add() {}, remove() {}},
+      querySelector() { return {classList: {add() {}, remove() {}}, textContent: ""}; }
+    };
     return node;
   }
   const element = id => {

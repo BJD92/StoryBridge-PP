@@ -102,9 +102,33 @@ test("opening a game collapses its settings without closing them again on refres
   await context.openGame("one");
   assert.equal(settings.open, true);
   game = { id: "two", state: { phase: "setup" }, expires_at: "2099-01-01" };
-  settings.open = false;
+  settings.open = true;
   await context.openGame("two");
-  assert.equal(settings.open, true);
+  assert.equal(settings.open, false);
+});
+
+test("cancelling game replacement leaves the existing game untouched", async () => {
+  let handler;
+  let rpcCalled = false;
+  let saved = false;
+  const fields = {
+    "game-create-form": { addEventListener(_name, listener) { handler = listener; } },
+    "game-concept": { value: "A forest" },
+    "game-size": { value: "30" },
+    "game-audience": { value: "children" },
+    "game-difficulty": { value: "medium" },
+  };
+  const context = {
+    $: id => fields[id], busy: false, listedGameIds: ["existing"],
+    readDraft: () => null, getPlayers: () => [{}, {}], setBusy() {},
+    window: { confirm: () => false, localStorage: { setItem() { saved = true; } } },
+    client: { rpc() { rpcCalled = true; } },
+    showError(error) { throw error; },
+  };
+  vm.runInNewContext(extract('  $("game-create-form").addEventListener', '  $("game-regenerate").addEventListener'), context);
+  await handler({ preventDefault() {} });
+  assert.equal(rpcCalled, false);
+  assert.equal(saved, false);
 });
 
 test("starting a game creates all initial codes and reports individual failures", async () => {

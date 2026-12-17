@@ -11,6 +11,7 @@
   var mapFailedFor = "";
   var invitationsFor = "";
   var initialCodeCreators = [];
+  var listedGameIds = [];
   var draftKey = "storybridge.game-creation-draft";
   var activityKey = "storybridge.host-last-active";
   var idleLimit = 15 * 60 * 1000;
@@ -143,6 +144,7 @@
     var result = await client.from("game_sessions").select("id,state,expires_at,created_at")
       .eq("ended", false).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(10);
     if (result.error) throw result.error;
+    listedGameIds = result.data.map(function (game) { return game.id; });
     var list = $("active-games");
     list.replaceChildren();
     if (!result.data.length) {
@@ -193,7 +195,7 @@
     var changed = !current || current.id !== result.data.id;
     current = result.data;
     if (changed) {
-      $("game-settings").open = current.state.phase === "setup" && !current.state.theme;
+      $("game-settings").open = false;
       document.querySelector(".game-host-main").classList.add("has-game");
     }
     $("game-management").classList.remove("hidden");
@@ -265,7 +267,8 @@
       $("host-board").classList.add("hidden");
     }
     $("game-management-title").textContent = state.theme ? state.theme.title : "Game being prepared";
-    $("game-management-status").textContent = state.phase === "setup" ? "Review the map and cards before starting." :
+    $("game-management-status").textContent = state.phase === "setup" ?
+      (state.theme ? "Review the map and cards before starting." : "Prepare the game to create its map and cards.") :
       state.phase === "finished" ? state.players[state.winner].name + " won!" :
         "Current turn: " + state.players[state.turn].name + ". " + (state.lastEvent || "");
     $("game-management-settings").textContent = state.audience && state.difficulty ?
@@ -469,6 +472,7 @@
   $("game-create-form").addEventListener("submit", async function (event) {
     event.preventDefault();
     if (busy) return;
+    var cleanupWarning = false;
     try {
       var concept = $("game-concept").value.trim();
       var size = Number($("game-size").value);
@@ -479,6 +483,8 @@
       if ([20, 30, 40, 50].indexOf(size) === -1) throw new Error("Choose a valid board size.");
       if (readDraft()) throw new Error("Recover or discard the previous creation first.");
       var players = getPlayers();
+      if (!window.confirm("Creating a game ends your existing games for everyone and removes their maps, cards and player links, even if preparation fails. Continue?")) return;
+      var previousGames = listedGameIds.slice();
       setBusy(true);
       var draft = { id: window.StoryBridge.makeUuid(), players: players };
       window.localStorage.setItem(draftKey, JSON.stringify(draft));
@@ -488,21 +494,33 @@
       var stones = [];
       for (var i = 3; i < size; i += 3) stones.push(i);
       message("Creating your game...");
-      var result = await client.rpc("game_create_configured", {
+      var result = await client.rpc("game_create_single_configured", {
         p_session_id: draft.id, p_board_size: size, p_players: people, p_card_stones: stones,
         p_audience: audience, p_difficulty: difficulty
       });
       if (result.error && result.error.code === "PGRST202") {
         window.localStorage.removeItem(draftKey);
-        throw new Error("The Game Mode setup database upgrade is not installed yet.");
+        throw new Error("The Game Mode single-game database upgrade is not installed yet.");
       }
       if (result.error || result.data !== draft.id) {
         $("game-recovery").classList.remove("hidden");
         throw new Error("Game creation could not be confirmed. Retry recovery before creating another game.");
       }
+      previousGames.forEach(function (id) {
+        if (id === draft.id) return;
+        try { window.localStorage.removeItem(tokenKey(id)); }
+        catch (error) {
+          console.error("Could not clear previous game links", error);
+          cleanupWarning = true;
+        }
+      });
       await recoverDraft();
       await prepare();
-    } catch (error) { showError(error); }
+      if (cleanupWarning) message("Review the map and every card before starting. Some previous links could not be cleared from this browser.");
+    } catch (error) {
+      showError(error);
+      if (cleanupWarning) message($("host-game-message").textContent + " Some previous links could not be cleared from this browser.");
+    }
     finally { setBusy(false); }
   });
 

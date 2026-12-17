@@ -20,6 +20,7 @@ async function setup(options = {}) {
   const calls = [];
   let moderationCount = 0;
   let imageCount = 0;
+  let textCount = 0;
   const handler = createGenerationHandler({
     url: "https://example.test", anonKey: "public", serviceKey: "private",
     openAIKey: "test-key",
@@ -34,7 +35,11 @@ async function setup(options = {}) {
         return Response.json({ results: [{ flagged: options.flagAt === moderationCount }] });
       }
       if (url.endsWith("/chat/completions")) {
-        return Response.json({ choices: [{ message: { content: JSON.stringify(options.content || content()) } }] });
+        if (options.textRejected) return Response.json({}, { status: 400 });
+        const answer = options.contents ? options.contents[Math.min(textCount, options.contents.length - 1)] :
+          (options.content || content());
+        textCount++;
+        return Response.json({ choices: [{ message: { content: JSON.stringify(answer) } }] });
       }
       if (url.endsWith("/images/generations")) {
         imageCount++;
@@ -70,6 +75,41 @@ test("game preparation creates themed cards and a map only after safety checks",
   assert.equal(images.length, 2);
   assert.match(JSON.parse(images[1].request.body).prompt, /acorn-shaped/);
   assert.equal(calls.some(call => call.url.endsWith("/game_release_generation")), false);
+  const textRequest = JSON.parse(calls.find(call => call.url.endsWith("/chat/completions")).request.body);
+  assert.equal(textRequest.response_format.type, "json_schema");
+  assert.equal(textRequest.response_format.json_schema.strict, true);
+  assert.equal(textRequest.response_format.json_schema.schema.properties.effects.minItems, 4);
+});
+
+test("invalid AI response shapes are retried before any images are generated", async () => {
+  const invalid = content();
+  invalid.effects = [{ text: "A breeze helps you." }, "A root", "A gift", "A gust"];
+  const { calls, call } = await setup({ contents: [invalid, content()] });
+  assert.equal((await call()).status, 200);
+  assert.equal(calls.filter(item => item.url.endsWith("/chat/completions")).length, 2);
+  assert.equal(calls.filter(item => item.url.endsWith("/images/generations")).length, 2);
+  assert.ok(calls.findIndex(item => item.url.endsWith("/images/generations")) >
+    calls.findLastIndex(item => item.url.endsWith("/chat/completions")));
+});
+
+test("repeated invalid responses release the lock without generating images", async () => {
+  const invalid = content();
+  invalid.theme.title = "";
+  const { calls, call } = await setup({ content: invalid });
+  assert.equal((await call()).status, 502);
+  assert.equal(calls.filter(item => item.url.endsWith("/chat/completions")).length, 2);
+  assert.equal(calls.some(item => item.url.endsWith("/images/generations")), false);
+  assert.equal(calls.some(item => item.url.endsWith("/game_release_generation")), true);
+});
+
+test("an unsupported text-model request reports the configuration issue", async () => {
+  const { calls, call } = await setup({ textRejected: true });
+  const response = await call();
+  assert.equal(response.status, 502);
+  assert.match((await response.json()).error, /text model supports structured outputs/);
+  assert.equal(calls.filter(item => item.url.endsWith("/chat/completions")).length, 1);
+  assert.equal(calls.some(item => item.url.endsWith("/images/generations")), false);
+  assert.equal(calls.some(item => item.url.endsWith("/game_release_generation")), true);
 });
 
 test("unsafe or unavailable safety checks stop generation and release the lock", async () => {

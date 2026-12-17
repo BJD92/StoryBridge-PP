@@ -13,7 +13,7 @@
   <script src="js/config.js"></script>
   <script src="js/common.js?v=private-images2" defer></script>
   <script src="js/game-board.js?v=2" defer></script>
-  <script src="js/game-host.js?v=4" defer></script>
+  <script src="js/game-host.js?v=5" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -57,13 +57,13 @@
         <p class="setup-step-note">Give the AI a starting idea for the board and challenges.</p>
         <div class="field"><label class="field-label" for="game-concept">What's the adventure about? <small>One sentence is plenty</small></label>
           <textarea id="game-concept" rows="3" maxlength="400" required placeholder="A moonlit forest where a dragon has lost a glowing stone"></textarea>
-          <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Each preparation creates a map and stone illustration and may incur charges, including if it fails. Up to six preparations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-17.5&amp;from=studio" target="_blank" rel="noopener noreferrer">Terms &amp; Privacy</a></p></div>
+          <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Preparation may retry text generation once and requests up to two images. Charges may apply, including if it fails. Up to six preparations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-17.5&amp;from=studio" target="_blank" rel="noopener noreferrer">Terms &amp; Privacy</a></p></div>
         <h2 class="setup-step-heading">4. Choose your board</h2>
         <p class="setup-step-note">Select the number of stepping stones to reach the finish.</p>
         <div class="field"><label class="field-label" for="game-size">Stepping stones</label>
           <select id="game-size"><option>20</option><option selected>30</option><option>40</option><option>50</option></select></div>
         <h2 class="setup-step-heading">5. Create your game</h2>
-        <p class="setup-step-note">Review the artwork and cards, then start the game and share each player's private code or link.</p>
+        <p class="setup-step-note">Review the artwork and cards, then start the game and share each player's private code or link. Creating a new game ends your existing games, even if preparation fails.</p>
         <button class="button button-primary" id="game-create" type="submit" disabled>Create and prepare game</button>
       </form>
     </details>

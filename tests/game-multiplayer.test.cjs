@@ -388,4 +388,57 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     assert.equal((await one("select count(*)::int as n from public.game_players where session_id=$1", [expired])).n, 0);
     assert.equal((await one("select count(*)::int as n from public.game_assets where session_id=$1", [expired])).n, 0);
   });
+
+  await t.test("a new game atomically replaces only the owner's existing games", async () => {
+    await db.exec("reset role");
+    const singleGameUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-single-active-upgrade.sql"), "utf8");
+    await db.exec(singleGameUpgrade);
+    await db.exec(singleGameUpgrade);
+    await identity("authenticated", owner);
+    const oldId = (await one("select public.game_create($1,$2::jsonb,$3::integer[]) as id", [20, players, [3, 6]])).id;
+    await identity("authenticated", other);
+    const otherPlayers = JSON.stringify([
+      { name: "Other A", token_hash: hash("57".repeat(32)) },
+      { name: "Other B", token_hash: hash("68".repeat(32)) },
+    ]);
+    const otherId = (await one("select public.game_create($1,$2::jsonb,$3::integer[]) as id", [20, otherPlayers, [3, 6]])).id;
+    await db.exec("reset role");
+    await one("insert into public.game_assets(session_id,map_image,stone_image) values ($1,decode('ffd8ffd9','hex'),decode('ffd8ffd9','hex'))", [oldId]);
+
+    await identity("authenticated", owner);
+    const newId = crypto.randomUUID();
+    const duplicate = JSON.stringify([
+      { name: "Rin", appearance: "girl", token_hash: hash("57".repeat(32)) },
+      { name: "Sol", appearance: "boy", token_hash: hash("79".repeat(32)) },
+    ]);
+    await assert.rejects(() => one("select public.game_create_single_configured($1,$2::jsonb,$3::integer[],$4,$5,$6)",
+      [20, duplicate, [3, 6], newId, "children", "hard"]), /duplicate key/);
+    assert.equal((await one("select ended from public.game_sessions where id=$1", [oldId])).ended, false);
+    await db.exec("reset role");
+    assert.equal((await one("select count(*)::int as n from public.game_assets where session_id=$1", [oldId])).n, 1);
+    await identity("authenticated", owner);
+    const replacement = JSON.stringify([
+      { name: "Rin", appearance: "girl", token_hash: hash("13".repeat(32)) },
+      { name: "Sol", appearance: "boy", token_hash: hash("24".repeat(32)) },
+    ]);
+    await one("select public.game_create_single_configured($1,$2::jsonb,$3::integer[],$4,$5,$6)",
+      [20, replacement, [3, 6], newId, "children", "hard"]);
+    assert.equal((await one("select ended from public.game_sessions where id=$1", [oldId])).ended, true);
+    assert.equal((await one("select state from public.game_sessions where id=$1", [newId])).state.difficulty, "hard");
+    await db.exec("reset role");
+    assert.equal((await one("select count(*)::int as n from public.game_players where session_id=$1", [oldId])).n, 0);
+    assert.equal((await one("select count(*)::int as n from public.game_assets where session_id=$1", [oldId])).n, 0);
+    assert.equal((await one("select ended from public.game_sessions where id=$1", [otherId])).ended, false);
+    await identity("authenticated", owner);
+    const legacyPlayers = JSON.stringify([
+      { name: "Legacy A", token_hash: hash("80".repeat(32)) },
+      { name: "Legacy B", token_hash: hash("91".repeat(32)) },
+    ]);
+    const legacyId = (await one("select public.game_create($1,$2::jsonb,$3::integer[]) as id", [20, legacyPlayers, [3, 6]])).id;
+    assert.equal((await one("select ended from public.game_sessions where id=$1", [newId])).ended, true);
+    assert.equal((await one("select ended from public.game_sessions where id=$1", [legacyId])).ended, false);
+    await identity("anon");
+    await assert.rejects(() => one("select public.game_create_single_configured($1,$2::jsonb,$3::integer[],$4,$5,$6)",
+      [20, replacement, [3, 6], crypto.randomUUID(), "children", "easy"]), /permission denied/);
+  });
 });

@@ -5,6 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "js", "game-player.js"), "utf8");
+const common = fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8");
 const token = "ab".repeat(32);
 const connection = "cd".repeat(32);
 
@@ -20,11 +21,13 @@ function snapshot() {
   };
 }
 
-function player(client, legacy = false, holdReveal = false) {
+function player(client, legacy = false, holdReveal = false, holdSteps = false, reducedMotion = false) {
   const elements = new Map();
-  const values = new Map([["storybridge.game-connection." + token, connection]]);
+  const playerValue = JSON.stringify({ mode: "game", token });
+  const values = new Map([["storybridge.game-connection." + token, connection], ["storybridge.code-player", playerValue]]);
+  const sessionValues = new Map([["storybridge.code-player", playerValue]]);
   function makeElement(id = "") {
-    const classes = new Set(["game-content", "game-retry", "game-join", "game-challenge"].includes(id) ? ["hidden"] : []);
+    const classes = new Set(["game-content", "game-retry", "game-join", "game-challenge-reopen"].includes(id) ? ["hidden"] : []);
     return {
       children: [], textContent: "", disabled: false, dataset: {},
       firstElementChild: { setAttribute(key, value) { this[key] = value; } },
@@ -34,8 +37,10 @@ function player(client, legacy = false, holdReveal = false) {
         contains(name) { return classes.has(name); },
         toggle(name, force) { if (force) classes.add(name); else classes.delete(name); },
       },
-      addEventListener(name, fn) { this[name] = fn; },
+      addEventListener(name, fn) { this[name === "close" ? "closeEvent" : name] = fn; },
       setAttribute(key, value) { this[key] = value; },
+      showModal() { this.open = true; },
+      close() { this.open = false; if (this.closeEvent) this.closeEvent(); },
       appendChild(child) { this.children.push(child); },
       replaceChildren() { this.children = []; },
     };
@@ -45,24 +50,37 @@ function player(client, legacy = false, holdReveal = false) {
     return elements.get(id);
   }
   const window = {
-    location: { search: legacy ? "?token=" + token : "", hash: legacy ? "" : "#token=" + token, pathname: "/game-player.html" },
+    location: { search: legacy === true ? "?token=" + token : "", hash: legacy === "hash" ? "#token=" + token : "",
+      pathname: "/game-player.html" },
     history: { replaceState() {} },
     localStorage: {
       getItem(key) { return values.get(key) || null; },
       setItem(key, value) { values.set(key, value); },
       removeItem(key) { values.delete(key); },
     },
-    StoryBridge: { getClient: () => client, makeToken: () => "ef".repeat(32), edgeErrorMessage: async () => "Action failed" },
-    matchMedia() { return { matches: false }; },
+    sessionStorage: {
+      getItem(key) { return sessionValues.get(key) || null; },
+      setItem(key, value) { sessionValues.set(key, value); },
+      removeItem(key) { sessionValues.delete(key); },
+    },
+    matchMedia(query) { return { matches: reducedMotion && query.includes("prefers-reduced-motion") }; },
     addEventListener() {},
     setInterval(fn) { window.poll = fn; },
-    setTimeout(fn, delay) { if (holdReveal && delay === 3800) window.finishReveal = fn; else fn(); },
+    steps: [],
+    setTimeout(fn, delay) {
+      if (holdReveal && delay === 3800) window.finishReveal = fn;
+      else if (holdSteps && delay === 450) window.steps.push(fn);
+      else fn();
+    },
   };
   const document = { hidden: false, getElementById: element, createElement: () => makeElement(), addEventListener() {} };
   const context = { window, document, URLSearchParams, console };
+  vm.runInNewContext(common, context);
+  Object.assign(window.StoryBridge, { getClient: () => client, makeToken: () => "ef".repeat(32),
+    edgeErrorMessage: async () => "Action failed" });
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "game-board.js"), "utf8"), context);
   vm.runInNewContext(source, context);
-  return { element, values, window };
+  return { element, values, sessionValues, window };
 }
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -93,12 +111,145 @@ test("the player board displays server turns and challenges", async () => {
   assert.equal(app.element("game-map").src, "data:image/jpeg;base64,/9j/2Q==");
   app.element("game-roll").click();
   await tick();
-  assert.equal(app.element("game-question").textContent, "Which key?");
-  assert.deepEqual(app.element("game-answers").children.map(child => child.textContent), ["Gold", "Blue"]);
+  assert.equal(app.element("game-notice").open, true);
+  assert.equal(app.element("game-notice-text").textContent, "Which key?");
+  assert.deepEqual(app.element("game-notice-answers").children.map(child => child.textContent), ["Gold", "Blue"]);
   assert.equal(app.element("game-stones").children.length, 20);
-  assert.equal(app.element("game-stones").children[2].children[0].children[1].children[0].textContent, "🦊");
+  assert.equal(app.element("game-stones").children[2].children[0].children[2].children[0].textContent, "🦊");
   assert.match(app.element("game-stones").children[2]["aria-label"], /🦊 👦 Ada/);
   assert.match(app.element("game-board-path").firstElementChild.d, /^M /);
+});
+
+test("a movement card follows each dice stone and then its backwards effect", async () => {
+  let state = snapshot();
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state, error: null }; },
+    functions: {},
+  }, false, false, true);
+  await tick();
+  state = structuredClone(state);
+  state.revision++;
+  state.state.players[0].position = 2;
+  state.state.turn = 1;
+  state.state.lastMove = { number: 1, slot: 0, from: 0, landed: 4, position: 2, roll: 4, kind: "card", event: "Go back two stones." };
+  await app.window.poll();
+  assert.equal(app.element("game-notice").open, undefined);
+  const positions = [];
+  while (app.window.steps.length) {
+    app.window.steps.shift()();
+    positions.push(app.element("game-stones").children.findIndex(stone => /Ada/.test(stone["aria-label"])) + 1);
+  }
+  assert.deepEqual(positions, [1, 2, 3, 4, 3, 2]);
+  assert.equal(app.element("game-notice").open, true);
+  assert.equal(app.element("game-notice-text").textContent, "Go back two stones.");
+});
+
+test("polling while the dice is revealing does not move the board early", async () => {
+  let state = snapshot();
+  let finishMove;
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state, error: null }; },
+    functions: { invoke() { return new Promise(resolve => { finishMove = resolve; }); } },
+  }, false, true, true);
+  await tick();
+  app.element("game-roll").click();
+  state = structuredClone(state);
+  state.revision++;
+  state.state.players[0].position = 3;
+  state.state.lastMove = { number: 1, slot: 0, from: 0, landed: 3, position: 3, roll: 3 };
+  await app.window.poll();
+  assert.equal(app.element("game-stones").children.some(stone => /Ada/.test(stone["aria-label"])), false);
+  finishMove({ data: state, error: null });
+  await tick();
+  assert.equal(app.element("game-stones").children.some(stone => /Ada/.test(stone["aria-label"])), false);
+  app.window.finishReveal();
+  await tick();
+  assert.equal(app.window.steps.length, 1);
+  app.window.steps.shift()();
+  assert.match(app.element("game-stones").children[0]["aria-label"], /Ada/);
+});
+
+test("observers can close and reopen a challenge but cannot answer it", async () => {
+  const state = snapshot();
+  state.slot = 1;
+  state.state.phase = "challenge";
+  state.state.challenge = { text: "Which key?", answers: ["Gold", "Blue"] };
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state, error: null }; },
+    functions: {},
+  });
+  await tick();
+  assert.equal(app.element("game-notice").open, true);
+  assert.ok(app.element("game-notice-answers").children.every(button => button.disabled));
+  app.element("game-notice-close").click();
+  assert.equal(app.element("game-notice").open, false);
+  app.element("game-challenge-reopen").click();
+  assert.equal(app.element("game-notice").open, true);
+});
+
+test("reduced motion presents the final position and card immediately", async () => {
+  let state = snapshot();
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state, error: null }; },
+    functions: {},
+  }, false, false, true, true);
+  await tick();
+  state = structuredClone(state);
+  state.revision++;
+  state.state.players[0].position = 3;
+  state.state.lastEvent = "Ada rolled 3. A glowing key!";
+  state.state.lastMove = { number: 1, slot: 0, from: 0, landed: 3, position: 3, roll: 3, kind: "card", event: "A glowing key!" };
+  await app.window.poll();
+  assert.equal(app.window.steps.length, 0);
+  assert.match(app.element("game-stones").children[2]["aria-label"], /Ada/);
+  assert.equal(app.element("game-notice-text").textContent, "A glowing key!");
+});
+
+test("newer snapshots wait for the current animation instead of snapping backwards", async () => {
+  let state = snapshot();
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state, error: null }; },
+    functions: {},
+  }, false, false, true);
+  await tick();
+  state = structuredClone(state);
+  state.revision = 1;
+  state.state.players[0].position = 2;
+  state.state.turn = 1;
+  state.state.lastMove = { number: 1, slot: 0, from: 0, landed: 2, position: 2, roll: 2 };
+  await app.window.poll();
+  app.window.steps.shift()();
+  state = structuredClone(state);
+  state.revision = 2;
+  state.state.players[1].position = 2;
+  state.state.lastMove = { number: 2, slot: 1, from: 0, landed: 2, position: 2, roll: 2 };
+  await app.window.poll();
+  assert.match(app.element("game-stones").children[0]["aria-label"], /Ada/);
+  while (app.window.steps.length) app.window.steps.shift()();
+  assert.match(app.element("game-stones").children[1]["aria-label"], /Ada.*Pip/);
+});
+
+test("ending a game cancels any in-progress board animation", async () => {
+  let state = snapshot();
+  let ended = false;
+  const app = player({
+    async rpc(name) {
+      if (name === "game_player_art") return { data: "/9j/2Q==" };
+      return ended ? { error: { message: "Game has ended" } } : { data: state };
+    },
+    functions: {},
+  }, false, false, true);
+  await tick();
+  state = structuredClone(state);
+  state.revision++;
+  state.state.players[0].position = 3;
+  state.state.lastMove = { number: 1, slot: 0, from: 0, landed: 3, position: 3, roll: 3 };
+  await app.window.poll();
+  ended = true;
+  await app.window.poll();
+  app.window.steps.shift()();
+  assert.equal(app.element("game-content").classList.contains("hidden"), true);
+  assert.equal(app.element("game-stones").children.some(stone => /Ada/.test(stone["aria-label"])), false);
 });
 
 test("the boost is enabled only with at least six points", async () => {
@@ -151,6 +302,33 @@ test("player symbols on board edges are positioned within the map", async () => 
   assert.match(last.children[0].children[1].className, /game-stone-players-above/);
   assert.match(last.children[0].children[1].className, /game-stone-players-left/);
   assert.equal(last.className, "game-stone-occupied");
+});
+
+test("only the saved host player receives a return-to-studio control", () => {
+  const start = source.indexOf("  function enableHostReturn()");
+  const end = source.indexOf('  document.addEventListener("visibilitychange"', start);
+  assert.ok(start >= 0 && end > start);
+  function run(host, savedToken) {
+    const values = new Map([["storybridge.host-player", "session"]]);
+    const back = { hidden: true, classList: { remove() { back.hidden = false; } }, addEventListener(_name, fn) { back.click = fn; } };
+    const context = {
+      token, $: () => back, document: { addEventListener() {} }, console,
+      window: {
+        sessionStorage: { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) },
+        localStorage: { getItem: () => JSON.stringify([{ host, token: savedToken }]), setItem() {} },
+      },
+    };
+    vm.runInNewContext(source.slice(start, end) + "\nthis.enableHostReturn = enableHostReturn;", context);
+    context.enableHostReturn();
+    return { back, values };
+  }
+  assert.equal(run(false, token).back.hidden, true);
+  assert.equal(run(true, "ff".repeat(32)).back.hidden, true);
+  const host = run(true, token);
+  assert.equal(host.back.hidden, false);
+  host.back.click({});
+  assert.equal(host.values.get("storybridge.host-return"), "session");
+  assert.equal(host.values.has("storybridge.host-player"), false);
 });
 
 test("the dice overlay reveals the server roll before returning to the board", async () => {
@@ -223,13 +401,18 @@ test("a failed dice roll closes the overlay without showing a result", async () 
   assert.match(app.element("game-status").textContent, /Couldn't confirm/);
 });
 
-test("previous game links with a query-string token still connect", async () => {
-  const app = player({
-    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : snapshot(), error: null }; },
-    functions: {},
-  }, true);
-  await tick();
-  assert.equal(app.element("game-theme-title").textContent, "Forest Quest");
+test("old game links are rejected even when the browser has an active session", async () => {
+  for (const legacy of [true, "hash"]) {
+    let requests = 0;
+    const app = player({
+      async rpc() { requests++; return { data: snapshot(), error: null }; },
+      functions: {},
+    }, legacy);
+    await tick();
+    assert.equal(requests, 0);
+    assert.equal(app.sessionValues.has("storybridge.code-player"), false);
+    assert.match(app.element("game-status").textContent, /Private links are no longer supported/);
+  }
 });
 
 test("a poll that receives an accepted move first does not report a failure", async () => {
@@ -297,7 +480,7 @@ test("connection failures disable moves and a later refresh restores them", asyn
 test("ended games clear their own saved link and offer the shared join page", async () => {
   const app = player({ async rpc() { return { error: { message: "Game has ended" } }; }, functions: {} });
   await tick();
-  assert.equal(app.values.has("storybridge.last-joined-token"), false);
+  assert.equal(app.values.has("storybridge.code-player"), false);
   assert.equal(app.values.has("storybridge.game-connection." + token), false);
   assert.equal(app.element("game-join").classList.contains("hidden"), false);
 });

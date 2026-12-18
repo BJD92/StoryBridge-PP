@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
   var client = null;
-  var token = new URLSearchParams(window.location.search).get("token") || "";
+  var token = "";
   var connection = "";
   var connectionBlocked = false;
   var story = null;
@@ -146,10 +146,10 @@
     stopSpeechPlayback();
     story = null;
     var inUse = /link already in use/i.test(message);
-    showMessage(inUse ? "This player link is already in use." : "Your connection has ended.",
+    showMessage(inUse ? "This player is already connected." : "Your connection has ended.",
       inUse ?
         "Ask your Game Master to release the connection, or wait two minutes after the other device disconnects." :
-        "Your progress is saved. Tap Rejoin to carry on. If another device is using your link, ask your Game Master for help.");
+        "Your progress is saved. Tap Rejoin to carry on. If another device is using your player, ask your Game Master for help.");
     $("retry-connection").classList.remove("hidden");
     return true;
   }
@@ -166,9 +166,7 @@
     if (poller !== null) window.clearInterval(poller);
     stopSpeechPlayback();
     try {
-      if (window.localStorage.getItem("storybridge.last-joined-token") === token) {
-        window.localStorage.removeItem("storybridge.last-joined-token");
-      }
+      window.StoryBridge.clearCodePlayer(token);
       window.localStorage.removeItem("storybridge.connection." + token);
       window.location.replace(new URL("story.html", window.location.href).href);
     } catch (error) {
@@ -673,7 +671,7 @@
         showConnectionLost();
         return false;
       }
-      showMessage("This adventure link isn't available.", "Ask your Game Master to create a fresh private player link.");
+      showMessage("This adventure isn't available.", "Ask your Game Master for a new player code.");
       return false;
     }
     if (result.data) {
@@ -1737,24 +1735,22 @@
       var joinedMode = legacyJoin ? "story" : result.data.mode;
       if (joinedMode !== "story" && joinedMode !== "game") throw new Error("Invalid join mode");
       var joinedToken = await window.StoryBridge.decryptJoinToken(code, result.data.encrypted_token, result.data.token_iv);
-      window.localStorage.setItem("storybridge.last-joined-token", joinedToken);
-      window.localStorage.setItem("storybridge.last-joined-mode", joinedMode);
+      window.StoryBridge.activateCodePlayer({ token: joinedToken, mode: joinedMode });
       var joinedPage = joinedMode === "game" ? "game-player.html" : "story.html";
-      var joinedTokenPrefix = joinedMode === "game" ? "#token=" : "?token=";
-      window.location.assign(new URL(joinedPage + joinedTokenPrefix + encodeURIComponent(joinedToken), window.location.href).href);
+      window.location.assign(new URL(joinedPage, window.location.href).href);
     } catch (error) {
-      $("join-message").textContent = "Couldn't finish joining. Check your connection and ask your Game Master for a new code if needed.";
+      $("join-message").textContent = "Couldn't finish joining. Check your connection and browser storage; the code may have been used, so ask your Game Master for a new one if needed.";
     } finally {
       $("join-submit").disabled = false;
     }
   });
   $("resume-adventure").addEventListener("click", function () {
     try {
-      var savedToken = window.localStorage.getItem("storybridge.last-joined-token") || "";
-      if (!/^[a-f0-9]{64}$/.test(savedToken)) throw new Error("No saved adventure");
-      var savedPage = window.localStorage.getItem("storybridge.last-joined-mode") === "game" ? "game-player.html" : "story.html";
-      var savedTokenPrefix = savedPage === "game-player.html" ? "#token=" : "?token=";
-      window.location.assign(new URL(savedPage + savedTokenPrefix + encodeURIComponent(savedToken), window.location.href).href);
+      var saved = window.StoryBridge.readCodePlayer(false);
+      if (!saved) throw new Error("No saved adventure");
+      window.StoryBridge.activateCodePlayer(saved);
+      var savedPage = saved.mode === "game" ? "game-player.html" : "story.html";
+      window.location.assign(new URL(savedPage, window.location.href).href);
     } catch (error) {
       $("join-message").textContent = "Couldn't open the saved adventure. Ask your Game Master for a new code.";
     }
@@ -1771,12 +1767,24 @@
   });
 
   try {
+    var rejectedLink = window.StoryBridge.rejectPrivatePlayerLink();
     client = window.StoryBridge.getClient();
+    if (new URLSearchParams(window.location.search).get("join") === "1") {
+      window.sessionStorage.removeItem("storybridge.code-player");
+    }
+    var activePlayer = window.StoryBridge.readCodePlayer(true);
+    token = !rejectedLink && activePlayer && activePlayer.mode === "story" ? activePlayer.token : "";
     if (!token || !/^[a-f0-9]{64}$/i.test(token)) {
-      showMessage("Ready for an adventure?", "Ask your Game Master for your private player code.");
+      showMessage("Ready for an adventure?", rejectedLink ?
+        "Private links are no longer supported. Ask your Game Master for a player code." :
+        "Ask your Game Master for your private player code.");
       $("join-form").classList.remove("hidden");
-      var savedToken = window.localStorage.getItem("storybridge.last-joined-token") || "";
-      $("resume-adventure").classList.toggle("hidden", !/^[a-f0-9]{64}$/.test(savedToken));
+      $("resume-adventure").classList.toggle("hidden", !window.StoryBridge.readCodePlayer(false));
+      var hostCode = window.sessionStorage.getItem("storybridge.host-join-code");
+      if (hostCode) {
+        $("join-code").value = hostCode;
+        window.sessionStorage.removeItem("storybridge.host-join-code");
+      }
     } else {
       connection = window.localStorage.getItem("storybridge.connection." + token) || "";
       if (!/^[a-f0-9]{64}$/i.test(connection)) newConnection();
@@ -1790,5 +1798,6 @@
     }
   } catch (error) {
     showMessage("The story isn't ready yet.", error.message);
+    $("join-form").classList.remove("hidden");
   }
 }());

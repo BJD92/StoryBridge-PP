@@ -28,6 +28,7 @@ async function setup(options = {}) {
       calls.push({ url, request });
       if (url.endsWith("/auth/v1/user")) return options.unauthorised ?
         Response.json({}, { status: 401 }) : Response.json({ id: userId });
+      if (url.endsWith("/game_map_context")) return Response.json({ title: "Forest Quest", palette: "forest", landscape: "A woodland map" });
       if (url.includes("/rest/v1/rpc/")) return new Response(null, { status: 204 });
       if (url.endsWith("/moderations")) {
         moderationCount++;
@@ -43,15 +44,17 @@ async function setup(options = {}) {
       }
       if (url.endsWith("/images/generations")) {
         imageCount++;
-        if (options.failSecondImage && imageCount === 2) return Response.json({}, { status: 503 });
+        if ((options.failFirstImage && imageCount === 1) || (options.failSecondImage && imageCount === 2)) {
+          return Response.json({}, { status: 503 });
+        }
         return Response.json({ data: [{ b64_json: "/9j/2Q==" }] });
       }
       throw new Error("Unexpected request");
     },
   });
-  const call = () => handler(new Request("https://example.test", {
+  const call = (action = "generate") => handler(new Request("https://example.test", {
     method: "POST", headers: { authorization: "Bearer user-session" },
-    body: JSON.stringify({ action: "generate", sessionId, concept: "A dragon in a forest", audience: options.audience || "children",
+    body: JSON.stringify({ action, sessionId, concept: "A dragon in a forest", audience: options.audience || "children",
       difficulty: options.difficulty, players: ["PRIVATE_PLAYER_NAME"] }),
   }));
   return { calls, call };
@@ -62,7 +65,7 @@ test("game preparation creates themed cards and a map only after safety checks",
   const response = await call();
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).theme, { title: "Forest Quest", stone: "leaf", palette: "forest" });
-  const store = calls.find(call => call.url.endsWith("/game_store_generated"));
+  const store = calls.find(call => call.url.endsWith("/game_store_generated_v2"));
   const saved = JSON.parse(store.request.body);
   assert.equal(saved.p_parent_id, userId);
   assert.equal(saved.p_cards.length, 10);
@@ -120,7 +123,7 @@ test("unsafe or unavailable safety checks stop generation and release the lock",
     const response = await call();
     assert.ok(response.status === 422 || response.status === 502);
     assert.equal(calls.some(call => call.url.endsWith("/images/generations")), false);
-    assert.equal(calls.some(call => call.url.endsWith("/game_store_generated")), false);
+    assert.equal(calls.some(call => call.url.endsWith("/game_store_generated_v2")), false);
     assert.equal(calls.some(call => call.url.endsWith("/game_release_generation")), true);
   }
 });
@@ -133,7 +136,7 @@ test("invalid AI challenges and unauthorised hosts cannot create a map", async (
     const response = await call();
     assert.ok(response.status >= 400);
     assert.equal(calls.some(call => call.url.endsWith("/images/generations")), false);
-    assert.equal(calls.some(call => call.url.endsWith("/game_store_generated")), false);
+    assert.equal(calls.some(call => call.url.endsWith("/game_store_generated_v2")), false);
   }
 });
 
@@ -143,9 +146,28 @@ test("a failed stone image does not save a partial game and releases preparation
   assert.equal(response.status, 502);
   assert.equal(calls.filter(call => call.url.endsWith("/images/generations")).length, 2);
   assert.ok(calls.some(call => call.url.endsWith("/game_release_generation")));
-  assert.ok(!calls.some(call => call.url.endsWith("/game_store_generated")));
+  assert.ok(!calls.some(call => call.url.endsWith("/game_store_generated_v2")));
   assert.ok(calls.filter(call => call.url.startsWith("https://api.openai.com"))
     .every(call => !String(call.request.body).includes("PRIVATE_PLAYER_NAME")));
+});
+
+test("map regeneration keeps cards and stone artwork and uses the saved landscape", async () => {
+  const { calls, call } = await setup();
+  const response = await call("regenerate_map");
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).regenerated, true);
+  assert.equal(calls.filter(item => item.url.endsWith("/images/generations")).length, 1);
+  assert.match(JSON.parse(calls.find(item => item.url.endsWith("/images/generations")).request.body).prompt, /A woodland map/);
+  assert.equal(calls.some(item => item.url.endsWith("/chat/completions")), false);
+  assert.equal(calls.some(item => item.url.endsWith("/game_store_generated_v2")), false);
+  assert.equal(calls.some(item => item.url.endsWith("/game_store_map")), true);
+});
+
+test("a failed map regeneration releases the lock without replacing the saved map", async () => {
+  const { calls, call } = await setup({ failFirstImage: true });
+  assert.equal((await call("regenerate_map")).status, 502);
+  assert.ok(calls.some(item => item.url.endsWith("/game_release_generation")));
+  assert.ok(!calls.some(item => item.url.endsWith("/game_store_map")));
 });
 
 test("the selected difficulty guides challenges for children and adults", async () => {

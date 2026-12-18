@@ -18,12 +18,46 @@
   var lastActivityWrite = 0;
   var signingOut = false;
   var openVersion = 0;
+  var hostSelected = false;
+  var hostPlayerCode = "";
   var playerValues = [{ name: "", gender: "girl" }, { name: "", gender: "girl" }];
   var camera = window.StoryBridgeBoard.createCamera($("host-board-viewport"), $("host-board"), $("host-board-stones"),
     $("host-map-overview"), $("host-map-follow"));
+  var notices = window.StoryBridgeBoard.createNotices(null);
+  var playback = window.StoryBridgeBoard.createPlayback($("host-board-stones"), $("host-board-path"), $("host-board-start"), camera,
+    function (state, isNew) {
+      if (!current) return;
+      var shownMove = state.lastMove && state.lastMove.number || 0;
+      var latestMove = current.state.lastMove && current.state.lastMove.number || 0;
+      if (shownMove === latestMove) notices.update(current.state, isNew, false);
+    });
 
   function message(text) { $("host-game-message").textContent = text; }
   function tokenKey(id) { return "storybridge.game-tokens." + id; }
+  function updateBoardRecommendation() {
+    var size = Number($("game-size").value);
+    var suggested = Math.round(size / 10);
+    $("game-board-recommendation").textContent = Number($("game-player-count").value) >= 5 ?
+      "For 5–10 players we suggest 150 stones. Choose 200 for a longer game." :
+      "For 2–4 players we suggest 100 stones. You can choose a longer game.";
+    $("game-special-recommendation").textContent = "Suggested for this board: " + suggested +
+      " card stones and " + suggested + " challenge stones. Choose at least 6 of each.";
+    $("game-card-count").max = String(size - 7);
+    $("game-challenge-count").max = String(size - 7);
+  }
+  function specialStones(size, cards, challenges) {
+    if (![100, 150, 200].includes(size) || !Number.isInteger(cards) || !Number.isInteger(challenges) ||
+        cards < 6 || challenges < 6 || cards + challenges >= size) {
+      throw new Error("Choose at least 6 card stones and 6 challenge stones; their total must be less than the board size.");
+    }
+    var cardStones = [], challengeStones = [], total = cards + challenges;
+    for (var index = 0; index < total; index++) {
+      var position = Math.floor((index + 1) * size / (total + 1));
+      if (Math.floor((index + 1) * cards / total) > Math.floor(index * cards / total)) cardStones.push(position);
+      else challengeStones.push(position);
+    }
+    return { cards: cardStones, challenges: challengeStones };
+  }
   function renderPlayerFields() {
     var count = Number($("game-player-count").value);
     var adult = $("game-audience").value === "adult";
@@ -73,6 +107,17 @@
       }(index));
       appearanceField.append(appearanceLabel, appearance);
       row.append(nameField, appearanceField);
+      if (index === 0) {
+        var hostLabel = document.createElement("label");
+        hostLabel.className = "game-host-player-choice";
+        var hostChoice = document.createElement("input");
+        hostChoice.type = "checkbox";
+        hostChoice.id = "game-player-host";
+        hostChoice.checked = hostSelected;
+        hostChoice.addEventListener("change", function (event) { hostSelected = event.target.checked; });
+        hostLabel.append(hostChoice, document.createTextNode("Player 1 is the Game Master and will play too"));
+        row.appendChild(hostLabel);
+      }
       fields.appendChild(row);
     }
   }
@@ -89,10 +134,11 @@
         throw new Error("Enter a name of 1–24 characters and choose an appearance for every player.");
       }
       var appearance = audience === "adult" ? (gender === "girl" ? "woman" : "man") : gender;
-      return { name: name, appearance: appearance, slot: slot, token: window.StoryBridge.makeToken() };
+      return { name: name, appearance: appearance, slot: slot, token: window.StoryBridge.makeToken(),
+        host: slot === 0 && $("game-player-host").checked };
     });
     if (new Set(players.map(function (player) { return player.name.toLocaleLowerCase(); })).size !== players.length) {
-      throw new Error("Each player needs a different name so their private links are easy to tell apart.");
+      throw new Error("Each player needs a different name so their codes are easy to tell apart.");
     }
     return players;
   }
@@ -113,7 +159,7 @@
     var players = JSON.parse(raw);
     if (!Array.isArray(players) || players.some(function (p, index) {
       return !p || p.slot !== index || typeof p.name !== "string" || !/^[a-f0-9]{64}$/.test(p.token || "");
-    })) throw new Error("The saved player links are invalid.");
+    })) throw new Error("The saved player credentials are invalid.");
     return players;
   }
   function setBusy(value) {
@@ -121,7 +167,7 @@
     $("game-create").disabled = value || Boolean(window.localStorage.getItem(draftKey));
     $("game-reset-fields").disabled = value;
     $("game-return-modes").disabled = value;
-    ["game-regenerate", "game-start", "game-skip", "game-end", "game-recover", "game-discard-draft"].forEach(function (id) {
+    ["game-regenerate", "game-regenerate-map", "game-start", "game-play-as-host", "game-skip", "game-end", "game-recover", "game-discard-draft", "game-use-suggested"].forEach(function (id) {
       $(id).disabled = value;
     });
     document.querySelectorAll(".game-new-code").forEach(function (button) {
@@ -133,13 +179,19 @@
   function updateButtons() {
     var state = current && current.state;
     var setup = state && state.phase === "setup";
-    $("game-regenerate").classList.toggle("hidden", !setup);
+    $("game-regenerate").classList.toggle("hidden", !setup || Boolean(state.theme));
+    $("game-regenerate-map").classList.toggle("hidden", !setup || !state.theme);
     $("game-start").classList.toggle("hidden", !setup);
     $("game-skip").classList.toggle("hidden", !state || state.phase === "setup" || state.phase === "finished");
     var mapKey = state && state.theme ? current.id + ":" + state.theme.mapVersion : "";
     $("game-start").disabled = busy || !state || !state.theme || !state.theme.mapVersion || mapFor !== mapKey ||
       !Array.isArray(current.cards) || current.cards.length < 6;
     $("game-regenerate").disabled = busy;
+    $("game-regenerate-map").disabled = busy || mapFor !== mapKey;
+    var hostPlayer = state && state.phase !== "setup" && readTokens(current.id)[0];
+    $("game-play-as-host").classList.toggle("hidden", !hostPlayer || !hostPlayer.host);
+    $("game-play-as-host").disabled = busy;
+    if (hostPlayer && hostPlayer.host) $("game-play-as-host").textContent = "Play as " + hostPlayer.name;
     $("game-skip").disabled = busy;
     $("game-end").disabled = busy;
   }
@@ -199,7 +251,8 @@
     var changed = !current || current.id !== result.data.id;
     current = result.data;
     if (changed) {
-      camera.reset();
+      playback.reset();
+      notices.reset();
       $("game-settings").open = false;
       document.querySelector(".game-host-main").classList.add("has-game");
     }
@@ -209,8 +262,6 @@
 
   async function showMap() {
     if (!current || !current.state.theme) {
-      $("host-map").classList.add("hidden");
-      $("host-stone").classList.add("hidden");
       $("host-board").classList.add("hidden");
       $("host-map-retry").classList.add("hidden");
       mapFor = "";
@@ -221,8 +272,6 @@
     if (mapFor === key) return;
     if (mapLoadingFor === key || mapFailedFor === key) return;
     $("host-map-retry").classList.add("hidden");
-    $("host-map").classList.add("hidden");
-    $("host-stone").classList.add("hidden");
     $("host-board-map").removeAttribute("src");
     $("host-board-stones").style.removeProperty("--game-stone-image");
     mapFor = "";
@@ -237,14 +286,14 @@
       var images = results.map(function (result) { return typeof result.data === "string" ? result.data.replace(/\s/g, "") : ""; });
       if (images.some(function (image) { return !/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(image); })) throw new Error("The saved game art is invalid.");
       if (!current || current.id !== requested || current.id + ":" + current.state.theme.mapVersion !== key) return;
-      $("host-map").src = "data:image/jpeg;base64," + images[0];
-      $("host-stone").src = "data:image/jpeg;base64," + images[1];
-      try { await Promise.all([$("host-map").decode(), $("host-stone").decode()]); }
+      var mapImage = document.createElement("img");
+      var stoneImage = document.createElement("img");
+      mapImage.src = "data:image/jpeg;base64," + images[0];
+      stoneImage.src = "data:image/jpeg;base64," + images[1];
+      try { await Promise.all([mapImage.decode(), stoneImage.decode()]); }
       catch (error) { throw new Error("The saved game art couldn't be displayed."); }
       if (!current || current.id !== requested || current.id + ":" + current.state.theme.mapVersion !== key) return;
-      $("host-map").classList.remove("hidden");
-      $("host-stone").classList.remove("hidden");
-      $("host-board-map").src = "data:image/jpeg;base64," + images[0];
+      $("host-board-map").src = mapImage.src;
       $("host-board-stones").style.setProperty("--game-stone-image", 'url("data:image/jpeg;base64,' + images[1] + '")');
       $("host-map-retry").classList.add("hidden");
       mapFor = key;
@@ -267,14 +316,13 @@
     $("game-board-placeholder").classList.toggle("hidden", Boolean(hasBoard));
     if (hasBoard) {
       $("host-board").classList.remove("hidden");
-      window.StoryBridgeBoard.render($("host-board-stones"), state, $("host-board-path"), $("host-board-start"));
-      camera.update(state);
+      playback.update(state);
     } else {
       $("host-board").classList.add("hidden");
     }
     $("game-management-title").textContent = state.theme ? state.theme.title : "Game being prepared";
     $("game-management-status").textContent = state.phase === "setup" ?
-      (state.theme ? "Your game is ready to start. You can inspect the artwork and cards if you wish." : "Prepare the game to create its map and cards.") :
+      (state.theme ? "Your game is ready. Check the map before starting; regenerate it if needed." : "Prepare the game to create its map and cards.") :
       state.phase === "finished" ? state.players[state.winner].name + " won!" :
         "Current turn: " + state.players[state.turn].name + ". " + (state.lastEvent || "");
     $("game-management-settings").textContent = state.audience && state.difficulty ?
@@ -286,13 +334,6 @@
       var item = document.createElement("li");
       item.textContent = window.StoryBridgeBoard.playerLabel(player, index) + " · Stone " + player.position + " · " + player.points + " points";
       $("game-host-players").appendChild(item);
-    });
-    $("host-cards").replaceChildren();
-    (current.cards || []).forEach(function (card) {
-      var item = document.createElement("li");
-      item.textContent = card.text + (card.type === "challenge" && card.answers ?
-        " — Answers: " + card.answers.join(" / ") + ". Correct answer: " + card.answers[card.correctIndex] : "");
-      $("host-cards").appendChild(item);
     });
     updateButtons();
     if (state.phase !== "setup" && invitationsFor !== current.id) {
@@ -309,10 +350,11 @@
     var area = $("game-invitations");
     area.replaceChildren();
     initialCodeCreators = [];
+    hostPlayerCode = "";
     var sessionId = current.id;
     var players = readTokens(sessionId);
     if (players.length !== current.state.players.length) {
-      area.textContent = "Private links are only available in the browser that created this game. Reopen that browser to create codes.";
+      area.textContent = "Codes can only be created in the browser that created this game. Reopen that browser to create codes.";
       return;
     }
     players.forEach(function (player) {
@@ -340,20 +382,6 @@
       copyCode.textContent = "Copy code";
       copyCode.setAttribute("aria-label", "Copy code for " + player.name);
       copyCode.disabled = true;
-      var linkDetails = document.createElement("details");
-      var linkSummary = document.createElement("summary");
-      linkSummary.textContent = "Or share a private link";
-      var linkRow = document.createElement("div");
-      linkRow.className = "share-row";
-      var link = document.createElement("input");
-      link.type = "text";
-      link.readOnly = true;
-      link.setAttribute("aria-label", player.name + " private game link");
-      link.value = new URL("game-player.html#token=" + encodeURIComponent(player.token), window.location.href).href;
-      var copyLink = document.createElement("button");
-      copyLink.type = "button";
-      copyLink.className = "button button-outline";
-      copyLink.textContent = "Copy private link";
       var release = document.createElement("button");
       release.type = "button";
       release.className = "button button-outline game-release";
@@ -375,6 +403,7 @@
           var expiry = result.data && new Date(result.data.expires_at);
           if (!expiry || !Number.isFinite(expiry.getTime())) throw new Error("The code expiry was not returned.");
           currentCode = value.slice(0, 5) + "-" + value.slice(5);
+          if (current && current.id === sessionId && player.slot === 0 && player.host) hostPlayerCode = currentCode;
           code.textContent = currentCode;
           copyCode.disabled = false;
           notice.textContent = "One use. Expires at " + expiry.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ".";
@@ -382,6 +411,7 @@
         } catch (error) {
           console.error("Could not create game code", error);
           currentCode = "";
+          if (current && current.id === sessionId && player.slot === 0 && player.host) hostPlayerCode = "";
           code.textContent = "Code unavailable";
           notice.textContent = "Couldn't create a code. Try again; any previous code may still work until it expires.";
           return false;
@@ -401,15 +431,6 @@
           notice.textContent = "Copy wasn't available. Select and copy the displayed code.";
         }
       });
-      copyLink.addEventListener("click", async function () {
-        try {
-          await navigator.clipboard.writeText(link.value);
-          notice.textContent = "Private link copied.";
-        } catch (error) {
-          link.select();
-          notice.textContent = "Copy wasn't available. The private link is selected.";
-        }
-      });
       release.addEventListener("click", async function () {
         if (!window.confirm("Release " + player.name + "'s current connection?")) return;
         release.disabled = true;
@@ -423,9 +444,7 @@
         } finally { release.disabled = false; }
       });
       codeRow.append(code, copyCode, button);
-      linkRow.append(link, copyLink);
-      linkDetails.append(linkSummary, linkRow);
-      section.append(name, codeRow, notice, linkDetails, release);
+      section.append(name, codeRow, notice, release);
       area.appendChild(section);
     });
   }
@@ -471,7 +490,7 @@
     $("game-recovery").classList.add("hidden");
     await loadList();
     await openGame(draft.id);
-    message("Recovered the game and its private links. Prepare it using the concept above.");
+    message("Recovered the game and its player credentials. Prepare it using the concept above.");
     return true;
   }
 
@@ -486,10 +505,10 @@
       var difficulty = $("game-difficulty").value;
       if (!concept || concept.length > 400) throw new Error("Enter a story concept of up to 400 characters.");
       if (!["easy", "medium", "hard"].includes(difficulty)) throw new Error("Choose a valid challenge difficulty.");
-      if ([20, 30, 40, 50].indexOf(size) === -1) throw new Error("Choose a valid board size.");
+      var stones = specialStones(size, Number($("game-card-count").value), Number($("game-challenge-count").value));
       if (readDraft()) throw new Error("Recover or discard the previous creation first.");
       var players = getPlayers();
-      if (!window.confirm("Creating a game ends your existing games for everyone and removes their maps, cards and player links, even if preparation fails. Continue?")) return;
+      if (!window.confirm("Creating a game ends your existing games for everyone and removes their maps, cards and player credentials, even if preparation fails. Continue?")) return;
       var previousGames = listedGameIds.slice();
       setBusy(true);
       var draft = { id: window.StoryBridge.makeUuid(), players: players };
@@ -497,16 +516,15 @@
       var people = await Promise.all(draft.players.map(async function (player) {
         return { name: player.name, appearance: player.appearance, token_hash: await window.StoryBridge.hashToken(player.token) };
       }));
-      var stones = [];
-      for (var i = 3; i < size; i += 3) stones.push(i);
       message("Creating your game...");
-      var result = await client.rpc("game_create_single_configured", {
-        p_session_id: draft.id, p_board_size: size, p_players: people, p_card_stones: stones,
+      var result = await client.rpc("game_create_long_configured", {
+        p_session_id: draft.id, p_board_size: size, p_players: people, p_card_stones: stones.cards,
+        p_challenge_stones: stones.challenges,
         p_audience: audience, p_difficulty: difficulty
       });
       if (result.error && result.error.code === "PGRST202") {
         window.localStorage.removeItem(draftKey);
-        throw new Error("The Game Mode single-game database upgrade is not installed yet.");
+        throw new Error("The Game Mode long-board database upgrade is not installed yet.");
       }
       if (result.error || result.data !== draft.id) {
         $("game-recovery").classList.remove("hidden");
@@ -535,6 +553,34 @@
     setBusy(true);
     try { await prepare(); } catch (error) { showError(error); } finally { setBusy(false); }
   });
+  $("game-regenerate-map").addEventListener("click", async function () {
+    if (busy || !current || current.state.phase !== "setup" || !current.state.theme) return;
+    if (!window.confirm("Generate a new map image? This uses AI and may incur charges. The cards and stone artwork will stay the same.")) return;
+    setBusy(true);
+    try {
+      message("Generating a new map image...");
+      var result = await client.functions.invoke("game-ai", { body: { action: "regenerate_map", sessionId: current.id } });
+      if (result.error) throw new Error(await window.StoryBridge.edgeErrorMessage(result.error));
+      if (!result.data || result.data.regenerated !== true) throw new Error("The new map could not be confirmed. Reopen the game to check.");
+      mapFailedFor = "";
+      await openGame(current.id);
+      message("The new map is ready to preview.");
+    } catch (error) { showError(error); } finally { setBusy(false); }
+  });
+  $("game-play-as-host").addEventListener("click", function () {
+    if (busy || !current || current.state.phase === "setup") return;
+    try {
+      var player = readTokens(current.id)[0];
+      if (!player || !player.host) throw new Error("The host player is not available in this browser.");
+      window.sessionStorage.setItem("storybridge.host-player", current.id);
+      var saved = window.StoryBridge.readCodePlayer(false);
+      if (hostPlayerCode && (!saved || saved.mode !== "game" || saved.token !== player.token)) {
+        window.sessionStorage.setItem("storybridge.host-join-code", hostPlayerCode);
+      }
+      else window.sessionStorage.removeItem("storybridge.host-join-code");
+      window.location.assign("story.html?join=1");
+    } catch (error) { showError(error); }
+  });
   $("host-map-retry").addEventListener("click", function () {
     mapFailedFor = "";
     showMap().catch(showError);
@@ -552,7 +598,7 @@
       for (var i = 0; i < creators.length; i++) {
         if (!await creators[i]()) codesReady = false;
       }
-      message(codesReady ? "Game started. Share each player's private code or link." :
+      message(codesReady ? "Game started. Share each player's private code, then choose Play as Player 1 if you are playing." :
         "Game started. Check the invitations below to create or recover player codes.");
     } catch (error) { showError(error); } finally { setBusy(false); }
   });
@@ -572,6 +618,8 @@
     openVersion++;
     if (current && current.id === id) {
       current = null;
+      playback.reset();
+      notices.reset();
       invitationsFor = "";
       initialCodeCreators = [];
       mapFor = "";
@@ -593,7 +641,7 @@
     }
   }
   async function endGame(id) {
-    if (busy || !id || !window.confirm("End this game for everyone and remove its map and player links?")) return;
+    if (busy || !id || !window.confirm("End this game for everyone and remove its map and player credentials?")) return;
     setBusy(true);
     try {
       var storageCleared = await finishGame(id);
@@ -608,7 +656,7 @@
     try {
       var sessions = await window.StoryBridge.activeModeSessions(client, "game", user.id);
       if (sessions.length && !window.confirm("Returning to game mode selection will end all " + sessions.length +
-          " active Game Mode game(s) for everyone and remove their maps, cards and player links. Continue?")) return;
+          " active Game Mode game(s) for everyone and remove their maps, cards and player credentials. Continue?")) return;
       for (var session of sessions) {
         if (!await finishGame(session.id)) {
           throw new Error("A game ended, but its saved links couldn't be cleared from this browser.");
@@ -631,7 +679,7 @@
     try { await recoverDraft(); } catch (error) { showError(error); } finally { setBusy(false); }
   });
   $("game-discard-draft").addEventListener("click", function () {
-    if (!window.confirm("Discard the saved creation details? If a game was created, its private links cannot be recovered from this browser.")) return;
+    if (!window.confirm("Discard the saved creation details? If a game was created, its player credentials cannot be recovered from this browser.")) return;
     try {
       window.localStorage.removeItem(draftKey);
       $("game-recovery").classList.add("hidden");
@@ -648,8 +696,7 @@
   }
   window.addEventListener("resize", function () {
     if (current && current.state.theme && window.StoryBridgeBoard.validTheme(current.state.theme)) {
-      window.StoryBridgeBoard.render($("host-board-stones"), current.state, $("host-board-path"), $("host-board-start"));
-      camera.draw();
+      playback.redraw();
     }
   });
   async function signOut(timedOut) {
@@ -676,7 +723,13 @@
       "Game concept and player names cleared.");
   });
   $("game-audience").addEventListener("change", renderPlayerFields);
-  $("game-player-count").addEventListener("change", renderPlayerFields);
+  $("game-player-count").addEventListener("change", function () { renderPlayerFields(); updateBoardRecommendation(); });
+  $("game-size").addEventListener("change", updateBoardRecommendation);
+  $("game-use-suggested").addEventListener("click", function () {
+    var suggested = Math.round(Number($("game-size").value) / 10);
+    $("game-card-count").value = String(suggested);
+    $("game-challenge-count").value = String(suggested);
+  });
 
   async function init() {
     client = window.StoryBridge.getClient();
@@ -706,9 +759,13 @@
     });
     await loadList();
     await recoverDraft();
+    var returnGame = window.sessionStorage.getItem("storybridge.host-return");
+    window.sessionStorage.removeItem("storybridge.host-return");
+    if (returnGame && listedGameIds.includes(returnGame)) await openGame(returnGame);
     setBusy(false);
   }
   renderPlayerFields();
+  updateBoardRecommendation();
   init().catch(function (error) {
     showError(error);
     $("game-create").disabled = true;

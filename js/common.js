@@ -453,6 +453,42 @@
     return code.toUpperCase().replace(/[\s-]/g, "");
   }
 
+  function readCodePlayer(active) {
+    var storage = active ? window.sessionStorage : window.localStorage;
+    var value = storage.getItem("storybridge.code-player");
+    if (!value) return null;
+    var player = JSON.parse(value);
+    if (!player || !["story", "game"].includes(player.mode) || !/^[a-f0-9]{64}$/i.test(player.token)) {
+      throw new Error("The saved player session is invalid. Ask your Game Master for a new code.");
+    }
+    return player;
+  }
+
+  function activateCodePlayer(player) {
+    if (!player || !["story", "game"].includes(player.mode) || !/^[a-f0-9]{64}$/i.test(player.token)) {
+      throw new Error("The player session is invalid.");
+    }
+    var value = JSON.stringify({ mode: player.mode, token: player.token });
+    window.localStorage.setItem("storybridge.code-player", value);
+    window.sessionStorage.setItem("storybridge.code-player", value);
+  }
+
+  function clearCodePlayer(token) {
+    [window.sessionStorage, window.localStorage].forEach(function (storage) {
+      var value = storage.getItem("storybridge.code-player");
+      if (value && JSON.parse(value).token === token) storage.removeItem("storybridge.code-player");
+    });
+  }
+
+  function rejectPrivatePlayerLink() {
+    var query = new URLSearchParams(window.location.search);
+    var fragment = new URLSearchParams((window.location.hash || "").slice(1));
+    if (!query.has("token") && !fragment.has("token")) return false;
+    window.sessionStorage.removeItem("storybridge.code-player");
+    window.history.replaceState(null, "", window.location.pathname);
+    return true;
+  }
+
   function bytesToHex(bytes) {
     return Array.from(bytes, function (byte) { return byte.toString(16).padStart(2, "0"); }).join("");
   }
@@ -608,6 +644,10 @@
     edgeErrorMessage: edgeErrorMessage,
     decryptJoinToken: decryptJoinToken,
     encryptJoinToken: encryptJoinToken,
+    readCodePlayer: readCodePlayer,
+    activateCodePlayer: activateCodePlayer,
+    clearCodePlayer: clearCodePlayer,
+    rejectPrivatePlayerLink: rejectPrivatePlayerLink,
     hashToken: hashToken,
     makeJoinCode: makeJoinCode,
     makeUuid: makeUuid,

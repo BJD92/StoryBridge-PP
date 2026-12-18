@@ -17,6 +17,7 @@ test("game setup creates distinct named characters with audience-appropriate mar
     "game-player-count": { value: "2" }, "game-audience": { value: "adult" },
     "game-player-name-0": { value: " River " }, "game-player-appearance-0": { value: "girl" },
     "game-player-name-1": { value: "Sky" }, "game-player-appearance-1": { value: "boy" },
+    "game-player-host": { checked: true },
   };
   const context = {
     $: id => fields[id], playerValues: [{}, {}],
@@ -27,10 +28,27 @@ test("game setup creates distinct named characters with audience-appropriate mar
   const players = context.getPlayers();
   assert.deepEqual(Array.from(players, player => [player.name, player.appearance]),
     [["River", "woman"], ["Sky", "man"]]);
+  assert.deepEqual(Array.from(players, player => player.host), [true, false]);
   fields["game-audience"].value = "children";
   assert.deepEqual(Array.from(context.getPlayers(), player => player.appearance), ["girl", "boy"]);
   fields["game-player-name-1"].value = "river";
   assert.throws(() => context.getPlayers(), /different name/);
+});
+
+test("special stone placement has the requested counts without overlap or finish stones", () => {
+  const context = {};
+  vm.runInNewContext(extract("  function specialStones(", "  function renderPlayerFields()") +
+    "\nthis.specialStones = specialStones;", context);
+  for (const [size, cards, challenges] of [[100, 10, 10], [150, 6, 32], [200, 80, 119]]) {
+    const stones = context.specialStones(size, cards, challenges);
+    const all = [...stones.cards, ...stones.challenges];
+    assert.equal(stones.cards.length, cards);
+    assert.equal(stones.challenges.length, challenges);
+    assert.equal(new Set(all).size, all.length);
+    assert.ok(all.every(value => value >= 1 && value < size));
+  }
+  assert.throws(() => context.specialStones(100, 5, 10), /at least 6/);
+  assert.throws(() => context.specialStones(100, 90, 10), /less than/);
 });
 
 test("preparation uses saved audience and difficulty instead of changed form settings", async () => {
@@ -90,7 +108,7 @@ test("opening a game collapses its settings without closing them again on refres
   const context = {
     $: id => id === "game-settings" ? settings : { classList: { remove() {} } },
     document: { querySelector: () => ({ classList: { add() {} } }) },
-    current: null, openVersion: 0, camera: { reset() {} },
+    current: null, openVersion: 0, playback: { reset() {} }, notices: { reset() {} },
     client: { from: () => ({ select() { return this; }, eq() { return this; }, async maybeSingle() { return { data: game }; } }) },
     renderGame: async () => {},
   };
@@ -107,6 +125,72 @@ test("opening a game collapses its settings without closing them again on refres
   assert.equal(settings.open, false);
 });
 
+test("playing as host opens the shared code screen and can resume a code-joined player", () => {
+  let handler;
+  const storage = new Map();
+  const token = "ab".repeat(32);
+  let saved = null;
+  const context = {
+    $: () => ({ addEventListener(_name, fn) { handler = fn; } }),
+    busy: false, current: { id: "game", state: { phase: "roll" } },
+    hostPlayerCode: "ABCDE-FGHJK",
+    readTokens: () => [{ host: true, token }],
+    showError(error) { throw error; },
+    window: {
+      sessionStorage: {
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: key => storage.delete(key),
+      },
+      StoryBridge: { readCodePlayer: () => saved },
+      location: { assign(url) { this.destination = url; } },
+    },
+  };
+  vm.runInNewContext(extract('  $("game-play-as-host").addEventListener', '  $("host-map-retry").addEventListener'), context);
+  handler();
+  assert.equal(context.window.location.destination, "story.html?join=1");
+  assert.equal(storage.get("storybridge.host-player"), "game");
+  assert.equal(storage.get("storybridge.host-join-code"), "ABCDE-FGHJK");
+  saved = { mode: "game", token };
+  handler();
+  assert.equal(storage.has("storybridge.host-join-code"), false);
+});
+
+test("game invitations display player codes without private links", async () => {
+  function node(tag) {
+    return {
+      tag, children: [], dataset: {}, textContent: "",
+      append(...children) { this.children.push(...children); },
+      appendChild(child) { this.children.push(child); },
+      replaceChildren() { this.children = []; },
+      addEventListener() {}, setAttribute() {},
+    };
+  }
+  const container = node("div");
+  const context = {
+    $: () => container, document: { createElement: node },
+    current: { id: "game", state: { players: [{}, {}] } }, initialCodeCreators: [], hostPlayerCode: "", busy: false,
+    readTokens: () => [{ slot: 0, name: "Ada", token: "ab".repeat(32), host: true },
+      { slot: 1, name: "Pip", token: "cd".repeat(32) }],
+    client: { rpc: async () => ({ data: { expires_at: "2099-01-01T00:00:00Z" } }) },
+    window: { StoryBridge: {
+      makeJoinCode: () => "ABCDEFGHJK", encryptJoinToken: async () => ({ encryptedToken: "encrypted", iv: "iv" }),
+      hashToken: async () => "hash",
+    } },
+    console,
+  };
+  vm.runInNewContext(extract("  function renderInvitations()", "  async function prepare()") +
+    "\nthis.renderInvitations = renderInvitations;", context);
+  context.renderInvitations();
+  await context.initialCodeCreators[0]();
+  const all = [];
+  function collect(element) { all.push(element); element.children.forEach(collect); }
+  collect(container);
+  assert.ok(all.some(element => element.textContent === "ABCDE-FGHJK"));
+  assert.ok(all.some(element => element.textContent === "Copy code"));
+  assert.equal(all.some(element => element.tag === "input" || /private link/i.test(element.textContent)), false);
+  assert.equal(context.hostPlayerCode, "ABCDE-FGHJK");
+});
+
 test("cancelling game replacement leaves the existing game untouched", async () => {
   let handler;
   let rpcCalled = false;
@@ -114,13 +198,14 @@ test("cancelling game replacement leaves the existing game untouched", async () 
   const fields = {
     "game-create-form": { addEventListener(_name, listener) { handler = listener; } },
     "game-concept": { value: "A forest" },
-    "game-size": { value: "30" },
+    "game-size": { value: "100" },
+    "game-card-count": { value: "10" }, "game-challenge-count": { value: "10" },
     "game-audience": { value: "children" },
     "game-difficulty": { value: "medium" },
   };
   const context = {
     $: id => fields[id], busy: false, listedGameIds: ["existing"],
-    readDraft: () => null, getPlayers: () => [{}, {}], setBusy() {},
+    readDraft: () => null, getPlayers: () => [{}, {}], specialStones: () => ({ cards: [], challenges: [] }), setBusy() {},
     window: { confirm: () => false, localStorage: { setItem() { saved = true; } } },
     client: { rpc() { rpcCalled = true; } },
     showError(error) { throw error; },

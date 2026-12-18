@@ -10,11 +10,25 @@ const makeGame = newGame => newGame(20, ["A", "B"], [1, 3, 19]);
 
 test("games require an available size and two to ten players", async () => {
   const { newGame } = await rules;
-  assert.throws(() => newGame(100, ["A", "B"]), /board size/);
+  assert.throws(() => newGame(90, ["A", "B"]), /board size/);
   assert.throws(() => newGame(20, ["A"]), /2 to 10/);
   assert.throws(() => newGame(20, ["A", "  "]), /player names/);
   assert.throws(() => newGame(20, ["A", "B"], [1, 1]), /card stones/);
   assert.equal(newGame(30, [" A ", "B"], [1]).players[0].name, "A");
+});
+
+test("separate challenge and card stones draw only their own kind of card", async () => {
+  const { newGame, playTurn } = await rules;
+  const game = newGame(100, ["A", "B"], [1, 4, 7, 10, 13, 16], [2, 5, 8, 11, 14, 17]);
+  const cards = [challenge, points(2)];
+  const event = playTurn(game, 0, { type: "roll" }, cards, random(0, 0));
+  assert.equal(event.phase, "roll");
+  assert.equal(event.players[0].points, 2);
+  const question = playTurn(game, 0, { type: "roll" }, cards, random(1, 0));
+  assert.equal(question.phase, "challenge");
+  assert.equal(question.challenge.text, challenge.text);
+  assert.throws(() => newGame(100, ["A", "B"], [1, 4, 7, 10, 13, 16], [1, 5, 8, 11, 14, 17]), /challenge stones/);
+  assert.throws(() => newGame(100, ["A", "B"], [1, 4, 7, 10, 13, 16], [2]), /challenge stones/);
 });
 
 test("correct answers earn points and incorrect answers leave the player in place", async () => {
@@ -26,7 +40,7 @@ test("correct answers earn points and incorrect answers leave the player in plac
   assert.equal(playerView(pending).challenge.correctIndex, undefined);
   assert.throws(() => playTurn(pending, 1, { type: "answer", answer: 1 }), /not your turn/);
   const correct = playTurn(pending, 0, { type: "answer", answer: 1 });
-  assert.deepEqual(correct.lastMove, { number: 1, slot: 0, position: 3, roll: 3 });
+  assert.deepEqual(correct.lastMove, { number: 1, slot: 0, position: 3, roll: 3, from: 0, landed: 3, kind: "challenge", event: null });
   assert.equal(correct.players[0].points, 2);
   assert.match(correct.lastEvent, /earned 2 points/);
   assert.equal(correct.turn, 1);
@@ -48,7 +62,7 @@ test("points cards cannot make a balance negative and boosts cost six points", a
   const boosted = playTurn(initial, 0, { type: "boost" });
   assert.equal(boosted.players[0].position, 2);
   assert.equal(boosted.players[0].points, 0);
-  assert.deepEqual(boosted.lastMove, { number: 1, slot: 0, position: 2, roll: null });
+  assert.deepEqual(boosted.lastMove, { number: 1, slot: 0, position: 2, roll: null, from: 0, landed: 2, kind: null, event: null });
   assert.match(boosted.lastEvent, /spent 6 points/);
   assert.throws(() => playTurn(boosted, 0, { type: "boost" }), /not available/);
 });
@@ -60,12 +74,14 @@ test("dice need an exact finish while a card or boost can pass the finish", asyn
   const overshoot = playTurn(game, 0, { type: "roll" }, [points(2)], random(1));
   assert.equal(overshoot.players[0].position, 19);
   assert.equal(overshoot.turn, 1);
-  assert.deepEqual(overshoot.lastMove, { number: 1, slot: 0, position: 19, roll: 2 });
+  assert.deepEqual(overshoot.lastMove, { number: 1, slot: 0, position: 19, roll: 2, from: 19, landed: 19, kind: null, event: null });
   assert.equal(playTurn(game, 0, { type: "roll" }, [points(2)], random(0)).winner, 0);
   game.players[0].points = 6;
   assert.equal(playTurn(game, 0, { type: "boost" }).winner, 0);
   game.players[0].position = 17;
-  assert.equal(playTurn(game, 0, { type: "roll" }, [move(2)], random(1, 0)).winner, 0);
+  const cardWin = playTurn(game, 0, { type: "roll" }, [move(2)], random(1, 0));
+  assert.equal(cardWin.winner, 0);
+  assert.deepEqual(cardWin.lastMove, { number: 1, slot: 0, position: 20, roll: 2, from: 17, landed: 19, kind: "card", event: "Movement card" });
 });
 
 test("invalid actions and cards cannot change the input state", async () => {
@@ -82,9 +98,9 @@ test("ordinary stones end the turn without drawing a card", async () => {
   const result = playTurn(game, 0, { type: "roll" }, [], random(1));
   assert.equal(result.players[0].position, 2);
   assert.equal(result.turn, 1);
-  assert.deepEqual(result.lastMove, { number: 1, slot: 0, position: 2, roll: 2 });
+  assert.deepEqual(result.lastMove, { number: 1, slot: 0, position: 2, roll: 2, from: 0, landed: 2, kind: null, event: null });
   const next = playTurn(result, 1, { type: "roll" }, [], random(1));
-  assert.deepEqual(next.lastMove, { number: 2, slot: 1, position: 2, roll: 2 });
+  assert.deepEqual(next.lastMove, { number: 2, slot: 1, position: 2, roll: 2, from: 0, landed: 2, kind: null, event: null });
 });
 
 test("challenge views never include unexpected answer metadata", async () => {

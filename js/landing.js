@@ -6,7 +6,7 @@
   if (!button || !status) return;
 
   function playerLink() {
-    return new URL("story.html", window.location.href).href;
+    return new URL("story.html?join=1", window.location.href).href;
   }
 
   async function copyLink(link) {

@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var TERMS_VERSION = "2026-12-17.5";
+  var TERMS_VERSION = "2026-12-18.1";
   var stageSignature = "";
   var stageChimeOn = true;
   var stageAudio = null;
@@ -543,7 +543,7 @@
       }
       var normalizedName = name.toLocaleLowerCase();
       if (normalizedNames.has(normalizedName)) {
-        throw new Error("Each player needs a different name so their private links are easy to tell apart.");
+        throw new Error("Each player needs a different name so their codes are easy to tell apart.");
       }
       normalizedNames.add(normalizedName);
       var gender = $("participant-gender-" + index).value;
@@ -1044,32 +1044,7 @@
       }
       newCode.addEventListener("click", generateCode);
       codeRow.append(codeValue, copyCode, newCode);
-      var details = document.createElement("details");
-      var summary = document.createElement("summary");
-      summary.textContent = "Or share a private link";
-      var row = document.createElement("div");
-      row.className = "share-row";
-      var link = document.createElement("input");
-      link.type = "text";
-      link.readOnly = true;
-      link.value = new URL("story.html?token=" + encodeURIComponent(participant.token), window.location.href).href;
-      link.setAttribute("aria-label", participant.label + " private story link");
-      var copy = document.createElement("button");
-      copy.className = "button button-outline";
-      copy.type = "button";
-      copy.textContent = "Copy " + participant.label + " link";
-      copy.addEventListener("click", async function () {
-        try {
-          await navigator.clipboard.writeText(link.value);
-          window.StoryBridge.toast(participant.label + "'s private link copied.");
-        } catch (error) {
-          link.select();
-          setMessage("studio-message", "Copy wasn't available. " + participant.label + "'s link is selected so you can copy it.");
-        }
-      });
-      row.append(link, copy);
-      details.append(summary, row);
-      invite.append(name, codeRow, codeStatus, details);
+      invite.append(name, codeRow, codeStatus);
       container.appendChild(invite);
       generateCode();
     });
@@ -1802,8 +1777,8 @@
       loadActiveSessions();
       stopLocalTimer();
       setMessage("studio-message", values.character_setup ?
-        "Share each player's private code or link so they can create a character." :
-        "Your " + values.chapter_count + "-chapter adventure is ready. Share each player's private code or link.", true);
+        "Share each player's private code so they can create a character." :
+        "Your " + values.chapter_count + "-chapter adventure is ready. Share each player's private code.", true);
     } catch (error) {
       var message = error.message || "Couldn't create the session.";
       if (generatedStory) {

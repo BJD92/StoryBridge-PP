@@ -5,14 +5,16 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const script = fs.readFileSync(path.join(__dirname, "..", "js", "story.js"), "utf8");
+const common = fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8");
 const token = "a".repeat(64);
 const connection = "b".repeat(64);
 
 async function loadPlayer(result, savedToken = token, storageBlocked = false) {
   const values = new Map([
-    ["storybridge.last-joined-token", savedToken],
+    ["storybridge.code-player", JSON.stringify({ mode: "story", token: savedToken })],
     ["storybridge.connection." + token, connection]
   ]);
+  const active = new Map([["storybridge.code-player", JSON.stringify({ mode: "story", token })]]);
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) {
@@ -33,8 +35,8 @@ async function loadPlayer(result, savedToken = token, storageBlocked = false) {
   }
   const window = {
     location: {
-      search: "?token=" + token,
-      href: "https://example.test/story.html?token=" + token,
+      search: "", hash: "", pathname: "/story.html",
+      href: "https://example.test/story.html",
       replace: url => { window.destination = url; }
     },
     localStorage: {
@@ -45,13 +47,24 @@ async function loadPlayer(result, savedToken = token, storageBlocked = false) {
         values.delete(key);
       }
     },
-    StoryBridge: { getClient: () => ({rpc: async () => result}) },
+    sessionStorage: {
+      getItem: key => active.get(key) || null,
+      setItem: (key, value) => active.set(key, value),
+      removeItem: key => {
+        if (storageBlocked) throw new Error("Storage unavailable");
+        active.delete(key);
+      }
+    },
+    history: { replaceState() {} },
     setInterval: () => 1,
     clearInterval() {}
   };
-  vm.runInNewContext(script, {
+  const context = {
     window, document: {hidden: false, getElementById: element}, URL, URLSearchParams, console
-  });
+  };
+  vm.runInNewContext(common, context);
+  window.StoryBridge.getClient = () => ({rpc: async () => result});
+  vm.runInNewContext(script, context);
   await new Promise(resolve => setImmediate(resolve));
   return {window, values, element};
 }
@@ -61,7 +74,7 @@ test("host-ended and player-completed adventures return players to codes", async
     const player = await loadPlayer({data, error: null});
     assert.equal(player.window.destination, "https://example.test/story.html");
     assert.equal(player.values.has("storybridge.connection." + token), false);
-    assert.equal(player.values.has("storybridge.last-joined-token"), false);
+    assert.equal(player.values.has("storybridge.code-player"), false);
   }
 });
 
@@ -69,14 +82,14 @@ test("an end racing with a player request returns to codes without deleting anot
   const otherToken = "c".repeat(64);
   const player = await loadPlayer({data: null, error: {message: "Adventure has ended"}}, otherToken);
   assert.equal(player.window.destination, "https://example.test/story.html");
-  assert.equal(player.values.get("storybridge.last-joined-token"), otherToken);
+  assert.equal(JSON.parse(player.values.get("storybridge.code-player")).token, otherToken);
   assert.equal(player.values.has("storybridge.connection." + token), false);
 });
 
 test("a manually released connection still offers reconnection instead of ending the adventure", async () => {
   const player = await loadPlayer({data: null, error: {message: "Player connection released"}});
   assert.equal(player.window.destination, undefined);
-  assert.equal(player.values.get("storybridge.last-joined-token"), token);
+  assert.equal(JSON.parse(player.values.get("storybridge.code-player")).token, token);
   assert.equal(player.element("retry-connection").classList.contains("hidden"), false);
   assert.equal(player.element("timer-pill").classList.contains("hidden"), true);
 });

@@ -97,8 +97,12 @@ test("themed pieces identify players consistently on the board and player list",
   assert.equal(app.element("game-board-start").children[1].children[0].textContent, "🚀");
   assert.equal(app.element("game-stones").children[0].children[0].children[1].children[0].textContent, "🛸");
   assert.match(app.element("game-stones").children[0]["aria-label"], /🛸 Pip/);
-  assert.match(app.element("game-players").children[0].textContent, /^🚀 Ada/);
-  assert.doesNotMatch(app.element("game-players").children[0].textContent, /👧/);
+  const first = app.element("game-players").children[0];
+  assert.equal(first.children[0].textContent, "🚀");
+  assert.equal(first.children[1].children[0].textContent, "Ada (you)");
+  assert.equal(first.children[1].children[1].textContent, "Current turn");
+  assert.equal(first.children[2].children[0].textContent, "0");
+  assert.equal(first.children[2].children[1].textContent, "points");
   assert.equal(app.window.StoryBridgeBoard.validTheme({ ...state.state.theme, pieces: Array(10).fill("🚀") }), false);
 });
 
@@ -123,15 +127,52 @@ test("illustrated characters load for assigned players and can be retried", asyn
   await tick();
   await tick();
   assert.deepEqual(requests.sort(), [1, 4]);
-  assert.match(app.element("game-players").children[0].textContent, /^Ada · Hero 5/);
+  const first = app.element("game-players").children[0];
+  assert.equal(first.children[0].textContent, "H");
+  assert.equal(first.children[0].style.backgroundImage, "var(--game-character-4, none)");
+  assert.equal(first.children[1].children[0].textContent, "Ada (you)");
   assert.equal(app.element("game-board-start").children[1].children[0].textContent, "H");
-  assert.equal(app.element("game-board").style["--game-character-1"], 'url("data:image/jpeg;base64,/9j/2Q==")');
+  assert.equal(app.element("game-content").style["--game-character-1"], 'url("data:image/jpeg;base64,/9j/2Q==")');
   assert.equal(app.element("game-character-retry").classList.contains("hidden"), false);
   fail = false;
   app.element("game-character-retry").click();
   await tick();
-  assert.equal(app.element("game-board").style["--game-character-4"], 'url("data:image/jpeg;base64,/9j/2Q==")');
+  assert.equal(app.element("game-content").style["--game-character-4"], 'url("data:image/jpeg;base64,/9j/2Q==")');
   assert.equal(app.element("game-character-retry").classList.contains("hidden"), true);
+});
+
+test("the scoreboard follows points, turns and the winner without showing character names", async () => {
+  let state = snapshot();
+  state.state.theme.characters = Array.from({ length: 10 }, (_, index) => `Hero ${index + 1}`);
+  state.state.theme.characterVersion = "11111111-1111-4111-8111-111111111111";
+  state.state.characterSlots = [4, 1];
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" || name === "game_player_character_art" ? "/9j/2Q==" : state }; },
+  });
+  await tick();
+  state = structuredClone(state);
+  state.revision++;
+  state.state.turn = 1;
+  state.state.players[0].points = 1;
+  state.state.players[0].position = 3;
+  await app.window.poll();
+  const cards = app.element("game-players").children;
+  assert.equal(cards[0].children[1].children[0].textContent, "Ada (you)");
+  assert.equal(cards[0].children[1].children[1].textContent, "Stone 3");
+  assert.equal(cards[0].children[2].children[0].textContent, "1");
+  assert.equal(cards[0].children[2].children[1].textContent, "point");
+  assert.match(cards[1].className, /is-current/);
+  assert.equal(cards[1].children[1].children[1].textContent, "Current turn");
+  assert.equal(app.element("game-your-score").textContent, "Your score: 1 point · Stone 3");
+  state = structuredClone(state);
+  state.revision++;
+  state.state.phase = "finished";
+  state.state.winner = 1;
+  await app.window.poll();
+  const winner = app.element("game-players").children[1];
+  assert.match(winner.className, /is-winner/);
+  assert.doesNotMatch(winner.className, /is-current/);
+  assert.equal(winner.children[1].children[1].textContent, "Winner");
 });
 
 test("the player board displays server turns and challenges", async () => {
@@ -482,7 +523,7 @@ test("a poll that receives an accepted move first does not report a failure", as
   await tick();
   await tick();
   assert.doesNotMatch(app.element("game-status").textContent, /Couldn't confirm/);
-  assert.match(app.element("game-players").children[0].textContent, /Stone 2/);
+  assert.equal(app.element("game-players").children[0].children[1].children[2].textContent, "Stone 2");
 });
 
 test("a game ended during a move stays hidden", async () => {

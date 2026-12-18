@@ -8,14 +8,14 @@
   <title>StoryBridge - Game Board</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=private-images2">
-  <link rel="stylesheet" href="game-player.css?v=characters1">
+  <link rel="stylesheet" href="game-player.css?v=scoreboard1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=code-only1" defer></script>
-  <script src="js/game-board.js?v=characters1" defer></script>
-  <script src="js/game-player.js?v=characters1" defer></script>
+  <script src="js/game-board.js?v=scoreboard1" defer></script>
+  <script src="js/game-player.js?v=scoreboard1" defer></script>
 </head>
-<body class="dark-theme">
+<body class="dark-theme game-player-page">
   <header class="topbar">
     <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>Game Mode</small></span></a>
     <div class="top-actions">
@@ -25,6 +25,7 @@
   </header>
   <main class="game-player-main">
     <section class="panel game-player-panel">
+      <p class="game-player-eyebrow">Your adventure awaits</p>
       <h1>Adventure board</h1>
       <p id="game-status" role="status" aria-live="polite">Connecting to your game…</p>
       <details>
@@ -40,13 +41,12 @@
             <h2 id="game-theme-title"></h2>
             <p id="game-turn" class="game-turn"></p>
             <p id="game-event"></p>
+            <p id="game-your-score" class="game-your-score"></p>
             <div class="game-controls">
               <button class="button button-primary" id="game-roll" type="button">🎲 Roll the dice</button>
               <button class="button button-outline" id="game-boost" type="button">Spend 6 points: move 2 stones</button>
             </div>
             <button class="button button-outline hidden" id="game-challenge-reopen" type="button">View challenge</button>
-            <h2>Players</h2>
-            <ul id="game-players" class="game-players"></ul>
           </div>
           <div class="game-play-board">
             <h2>Stepping stones</h2>
@@ -69,6 +69,13 @@
             </div>
           </div>
         </div>
+        <section class="game-scoreboard" aria-labelledby="game-scoreboard-title">
+          <div class="game-scoreboard-heading">
+            <h2 id="game-scoreboard-title">Player scoreboard</h2>
+            <p>Follow everyone's points and progress.</p>
+          </div>
+          <ul id="game-players" class="game-players"></ul>
+        </section>
       </div>
     </section>
   </main>

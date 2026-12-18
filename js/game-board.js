@@ -15,23 +15,27 @@
     return (themed ? theme.pieces[slot] : pieces[slot]) + " " + marker + player.name;
   }
 
-  function addPieces(container, players, state) {
+  function createPiece(player, slot, state) {
     var theme = state.theme;
+    var piece = document.createElement("span");
+    piece.className = "game-piece";
+    if (theme.characters) {
+      var index = state.characterSlots[slot];
+      piece.className += " game-character-piece";
+      piece.textContent = Array.from(theme.characters[index])[0];
+      piece.style.backgroundImage = "var(--game-character-" + index + ", none)";
+      piece.style.color = "var(--game-character-" + index + "-text, white)";
+    } else {
+      piece.textContent = theme.pieces ? theme.pieces[slot] : pieces[slot];
+    }
+    piece.title = player.name;
+    piece.setAttribute("aria-label", playerLabel(player, slot, theme, state.characterSlots));
+    return piece;
+  }
+
+  function addPieces(container, players, state) {
     players.forEach(function (entry) {
-      var piece = document.createElement("span");
-      piece.className = "game-piece";
-      if (theme.characters) {
-        var index = state.characterSlots[entry.slot];
-        piece.className += " game-character-piece";
-        piece.textContent = Array.from(theme.characters[index])[0];
-        piece.style.backgroundImage = "var(--game-character-" + index + ", none)";
-        piece.style.color = "var(--game-character-" + index + "-text, white)";
-      } else {
-        piece.textContent = theme.pieces ? theme.pieces[entry.slot] : pieces[entry.slot];
-      }
-      piece.title = entry.player.name;
-      piece.setAttribute("aria-label", playerLabel(entry.player, entry.slot, theme, state.characterSlots));
-      container.appendChild(piece);
+      container.appendChild(createPiece(entry.player, entry.slot, state));
     });
   }
 
@@ -406,6 +410,6 @@
   }
 
   window.StoryBridgeBoard = { validTheme: validTheme, validCharacters: validCharacters, createCharacterArt: createCharacterArt,
-    render: render, playerLabel: playerLabel,
+    render: render, playerLabel: playerLabel, createPiece: createPiece,
     createCamera: createCamera, createPlayback: createPlayback, createNotices: createNotices };
 }());

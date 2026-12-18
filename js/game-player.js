@@ -27,7 +27,7 @@
       }
       updateControls();
     });
-  var characterArt = window.StoryBridgeBoard.createCharacterArt($("game-board"), function (index) {
+  var characterArt = window.StoryBridgeBoard.createCharacterArt($("game-content"), function (index) {
     return client.rpc("game_player_character_art", { p_token: token, p_connection: connection, p_slot: index });
   }, updateCharacterStatus);
 
@@ -82,11 +82,45 @@
       state.players[state.winner].name + " wins!" :
       (ownTurn ? "It's your turn!" : "It's " + state.players[state.turn].name + "'s turn.");
     $("game-event").textContent = state.lastEvent || "";
+    $("game-your-score").textContent = "Your score: " + state.players[current.slot].points +
+      (state.players[current.slot].points === 1 ? " point" : " points") + " · Stone " + state.players[current.slot].position;
     $("game-players").replaceChildren();
     state.players.forEach(function (player, index) {
       var item = document.createElement("li");
-      item.textContent = window.StoryBridgeBoard.playerLabel(player, index, state.theme, state.characterSlots) + (index === current.slot ? " (you)" : "") +
-        " · Stone " + player.position + " · " + player.points + " points";
+      item.className = "game-score-card";
+      var isCurrent = state.phase !== "finished" && index === state.turn;
+      if (isCurrent) item.className += " is-current";
+      if (state.phase === "finished" && index === state.winner) item.className += " is-winner";
+      var avatar = window.StoryBridgeBoard.createPiece(player, index, state);
+      avatar.className += " game-score-avatar";
+      avatar.setAttribute("aria-hidden", "true");
+      var info = document.createElement("div");
+      info.className = "game-score-info";
+      var name = document.createElement("strong");
+      name.className = "game-score-name";
+      name.textContent = player.name + (index === current.slot ? " (you)" : "");
+      var position = document.createElement("span");
+      position.className = "game-score-position";
+      position.textContent = "Stone " + player.position;
+      info.appendChild(name);
+      if (isCurrent || (state.phase === "finished" && index === state.winner)) {
+        var badge = document.createElement("span");
+        badge.className = "game-score-badge";
+        badge.textContent = state.phase === "finished" ? "Winner" : "Current turn";
+        info.appendChild(badge);
+      }
+      info.appendChild(position);
+      var points = document.createElement("div");
+      points.className = "game-score-points";
+      var total = document.createElement("strong");
+      total.textContent = String(player.points);
+      var pointsLabel = document.createElement("span");
+      pointsLabel.textContent = player.points === 1 ? "point" : "points";
+      points.appendChild(total);
+      points.appendChild(pointsLabel);
+      item.appendChild(avatar);
+      item.appendChild(info);
+      item.appendChild(points);
       $("game-players").appendChild(item);
     });
     if (!rollPresentation) playback.update(state);

@@ -10,7 +10,8 @@
     home: { href: "index.html", label: "← Back to main screen" },
     studio: { href: "host.html", label: "← Back to Game Master Studio" },
     "game-studio": { href: "game-host.html", label: "← Back to Game Master Studio" },
-    player: { href: "story.html", label: "← Back to player page" }
+    player: { href: "story.html", label: "← Back to player page" },
+    "game-player": { href: "game-player.html", label: "← Back to the game" }
   };
   var source = params.get("from");
   var destination = Object.prototype.hasOwnProperty.call(destinations, source) ? destinations[source] : destinations.home;

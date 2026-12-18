@@ -88,12 +88,24 @@ test("reference pages return to their source and reject unknown destinations", (
   }
   assert.equal(run("?from=player", false).links[0].href, "story.html");
   assert.equal(run("?from=game-studio", false).links[0].href, "game-host.html");
+  assert.equal(run("?from=game-player", false).links[0].href, "game-player.html");
   const embedded = run("?from=studio&embedded=1", true);
   assert.equal(embedded.links[1].href, "host.html");
   assert.equal(embedded.studio.classList.added, "hidden");
   assert.deepEqual(embedded.classes, ["reference-embedded"]);
   assert.equal(run("?from=__proto__&embedded=1", false).links[0].href, "index.html");
   assert.deepEqual(run("?embedded=1", false).classes, []);
+});
+
+test("the game player opens a dedicated rules guide in the reference dialog", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "game-player.html"), "utf8");
+  const guide = fs.readFileSync(path.join(__dirname, "..", "game-player-help.html"), "utf8");
+  assert.match(html, /href="game-player-help\.html\?from=game-player" data-reference-title="How to Play: Game Mode"/);
+  assert.match(html, /js\/reference-viewer\.js\?v=2/);
+  assert.match(html, /id="reference-dialog"/);
+  assert.match(guide, /Roll the dice/);
+  assert.match(guide, /6 points/);
+  assert.doesNotMatch(guide, /Create and prepare game/);
 });
 
 test("language and device help opens from each requested page without leaving it", () => {

@@ -12,11 +12,11 @@ function extract(start, end) {
   return source.slice(first, last);
 }
 
-test("game setup creates distinct named characters with audience-appropriate markers", () => {
+test("game setup creates players with distinct tokens and retains the host player", () => {
   const fields = {
     "game-player-count": { value: "2" }, "game-audience": { value: "adult" },
-    "game-player-name-0": { value: " River " }, "game-player-appearance-0": { value: "girl" },
-    "game-player-name-1": { value: "Sky" }, "game-player-appearance-1": { value: "boy" },
+    "game-player-name-0": { value: " River " }, "game-player-token-0": { value: "4" },
+    "game-player-name-1": { value: "Sky" }, "game-player-token-1": { value: "1" },
     "game-player-host": { checked: true },
   };
   const context = {
@@ -26,13 +26,52 @@ test("game setup creates distinct named characters with audience-appropriate mar
   vm.runInNewContext(extract("  function getPlayers()", "  function readDraft()") +
     "\nthis.getPlayers = getPlayers;", context);
   const players = context.getPlayers();
-  assert.deepEqual(Array.from(players, player => [player.name, player.appearance]),
-    [["River", "woman"], ["Sky", "man"]]);
+  assert.deepEqual(Array.from(players, player => [player.name, player.tokenIndex]),
+    [["River", 4], ["Sky", 1]]);
   assert.deepEqual(Array.from(players, player => player.host), [true, false]);
   fields["game-audience"].value = "children";
-  assert.deepEqual(Array.from(context.getPlayers(), player => player.appearance), ["girl", "boy"]);
+  assert.deepEqual(Array.from(context.getPlayers(), player => player.tokenIndex), [4, 1]);
+  fields["game-player-token-1"].value = "4";
+  assert.throws(() => context.getPlayers(), /different token/);
+  fields["game-player-token-1"].value = "1";
   fields["game-player-name-1"].value = "river";
   assert.throws(() => context.getPlayers(), /different name/);
+});
+
+test("selecting a token swaps assignments and restored players get unique tokens", () => {
+  const elements = new Map([
+    ["game-player-count", { value: "2" }], ["game-audience", { value: "children" }],
+    ["game-difficulty-guide", {}],
+  ]);
+  function makeElement() {
+    let nodeId = "";
+    return {
+      children: [], value: "", className: "",
+      set id(value) { nodeId = value; elements.set(value, this); }, get id() { return nodeId; },
+      setAttribute() {}, append(...children) { this.children.push(...children); },
+      appendChild(child) { this.children.push(child); }, replaceChildren() { this.children = []; },
+      addEventListener(name, fn) { this[name] = fn; }, focus() { this.focused = true; },
+    };
+  }
+  elements.set("game-player-fields", makeElement());
+  const tokens = Array.from({ length: 10 }, (_, index) => ({ name: `Token ${index}`, symbol: String(index) }));
+  const context = {
+    $: id => elements.get(id), document: { createElement: makeElement, createTextNode: value => value },
+    playerValues: [{ name: "Ada", tokenIndex: 0 }, { name: "Pip", tokenIndex: 1 }, { name: "Max", tokenIndex: 2 }],
+    hostSelected: true, window: { StoryBridgeBoard: { tokensForAudience: () => tokens } },
+  };
+  vm.runInNewContext(extract("  function renderPlayerFields()", "  function getPlayers()") +
+    "\nthis.renderPlayerFields = renderPlayerFields;", context);
+  context.renderPlayerFields();
+  assert.equal(elements.get("game-player-token-0").children.length, 10);
+  elements.get("game-player-token-0").change({ target: { value: "1" } });
+  assert.deepEqual(Array.from(context.playerValues, player => player.tokenIndex), [1, 0, 2]);
+  assert.equal(elements.get("game-player-host").checked, true);
+  elements.get("game-player-token-0").change({ target: { value: "2" } });
+  elements.get("game-player-count").value = "3";
+  context.renderPlayerFields();
+  assert.equal(new Set(Array.from(context.playerValues, player => player.tokenIndex)).size, 3);
+  assert.equal(elements.get("game-player-name-0").value, "Ada");
 });
 
 test("special stone placement has the requested counts without overlap or finish stones", () => {

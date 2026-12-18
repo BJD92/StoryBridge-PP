@@ -20,7 +20,7 @@
   var openVersion = 0;
   var hostSelected = false;
   var hostPlayerCode = "";
-  var playerValues = [{ name: "", gender: "girl" }, { name: "", gender: "girl" }];
+  var playerValues = [{ name: "", tokenIndex: 0 }, { name: "", tokenIndex: 1 }];
   var characterSelectionKey = "";
   var characterPictures = [];
   var playerStatuses = [];
@@ -235,7 +235,15 @@
       "Adults (16+): Easy is gentle, Medium is moderate, Hard is more demanding." :
       "Children: Easy ages 5–9, Medium ages 10–12, Hard ages 13–15. These are guides, not limits.";
     if (!Number.isInteger(count) || count < 2 || count > 10) throw new Error("Choose 2–10 players.");
-    while (playerValues.length < count) playerValues.push({ name: "", gender: "girl" });
+    while (playerValues.length < count) playerValues.push({ name: "", tokenIndex: playerValues.length });
+    var tokens = window.StoryBridgeBoard.tokensForAudience(adult ? "adult" : "children");
+    var used = new Set();
+    playerValues.slice(0, count).forEach(function (player) {
+      if (!Number.isInteger(player.tokenIndex) || player.tokenIndex < 0 || player.tokenIndex >= tokens.length || used.has(player.tokenIndex)) {
+        player.tokenIndex = tokens.findIndex(function (_token, index) { return !used.has(index); });
+      }
+      used.add(player.tokenIndex);
+    });
     var fields = $("game-player-fields");
     fields.replaceChildren();
     for (var index = 0; index < count; index++) {
@@ -258,25 +266,42 @@
         return function (event) { playerValues[slot].name = event.target.value; };
       }(index));
       nameField.append(nameLabel, name);
-      var appearanceField = document.createElement("div");
-      var appearanceLabel = document.createElement("label");
-      appearanceLabel.className = "field-label";
-      appearanceLabel.htmlFor = "game-player-appearance-" + index;
-      appearanceLabel.textContent = "Player " + (index + 1) + " appearance";
-      var appearance = document.createElement("select");
-      appearance.id = appearanceLabel.htmlFor;
-      [["girl", adult ? "Woman" : "Girl"], ["boy", adult ? "Man" : "Boy"]].forEach(function (choice) {
+      var tokenField = document.createElement("div");
+      var tokenLabel = document.createElement("label");
+      tokenLabel.className = "field-label";
+      tokenLabel.htmlFor = "game-player-token-" + index;
+      tokenLabel.textContent = "Player " + (index + 1) + " token";
+      var tokenRow = document.createElement("div");
+      tokenRow.className = "game-token-row";
+      var preview = document.createElement("span");
+      preview.className = "game-token-preview";
+      preview.setAttribute("aria-hidden", "true");
+      preview.textContent = tokens[playerValues[index].tokenIndex].symbol;
+      var token = document.createElement("select");
+      token.id = tokenLabel.htmlFor;
+      tokens.forEach(function (choice, tokenIndex) {
         var option = document.createElement("option");
-        option.value = choice[0];
-        option.textContent = choice[1];
-        appearance.appendChild(option);
+        option.value = String(tokenIndex);
+        option.textContent = choice.symbol + " " + choice.name;
+        token.appendChild(option);
       });
-      appearance.value = playerValues[index].gender;
-      appearance.addEventListener("change", function (slot) {
-        return function (event) { playerValues[slot].gender = event.target.value; };
+      token.value = String(playerValues[index].tokenIndex);
+      token.addEventListener("change", function (slot) {
+        return function (event) {
+          var selected = Number(event.target.value);
+          var previous = playerValues[slot].tokenIndex;
+          var other = playerValues.slice(0, count).findIndex(function (player, playerIndex) {
+            return playerIndex !== slot && player.tokenIndex === selected;
+          });
+          if (other !== -1) playerValues[other].tokenIndex = previous;
+          playerValues[slot].tokenIndex = selected;
+          renderPlayerFields();
+          $("game-player-token-" + slot).focus();
+        };
       }(index));
-      appearanceField.append(appearanceLabel, appearance);
-      row.append(nameField, appearanceField);
+      tokenRow.append(preview, token);
+      tokenField.append(tokenLabel, tokenRow);
+      row.append(nameField, tokenField);
       if (index === 0) {
         var hostLabel = document.createElement("label");
         hostLabel.className = "game-host-player-choice";
@@ -299,16 +324,18 @@
     }
     var players = playerValues.slice(0, count).map(function (_player, slot) {
       var name = $("game-player-name-" + slot).value.trim();
-      var gender = $("game-player-appearance-" + slot).value;
-      if (!name || name.length > 24 || !["girl", "boy"].includes(gender)) {
-        throw new Error("Enter a name of 1–24 characters and choose an appearance for every player.");
+      var choice = $("game-player-token-" + slot).value;
+      if (!name || name.length > 24 || !/^[0-9]$/.test(choice)) {
+        throw new Error("Enter a name of 1–24 characters and choose a token for every player.");
       }
-      var appearance = audience === "adult" ? (gender === "girl" ? "woman" : "man") : gender;
-      return { name: name, appearance: appearance, slot: slot, token: window.StoryBridge.makeToken(),
+      return { name: name, tokenIndex: Number(choice), slot: slot, token: window.StoryBridge.makeToken(),
         host: slot === 0 && $("game-player-host").checked };
     });
     if (new Set(players.map(function (player) { return player.name.toLocaleLowerCase(); })).size !== players.length) {
       throw new Error("Each player needs a different name so their codes are easy to tell apart.");
+    }
+    if (new Set(players.map(function (player) { return player.tokenIndex; })).size !== players.length) {
+      throw new Error("Choose a different token for every player.");
     }
     return players;
   }
@@ -518,7 +545,7 @@
     $("game-host-players").replaceChildren();
     state.players.forEach(function (player, index) {
       var item = document.createElement("li");
-      item.textContent = window.StoryBridgeBoard.playerLabel(player, index, state.theme, state.characterSlots) + " · Stone " + player.position + " · " + player.points + " points";
+      item.textContent = window.StoryBridgeBoard.playerLabel(player, index, state.theme, state.characterSlots, state.tokenSet, state.tokenSlots) + " · Stone " + player.position + " · " + player.points + " points";
       $("game-host-players").appendChild(item);
     });
     renderCharacterSelection(state);
@@ -650,7 +677,7 @@
       $("game-settings").open = true;
       throw new Error("Enter a story concept of up to 400 characters.");
     }
-    message("Preparing the map, cards and ten character pictures. This can take a while...");
+    message("Preparing the map and cards. This can take a while...");
     var id = current.id;
     var audience = current.state.audience || $("game-audience").value;
     var difficulty = current.state.difficulty || $("game-difficulty").value;
@@ -708,17 +735,17 @@
       var draft = { id: window.StoryBridge.makeUuid(), players: players };
       window.localStorage.setItem(draftKey, JSON.stringify(draft));
       var people = await Promise.all(draft.players.map(async function (player) {
-        return { name: player.name, appearance: player.appearance, token_hash: await window.StoryBridge.hashToken(player.token) };
+        return { name: player.name, token_index: player.tokenIndex, token_hash: await window.StoryBridge.hashToken(player.token) };
       }));
       message("Creating your game...");
-      var result = await client.rpc("game_create_long_configured", {
+      var result = await client.rpc("game_create_token_configured", {
         p_session_id: draft.id, p_board_size: size, p_players: people, p_card_stones: stones.cards,
         p_challenge_stones: stones.challenges,
         p_audience: audience, p_difficulty: difficulty
       });
       if (result.error && result.error.code === "PGRST202") {
         window.localStorage.removeItem(draftKey);
-        throw new Error("The Game Mode long-board database upgrade is not installed yet.");
+        throw new Error("The Game Mode fixed-token database upgrade is not installed yet.");
       }
       if (result.error || result.data !== draft.id) {
         $("game-recovery").classList.remove("hidden");

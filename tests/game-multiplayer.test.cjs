@@ -79,6 +79,9 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
   const charactersUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-characters-upgrade.sql"), "utf8");
   await db.exec(charactersUpgrade);
   await db.exec(charactersUpgrade);
+  const tokensUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-fixed-tokens-upgrade.sql"), "utf8");
+  await db.exec(tokensUpgrade);
+  await db.exec(tokensUpgrade);
   await identity("authenticated", owner);
 
   await t.test("configured games save player appearances and difficulty without changing old games", async () => {
@@ -170,8 +173,8 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
               [args.p_session_id, args.p_parent_id, args.p_generation_id, args.p_slot, args.p_image_base64]);
             return new Response(null, { status: 204 });
           }
-          if (url.endsWith("/game_store_generated_v4")) {
-            await one("select public.game_store_generated_v4($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
+          if (url.endsWith("/game_store_generated_tokens")) {
+            await one("select public.game_store_generated_tokens($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
               [args.p_session_id, args.p_parent_id, args.p_generation_id, JSON.stringify(args.p_theme),
                 JSON.stringify(args.p_cards), args.p_map_base64, args.p_stone_base64]);
             return new Response(null, { status: 204 });
@@ -204,6 +207,20 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     assert.equal(prepared.status, 200);
     await db.exec("reset role");
     assert.equal((await one("select jsonb_array_length(cards)::int as count from public.game_sessions where id=$1", [id])).count, 20);
+    assert.equal((await one("select count(*)::int as count from public.game_character_assets where session_id=$1", [id])).count, 0);
+    await identity("service_role");
+    const legacyJob = crypto.randomUUID();
+    await one("select public.game_claim_generation($1,$2,$3)", [id, owner, legacyJob]);
+    for (let slot = 0; slot < 10; slot++) {
+      await one("select public.game_stage_character_art($1,$2,$3,$4,$5)", [id, owner, legacyJob, slot, image]);
+    }
+    await one("select public.game_store_generated_v4($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
+      [id, owner, legacyJob, JSON.stringify(characterTheme), JSON.stringify(cards), image, image]);
+    const retryJob = crypto.randomUUID();
+    await one("select public.game_claim_generation($1,$2,$3)", [id, owner, retryJob]);
+    await one("select public.game_store_generated_tokens($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
+      [id, owner, retryJob, JSON.stringify({ ...theme, landscape: "A woodland map" }), JSON.stringify(cards), image, image]);
+    await db.exec("reset role");
     assert.deepEqual((await one("select state from public.game_sessions where id=$1", [id])).state.theme.characters, characters);
     assert.equal((await one("select count(*)::int as count from public.game_character_assets where session_id=$1", [id])).count, 10);
     assert.equal((await one("select count(*)::int as count from public.game_character_staging where session_id=$1", [id])).count, 0);
@@ -222,11 +239,9 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     const mapJob = crypto.randomUUID();
     await one("select public.game_claim_generation($1,$2,$3)", [id, owner, mapJob]);
     await one("select public.game_store_map($1,$2,$3,$4)", [id, owner, mapJob, image]);
-    for (let i = 0; i < 3; i++) {
-      const job = crypto.randomUUID();
-      await one("select public.game_claim_generation($1,$2,$3)", [id, owner, job]);
-      await one("select public.game_release_generation($1,$2)", [id, job]);
-    }
+    const lastJob = crypto.randomUUID();
+    await one("select public.game_claim_generation($1,$2,$3)", [id, owner, lastJob]);
+    await one("select public.game_release_generation($1,$2)", [id, lastJob]);
     await assert.rejects(() => one("select public.game_claim_generation($1,$2,$3)",
       [id, owner, crypto.randomUUID()]), /limit reached/);
     await identity("authenticated", owner);
@@ -590,5 +605,60 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     await one("select public.game_start($1)", [newId]);
     await identity("service_role");
     await assert.rejects(() => one("select public.game_claim_generation($1,$2,$3)", [newId, owner, crypto.randomUUID()]), /not available/);
+  });
+
+  await t.test("fixed tokens are validated before replacing a game and survive preparation", async () => {
+    const newId = crypto.randomUUID();
+    const people = [
+      { name: "Rin", token_index: 7, token_hash: hash("c3".repeat(32)) },
+      { name: "Sol", token_index: 2, token_hash: hash("d4".repeat(32)) },
+    ];
+    const cards = [3, 6, 9, 12, 15, 18];
+    const challenges = [4, 7, 10, 13, 16, 19];
+    const create = "select public.game_create_token_configured($1,$2::jsonb,$3::integer[],$4::integer[],$5,$6,$7)";
+    const args = (players, audience = "children") => [100, JSON.stringify(players), cards, challenges, newId, audience, "medium"];
+    await identity("anon");
+    await assert.rejects(() => one(create, args(people)), /permission denied/);
+    await identity("authenticated", owner);
+    const old = await one("select id from public.game_sessions where parent_id=$1 and not ended", [owner]);
+    for (const invalid of [7, 10, "2", null, -1]) {
+      await assert.rejects(() => one(create, args([people[0], { ...people[1], token_index: invalid }])), /different token/);
+    }
+    assert.equal((await one("select ended from public.game_sessions where id=$1", [old.id])).ended, false);
+    assert.equal((await one(create, args(people, "adult"))).game_create_token_configured, newId);
+    let state = (await one("select state from public.game_sessions where id=$1", [newId])).state;
+    assert.equal(state.tokenSet, "adult-v1");
+    assert.deepEqual(state.tokenSlots, [7, 2]);
+    assert.equal(state.players[0].appearance, undefined);
+    await assert.rejects(() => one("select public.game_assign_character($1,0,1)", [newId]), /Invalid character selection/);
+    await db.exec("reset role");
+    await one("delete from public.game_generation_limits where parent_id=$1", [owner]);
+    await identity("service_role");
+    const job = crypto.randomUUID();
+    const image = Buffer.from([255, 216, 255, 217]).toString("base64");
+    const theme = { title: "Forest", stone: "leaf", palette: "forest", landscape: "A woodland map" };
+    const deck = Array.from({ length: 6 }, () => ({ type: "points", text: "A leaf", amount: 2 }));
+    await one("select public.game_claim_generation($1,$2,$3)", [newId, owner, job]);
+    await one("select public.game_store_generated_tokens($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
+      [newId, owner, job, JSON.stringify(theme), JSON.stringify(deck), image, image]);
+    await identity("authenticated", owner);
+    state = (await one("select state from public.game_sessions where id=$1", [newId])).state;
+    assert.equal(state.tokenSet, "adult-v1");
+    assert.deepEqual(state.tokenSlots, [7, 2]);
+    await one("select public.game_start($1)", [newId]);
+    await identity("anon");
+    const snapshot = (await one("select public.game_player_snapshot($1,$2) as result",
+      ["c3".repeat(32), connectionA])).result.state;
+    assert.equal(snapshot.tokenSet, "adult-v1");
+    assert.deepEqual(snapshot.tokenSlots, [7, 2]);
+    await identity("authenticated", owner);
+    const tenPlayers = Array.from({ length: 10 }, (_, index) => ({
+      name: `Player ${index + 1}`, token_index: 9 - index, token_hash: hash(`token-${index}`),
+    }));
+    const tenId = crypto.randomUUID();
+    await one(create, [100, JSON.stringify(tenPlayers), cards, challenges, tenId, "children", "medium"]);
+    const tenState = (await one("select state from public.game_sessions where id=$1", [tenId])).state;
+    assert.equal(tenState.tokenSet, "children-v1");
+    assert.deepEqual(tenState.tokenSlots, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
   });
 });

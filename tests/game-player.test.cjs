@@ -85,6 +85,28 @@ function player(client, legacy = false, holdReveal = false, holdSteps = false, r
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
+test("fixed tokens stay consistent on the board and scoreboard without loading character art", async () => {
+  for (const [set, expected] of [["children-v1", ["🪁", "🐵"]], ["adult-v1", ["🗝️", "🐺"]]]) {
+    const state = snapshot();
+    state.state.tokenSet = set;
+    state.state.tokenSlots = [7, 2];
+    state.state.players[1].position = 1;
+    const requests = [];
+    const app = player({
+      async rpc(name) { requests.push(name); return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+    });
+    await tick();
+    assert.equal(app.element("game-board-start").children[1].children[0].textContent, expected[0]);
+    assert.equal(app.element("game-stones").children[0].children[0].children[1].children[0].textContent, expected[1]);
+    assert.equal(app.element("game-players").children[0].children[0].textContent, expected[0]);
+    assert.equal(app.element("game-players").children[1].children[0].textContent, expected[1]);
+    assert.equal(requests.includes("game_player_character_art"), false);
+    assert.equal(app.window.StoryBridgeBoard.validCharacters({ ...state.state, tokenSlots: [7, 7] }), false);
+    assert.equal(app.window.StoryBridgeBoard.validCharacters({ ...state.state, tokenSlots: [7, 10] }), false);
+    assert.equal(app.window.StoryBridgeBoard.validCharacters({ ...state.state, tokenSet: "unknown" }), false);
+  }
+});
+
 test("themed pieces identify players consistently on the board and player list", async () => {
   const state = snapshot();
   state.state.theme.pieces = ["🚀", "🛸", "🤖", "👽", "🌙", "⭐", "☄️", "🌈", "🦄", "🐱"];

@@ -5,8 +5,32 @@
   var palettes = ["forest", "ocean", "cosmic", "sunset", "royal"];
   var appearances = { girl: "👧", boy: "👦", woman: "👩", man: "👨" };
   var pieces = ["🦊", "🐼", "🐸", "🐰", "🦁", "🦋", "🐙", "🦄", "🐢", "🐱"];
+  var tokenSets = {
+    "children-v1": [
+      { name: "Fox", symbol: "🦊" }, { name: "Whale", symbol: "🐋" },
+      { name: "Monkey", symbol: "🐵" }, { name: "Otter", symbol: "🦦" },
+      { name: "Elephant", symbol: "🐘" }, { name: "Robot", symbol: "🤖" },
+      { name: "Planet", symbol: "🪐" }, { name: "Kite", symbol: "🪁" },
+      { name: "Toy car", symbol: "🚗" }, { name: "Yo-yo", symbol: "🪀" },
+    ],
+    "adult-v1": [
+      { name: "Compass", symbol: "🧭" }, { name: "Owl", symbol: "🦉" },
+      { name: "Wolf", symbol: "🐺" }, { name: "Mountain", symbol: "⛰️" },
+      { name: "Sailboat", symbol: "⛵" }, { name: "Lantern", symbol: "🏮" },
+      { name: "Telescope", symbol: "🔭" }, { name: "Key", symbol: "🗝️" },
+      { name: "Globe", symbol: "🌍" }, { name: "Horse", symbol: "🐎" },
+    ],
+  };
 
-  function playerLabel(player, slot, theme, characterSlots) {
+  function tokensForAudience(audience) {
+    var tokens = tokenSets[audience + "-v1"];
+    return tokens ? tokens.map(function (token) { return { name: token.name, symbol: token.symbol }; }) : [];
+  }
+
+  function playerLabel(player, slot, theme, characterSlots, tokenSet, tokenSlots) {
+    if (tokenSet && tokenSets[tokenSet] && Array.isArray(tokenSlots)) {
+      return tokenSets[tokenSet][tokenSlots[slot]].symbol + " " + player.name;
+    }
     if (theme && Array.isArray(theme.characters) && Array.isArray(characterSlots)) {
       return player.name + " · " + theme.characters[characterSlots[slot]];
     }
@@ -19,7 +43,9 @@
     var theme = state.theme;
     var piece = document.createElement("span");
     piece.className = "game-piece";
-    if (theme.characters) {
+    if (state.tokenSet) {
+      piece.textContent = tokenSets[state.tokenSet][state.tokenSlots[slot]].symbol;
+    } else if (theme.characters) {
       var index = state.characterSlots[slot];
       piece.className += " game-character-piece";
       piece.textContent = Array.from(theme.characters[index])[0];
@@ -29,7 +55,7 @@
       piece.textContent = theme.pieces ? theme.pieces[slot] : pieces[slot];
     }
     piece.title = player.name;
-    piece.setAttribute("aria-label", playerLabel(player, slot, theme, state.characterSlots));
+    piece.setAttribute("aria-label", playerLabel(player, slot, theme, state.characterSlots, state.tokenSet, state.tokenSlots));
     return piece;
   }
 
@@ -52,6 +78,12 @@
   }
 
   function validCharacters(state) {
+    if (state.tokenSet !== undefined || state.tokenSlots !== undefined) {
+      return Object.prototype.hasOwnProperty.call(tokenSets, state.tokenSet) && Array.isArray(state.tokenSlots) &&
+        state.tokenSlots.length === state.players.length &&
+        state.tokenSlots.every(function (index) { return Number.isInteger(index) && index >= 0 && index < 10; }) &&
+        new Set(state.tokenSlots).size === state.tokenSlots.length;
+    }
     if (!state.theme.characters) return true;
     return Array.isArray(state.characterSlots) && state.characterSlots.length === state.players.length &&
       state.characterSlots.every(function (index) { return Number.isInteger(index) && index >= 0 && index < 10; }) &&
@@ -127,7 +159,7 @@
       tile.setAttribute("aria-label", "Stone " + stone + (stone === state.boardSize ? ", finish" : "") +
         (isCard ? ", card" : isChallenge ? ", challenge" : "") +
         (players.length ? ", " + players.map(function (entry) {
-          return playerLabel(entry.player, entry.slot, state.theme, state.characterSlots);
+          return playerLabel(entry.player, entry.slot, state.theme, state.characterSlots, state.tokenSet, state.tokenSlots);
         }).join(", ") : ""));
       tile.appendChild(marker);
       stones.appendChild(tile);
@@ -410,6 +442,6 @@
   }
 
   window.StoryBridgeBoard = { validTheme: validTheme, validCharacters: validCharacters, createCharacterArt: createCharacterArt,
-    render: render, playerLabel: playerLabel, createPiece: createPiece,
+    render: render, playerLabel: playerLabel, createPiece: createPiece, tokensForAudience: tokensForAudience,
     createCamera: createCamera, createPlayback: createPlayback, createNotices: createNotices };
 }());

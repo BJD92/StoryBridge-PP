@@ -5,8 +5,7 @@
 .game-player-eyebrow { margin: 0; color: #ffe28a; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .game-player-page #game-status:empty, .game-player-page #game-event:empty,
 .game-player-page #game-map-message:empty, .game-player-page #game-character-message:empty { display: none; }
-.game-player-page .game-player-panel > details { color: #e6e5ff; font-size: 14px; }
-.game-player-page .game-player-panel > details summary { cursor: pointer; font-weight: 700; }
+.game-help-button { min-height: 44px; margin: 0 0 4px; }
 .game-player-page .game-player-panel > .tiny-note { margin: 8px 0 18px; }
 .game-play-layout { display: grid; grid-template-columns: minmax(220px, .65fr) minmax(0, 1.35fr); gap: clamp(16px, 2vw, 30px); align-items: start; }
 .game-play-info, .game-play-board { min-width: 0; }
@@ -14,12 +13,18 @@
 .game-player-page .game-play-info h2 { color: #fff3b3; font: 700 clamp(21px, 2.2vw, 27px)/1.2 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; }
 .game-player-page .game-play-board h2 { font-size: 16px; }
 .game-player-page .game-play-board > .tiny-note { margin: 6px 0 10px; }
+.game-map-guide { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0; color: #f0edff; font-size: 12px; line-height: 1.4; }
+.game-map-guide span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid #8277b7; border-radius: 12px; background: #30245f; }
+.game-map-guide b { color: #ffda7a; font-size: 16px; }
+.game-map-guide span:nth-child(2) b { color: #75e9ff; }
 .game-play-info > h2:first-child, .game-play-board > h2:first-child { margin-top: 0; }
 .game-turn { color: #ffe09a; font-size: 1.2rem; font-weight: 700; }
 .game-player-page .game-turn { margin: 16px 0 8px; }
 .game-player-page #game-event { color: #f0edff; line-height: 1.5; overflow-wrap: anywhere; }
 .game-your-score { color: #b6f9ed; font-weight: 750; line-height: 1.4; }
 .game-player-page .game-play-info .game-controls .button { flex: 1 1 100%; }
+.game-player-page .game-play-info .game-controls #game-roll { flex: 0 0 auto; display: inline-flex; flex-direction: column; width: 140px; min-height: 140px; aspect-ratio: 1; padding: 12px; border: 2px solid #f3d9ff; border-radius: 22px; box-shadow: 0 8px 20px #140b3580; }
+.game-roll-picture { width: 64px; height: 64px; filter: drop-shadow(0 3px 4px #39177866); }
 .game-controls { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
 .game-controls .button { min-height: 48px; }
 .game-notice { width: min(90vw, 520px); max-height: 85vh; overflow: auto; padding: 28px; border: 2px solid #ffe09a; border-radius: 22px; background: #312654; color: #fff; box-shadow: 0 16px 60px #000b; }

@@ -8,14 +8,14 @@
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=private-images2">
   <link rel="stylesheet" href="game-player.css?v=characters1">
-  <link rel="stylesheet" href="game-host.css?v=studio2">
+  <link rel="stylesheet" href="game-host.css?v=tokens1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/common.js?v=code-only1" defer></script>
-  <script src="js/game-board.js?v=characters1" defer></script>
-  <script src="js/game-host.js?v=studio2" defer></script>
+  <script src="js/game-board.js?v=tokens1" defer></script>
+  <script src="js/game-host.js?v=tokens1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar game-host-header">
@@ -73,19 +73,19 @@
         <div class="field"><label class="field-label" for="game-difficulty">Challenge difficulty <small id="game-difficulty-guide">Children: Easy ages 5–9, Medium ages 10–12, Hard ages 13–15. These are guides, not limits.</small></label>
           <select id="game-difficulty" aria-describedby="game-difficulty-guide"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></div>
         <h2 class="setup-step-heading">2. Add your players</h2>
-        <p class="setup-step-note">Choose a name and an appearance for every player. You can assign their themed characters after preparation. To play along, select the Game Master option for Player 1.</p>
+        <p class="setup-step-note">Choose a name and a different token for every player before creating the game. To play along, select the Game Master option for Player 1.</p>
         <section class="game-player-setup" aria-labelledby="game-players-title">
           <h3 id="game-players-title">Who is playing?</h3>
           <div class="field"><label class="field-label" for="game-player-count">Number of players <small>Each player gets a private code. Multiplayer is 2 to 10 players.</small></label>
             <select id="game-player-count"><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></div>
           <div id="game-player-fields"></div>
-          <p class="tiny-note">Use different first names or nicknames. Names and appearances are not sent to OpenAI.</p>
+          <p class="tiny-note">Use different first names or nicknames. Choosing a token already in use swaps the two players' tokens. Names and tokens are not sent to OpenAI.</p>
         </section>
         <h2 class="setup-step-heading">3. Describe your adventure</h2>
         <p class="setup-step-note">Give the AI a starting idea for the board and challenges.</p>
         <div class="field"><label class="field-label" for="game-concept">What's the adventure about? <small>One sentence is plenty</small></label>
           <textarea id="game-concept" rows="3" maxlength="400" required placeholder="A moonlit forest where a dragon has lost a glowing stone"></textarea>
-          <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Preparation may retry text generation once and requests up to twelve images: a map, a stone and ten characters. This can take longer and incur charges, including if it fails. Up to six preparations or map regenerations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-18.2&amp;from=studio" target="_blank" rel="noopener noreferrer">Terms &amp; Privacy</a></p></div>
+          <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Preparation may retry text generation once and requests up to two images: a map and a stone. It may incur charges, including if it fails. Up to six preparations or map regenerations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-18.3&amp;from=studio" target="_blank" rel="noopener noreferrer">Terms &amp; Privacy</a></p></div>
         <h2 class="setup-step-heading">4. Choose your board</h2>
         <p class="setup-step-note">Choose the length and how many special stones appear on the board.</p>
         <div class="field"><label class="field-label" for="game-size">Stepping stones</label>
@@ -113,7 +113,7 @@
         <div class="panel-heading">
           <div><h2 id="game-panel-title">Active adventure</h2><p class="subcopy">Guide the game and invite your players.</p></div>
         </div>
-        <p class="play-flow">Preview the board and choose characters before starting. During play, follow each turn and help your players with challenges.</p>
+        <p class="play-flow">Preview the board before starting. During play, follow each turn and help your players with challenges.</p>
         <section class="stage-card game-stage-card" aria-labelledby="game-management-title">
           <span class="stage-chapter">GAME MODE</span>
           <strong class="stage-title" id="game-management-title">Your game</strong>

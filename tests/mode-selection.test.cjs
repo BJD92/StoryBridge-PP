@@ -40,7 +40,7 @@ test("sign-in offers a mode choice without interrupting an already selected Stor
   assert.equal(element("studio").hidden, true);
   const html = fs.readFileSync(path.join(__dirname, "..", "host.html"), "utf8");
   assert.match(html, /id="choose-story-mode"/);
-  assert.match(html, /href="game-host\.html">Game Mode \(In Development\)<\/a>/);
+  assert.match(html, /href="game-host\.html">Game Mode<\/a>/);
 });
 
 test("active-session lookup uses only the requested mode and reads every page", async () => {
@@ -176,6 +176,7 @@ function modeSwitcher(mode, options = {}) {
     showError(error) { messages.push(error.message); }, loadActiveSessions() {},
     async loadList() {},
     async finishGame(id) { ended.push(id); return options.fail !== id; },
+    async confirmGame() { confirms++; return options.confirm !== false; },
     console: { error() {} },
     window: {
       confirm() { confirms++; return options.confirm !== false; },

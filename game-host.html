@@ -7,15 +7,15 @@
   <title>StoryBridge - Game Master Board Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=private-images2">
-  <link rel="stylesheet" href="game-player.css?v=characters1">
-  <link rel="stylesheet" href="game-host.css?v=tokens1">
+  <link rel="stylesheet" href="game-player.css?v=engagement10">
+  <link rel="stylesheet" href="game-host.css?v=dialogs1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/common.js?v=code-only1" defer></script>
-  <script src="js/game-board.js?v=tokens1" defer></script>
-  <script src="js/game-host.js?v=tokens1" defer></script>
+  <script src="js/game-board.js?v=engagement1" defer></script>
+  <script src="js/game-host.js?v=card-deck1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar game-host-header">
@@ -49,6 +49,14 @@
   <dialog class="reference-dialog" id="reference-dialog" aria-labelledby="reference-title">
     <header class="reference-header"><h2 id="reference-title"></h2><button class="button button-outline" id="reference-back" type="button">← Back to Game Master Studio</button></header>
     <iframe id="reference-frame" title="Reference page"></iframe>
+  </dialog>
+  <dialog id="game-confirm" class="game-confirm" aria-labelledby="game-confirm-title" aria-describedby="game-confirm-message">
+    <h2 id="game-confirm-title"></h2>
+    <p id="game-confirm-message"></p>
+    <form method="dialog" class="game-confirm-actions">
+      <button class="button button-outline" value="cancel" autofocus>Cancel</button>
+      <button class="button button-primary" id="game-confirm-accept" value="confirm">Continue</button>
+    </form>
   </dialog>
   <main class="page-main game-host-main">
     <div class="game-heading">
@@ -164,7 +172,7 @@
             <img id="host-board-map" alt="" aria-hidden="true">
             <svg id="host-board-path" class="game-board-path" aria-hidden="true" focusable="false" preserveAspectRatio="none"><path></path></svg>
             <ol id="host-board-stones" class="game-stones" aria-label="Game board stepping stones"></ol>
-            <div id="host-board-start" class="game-board-start" aria-label="Players at the start"></div>
+            <div id="host-board-start" class="game-board-start" role="group" aria-label="Players at the start"></div>
           </div>
         </div>
         <div class="game-map-controls hidden" id="host-map-controls">

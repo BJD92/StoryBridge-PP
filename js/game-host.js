@@ -43,6 +43,22 @@
     return client.rpc("game_host_character_art", { p_session_id: sessionId, p_slot: index });
   }, updateCharacterPictures);
 
+  function confirmGame(title, text, action) {
+    var dialog = $("game-confirm");
+    if (typeof dialog.showModal !== "function") return Promise.resolve(window.confirm(text));
+    if (dialog.open) return Promise.resolve(false);
+    $("game-confirm-title").textContent = title;
+    $("game-confirm-message").textContent = text;
+    $("game-confirm-accept").textContent = action;
+    dialog.returnValue = "";
+    return new Promise(function (resolve) {
+      function closed() { resolve(dialog.returnValue === "confirm"); }
+      dialog.addEventListener("close", closed, { once: true });
+      try { dialog.showModal(); }
+      catch (error) { dialog.removeEventListener("close", closed); showError(error); resolve(false); }
+    });
+  }
+
   function updateCharacterPictures() {
     characterPictures.forEach(function (image, index) {
       var source = characterArt.get(index);
@@ -653,7 +669,7 @@
         }
       });
       release.addEventListener("click", async function () {
-        if (!window.confirm("Release " + player.name + "'s current connection?")) return;
+        if (!await confirmGame("Release connection?", "Release " + player.name + "'s current connection?", "Release")) return;
         release.disabled = true;
         try {
           var result = await client.rpc("game_release_player_connection", { p_session_id: sessionId, p_slot: player.slot });
@@ -729,9 +745,9 @@
       var stones = specialStones(size, Number($("game-card-count").value), Number($("game-challenge-count").value));
       if (readDraft()) throw new Error("Recover or discard the previous creation first.");
       var players = getPlayers();
-      if (!window.confirm("Creating a game ends your existing games for everyone and removes their maps, cards and player credentials, even if preparation fails. Continue?")) return;
-      var previousGames = listedGameIds.slice();
       setBusy(true);
+      if (!await confirmGame("Create a new game?", "Creating a game ends your existing games for everyone and removes their maps, cards and player credentials, even if preparation fails.", "Create game")) return;
+      var previousGames = listedGameIds.slice();
       var draft = { id: window.StoryBridge.makeUuid(), players: players };
       window.localStorage.setItem(draftKey, JSON.stringify(draft));
       var people = await Promise.all(draft.players.map(async function (player) {
@@ -776,7 +792,9 @@
   });
   $("game-regenerate-map").addEventListener("click", async function () {
     if (busy || !current || current.state.phase !== "setup" || !current.state.theme) return;
-    if (!window.confirm("Generate a new map image? This uses AI and may incur charges. The cards and stone artwork will stay the same.")) return;
+    var id = current.id;
+    if (!await confirmGame("Generate a new map?", "This uses AI and may incur charges. The cards and stone artwork will stay the same.", "Generate map")) return;
+    if (busy || !current || current.id !== id || current.state.phase !== "setup") return;
     setBusy(true);
     try {
       message("Generating a new map image...");
@@ -795,7 +813,13 @@
       if (!player || !player.host) throw new Error("The host player is not available in this browser.");
       window.sessionStorage.setItem("storybridge.host-player", current.id);
       var saved = window.StoryBridge.readCodePlayer(false);
-      if (hostPlayerCode && (!saved || saved.mode !== "game" || saved.token !== player.token)) {
+      if (saved && saved.mode === "game" && saved.token === player.token) {
+        window.sessionStorage.removeItem("storybridge.host-join-code");
+        window.StoryBridge.activateCodePlayer(saved);
+        window.location.assign("game-player.html");
+        return;
+      }
+      if (hostPlayerCode) {
         window.sessionStorage.setItem("storybridge.host-join-code", hostPlayerCode);
       }
       else window.sessionStorage.removeItem("storybridge.host-join-code");
@@ -829,7 +853,10 @@
     } catch (error) { showError(error); } finally { setBusy(false); }
   });
   $("game-skip").addEventListener("click", async function () {
-    if (busy || !current || !window.confirm("Skip the current player's turn?")) return;
+    if (busy || !current) return;
+    var id = current.id;
+    if (!await confirmGame("Skip this turn?", "Skip the current player's turn?", "Skip turn")) return;
+    if (busy || !current || current.id !== id) return;
     setBusy(true);
     try {
       var result = await client.rpc("game_host_skip_turn", { p_session_id: current.id });
@@ -874,7 +901,9 @@
     }
   }
   async function endGame(id) {
-    if (busy || !id || !window.confirm("End this game for everyone and remove its map and player credentials?")) return;
+    if (busy || !id) return;
+    if (!await confirmGame("End this game?", "End this game for everyone and remove its map and player credentials?", "End game")) return;
+    if (busy) return;
     setBusy(true);
     try {
       var storageCleared = await finishGame(id);
@@ -888,8 +917,8 @@
     setBusy(true);
     try {
       var sessions = await window.StoryBridge.activeModeSessions(client, "game", user.id);
-      if (sessions.length && !window.confirm("Returning to game mode selection will end all " + sessions.length +
-          " active Game Mode game(s) for everyone and remove their maps, cards and player credentials. Continue?")) return;
+      if (sessions.length && !await confirmGame("Return to mode selection?", "Returning to game mode selection will end all " + sessions.length +
+          " active Game Mode game(s) for everyone and remove their maps, cards and player credentials.", "End games and return")) return;
       for (var session of sessions) {
         if (!await finishGame(session.id)) {
           throw new Error("A game ended, but its saved links couldn't be cleared from this browser.");
@@ -911,9 +940,9 @@
     setBusy(true);
     try { await recoverDraft(); } catch (error) { showError(error); } finally { setBusy(false); }
   });
-  $("game-discard-draft").addEventListener("click", function () {
-    if (!window.confirm("Discard the saved creation details? If a game was created, its player credentials cannot be recovered from this browser.")) return;
+  $("game-discard-draft").addEventListener("click", async function () {
     try {
+      if (!await confirmGame("Discard creation details?", "If a game was created, its player credentials cannot be recovered from this browser.", "Discard details")) return;
       window.localStorage.removeItem(draftKey);
       $("game-recovery").classList.add("hidden");
       setBusy(false);
@@ -945,6 +974,12 @@
     window.location.assign("host.html");
   }
   $("game-return-modes").addEventListener("click", returnToModes);
+  $("game-confirm").addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      $("game-confirm").close();
+    }
+  });
   $("game-reset-fields").addEventListener("click", function () {
     if (busy) return;
     $("game-concept").value = "";

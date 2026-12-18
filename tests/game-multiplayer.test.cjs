@@ -82,6 +82,9 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
   const tokensUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-fixed-tokens-upgrade.sql"), "utf8");
   await db.exec(tokensUpgrade);
   await db.exec(tokensUpgrade);
+  const cardRevealUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-card-reveal-upgrade.sql"), "utf8");
+  await db.exec(cardRevealUpgrade);
+  await db.exec(cardRevealUpgrade);
   await identity("authenticated", owner);
 
   await t.test("configured games save player appearances and difficulty without changing old games", async () => {
@@ -374,8 +377,10 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     await identity("service_role");
     const { createTurnHandler } = await import("../supabase/functions/game-ai/turn-handler.mjs");
     const revision = (await one("select public.game_turn_context($1,$2) as result", [tokenA, connectionA])).result.revision;
+    let clock = Date.now() + 10000;
     const handler = createTurnHandler({
       url: "https://example.test", serviceKey: "test-key", randomInt: n => n === 6 ? 2 : 0,
+      now: () => clock,
       fetchImpl: async (url, options) => {
         const args = JSON.parse(options.body);
         try {
@@ -412,7 +417,19 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     assert.equal((await call(tokenB, connectionB, revision + 1, { type: "answer", answer: 1 })).status, 409);
     const answered = await call(tokenA, connectionA, revision + 1, { type: "answer", answer: 1 });
     assert.equal(answered.status, 200);
-    assert.equal((await answered.json()).state.players[0].points, 2);
+    const answerResult = await answered.json();
+    assert.equal(answerResult.state.players[0].points, 2);
+    assert.equal(answerResult.state.turnReadyAt, clock + 3000);
+    clock += 2999;
+    const tooEarly = await call(tokenB, connectionB, answerResult.revision, { type: "roll" });
+    assert.equal(tooEarly.status, 409);
+    assert.match((await tooEarly.json()).error, /countdown/);
+    assert.equal((await one("select public.game_turn_context($1,$2) as result", [tokenB, connectionB])).result.revision,
+      answerResult.revision);
+    clock++;
+    const ready = await call(tokenB, connectionB, answerResult.revision, { type: "boost" });
+    assert.equal(ready.status, 409);
+    assert.match((await ready.json()).error, /need 6 points/);
     await assert.rejects(() => one("select public.game_commit_turn($1,$2,$3,$4,$5::jsonb)",
       [id, tokenA, connectionA, revision, "{}"]), /Game changed/);
     await identity("authenticated", other);
@@ -427,6 +444,31 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     const insufficient = await call(tokenA, connectionA, updatedRevision, { type: "boost" });
     assert.equal(insufficient.status, 409);
     assert.match((await insufficient.json()).error, /need 6 points/);
+    await db.exec("reset role");
+    await db.query("update public.game_sessions set cards = $2::jsonb where id=$1",
+      [id, JSON.stringify([{ type: "points", text: "A forest gift", amount: 2 }])]);
+    await identity("service_role");
+    const pendingResponse = await call(tokenA, connectionA, updatedRevision, { type: "roll", revealCard: true });
+    assert.equal(pendingResponse.status, 200);
+    const pending = await pendingResponse.json();
+    assert.equal(pending.state.phase, "card");
+    assert.equal(pending.state.lastMove.event, null);
+    assert.equal((await call(tokenB, connectionB, pending.revision, { type: "draw_card" })).status, 409);
+    const drawnResponse = await call(tokenA, connectionA, pending.revision, { type: "draw_card" });
+    assert.equal(drawnResponse.status, 200);
+    const drawn = await drawnResponse.json();
+    assert.equal(drawn.state.lastMove.event, "A forest gift");
+    assert.equal(drawn.state.players[0].points, 4);
+    assert.equal(drawn.state.turnReadyAt, clock + 3000);
+    assert.equal((await call(tokenA, connectionA, pending.revision, { type: "draw_card" })).status, 409);
+    await db.exec("reset role");
+    await db.query("update public.game_sessions set state = state || '{\"phase\":\"card\",\"pendingCard\":0}'::jsonb where id=$1", [id]);
+    await identity("authenticated", owner);
+    await one("select public.game_host_skip_turn($1)", [id]);
+    const skipped = (await one("select state from public.game_sessions where id=$1", [id])).state;
+    assert.equal(skipped.phase, "roll");
+    assert.equal(skipped.pendingCard, undefined);
+    assert.ok(skipped.turnReadyAt >= Date.now() + 2000);
   });
 
   await t.test("one browser owns each connection and the host can release it", async () => {

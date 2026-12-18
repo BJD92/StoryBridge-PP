@@ -104,15 +104,7 @@
       .filter(function (entry) { return entry.player.position === 0; });
     start.replaceChildren();
     start.classList.toggle("hidden", !atStart.length);
-    if (atStart.length) {
-      var startLabel = document.createElement("strong");
-      startLabel.textContent = "START";
-      start.appendChild(startLabel);
-      var startPieces = document.createElement("span");
-      startPieces.className = "game-start-pieces";
-      addPieces(startPieces, atStart, state);
-      start.appendChild(startPieces);
-    }
+    addPieces(start, atStart, state);
     var xOffsets = [-8, 10, -5, 8, -9, 6, 0, -6];
     var yOffsets = [5, -8, 7, -3, 8, -6, 4, -2];
     var points = [];
@@ -139,9 +131,19 @@
       marker.appendChild(title);
       if (isCard || isChallenge) {
         var symbol = document.createElement("span");
-        symbol.className = "game-stone-symbol";
+        symbol.className = isCard ? "game-stone-symbol" : "game-challenge-symbol";
+        if (isCard && row === rows - 1) symbol.className += " game-stone-symbol-below";
         symbol.setAttribute("aria-hidden", "true");
-        symbol.textContent = isCard ? "🃏" : "!";
+        if (isCard) {
+          var picture = document.createElement("img");
+          picture.src = "images/game-card-deck.svg";
+          picture.alt = "";
+          picture.width = 24;
+          picture.height = 24;
+          symbol.appendChild(picture);
+        } else {
+          symbol.textContent = "!";
+        }
         marker.appendChild(symbol);
       }
       var players = state.players.map(function (player, slot) { return { player: player, slot: slot }; })
@@ -168,6 +170,50 @@
     trail.firstElementChild.setAttribute("d", points.map(function (point, index) {
       return (index ? "L " : "M ") + point[0] + " " + point[1];
     }).join(" "));
+    positionSymbols(stones);
+  }
+
+  function positionSymbols(stones) {
+    if (!stones.querySelectorAll || !stones.parentElement) return;
+    var artwork = stones.parentElement;
+    var board = { left: 0, top: 0, right: artwork.clientWidth, bottom: artwork.clientHeight };
+    if (!artwork.getBoundingClientRect().width) return;
+    function bounds(item) {
+      var outer = artwork.getBoundingClientRect();
+      var box = item.getBoundingClientRect();
+      var scaleX = outer.width / artwork.clientWidth;
+      var scaleY = outer.height / artwork.clientHeight;
+      return {
+        left: (box.left - outer.left) / scaleX, right: (box.right - outer.left) / scaleX,
+        top: (box.top - outer.top) / scaleY, bottom: (box.bottom - outer.top) / scaleY,
+      };
+    }
+    var obstacles = Array.from(artwork.querySelectorAll(".game-stone-marker, .game-piece")).map(bounds);
+    Array.from(stones.querySelectorAll(".game-stone-symbol")).forEach(function (symbol) {
+      var marker = symbol.parentElement;
+      var belowFirst = symbol.classList.contains("game-stone-symbol-below");
+      var placed = false;
+      for (var gap = 6; gap <= 180 && !placed; gap += 6) {
+        for (var attempt = 0; attempt < 10; attempt++) {
+          var side = attempt % 2;
+          var offset = [0, -18, 18, -30, 30][Math.floor(attempt / 2)];
+          var below = side === 0 ? belowFirst : !belowFirst;
+          symbol.style.left = "calc(50% + " + offset + "px)";
+          symbol.style.top = below ? marker.clientHeight + gap + "px" : -symbol.offsetHeight - gap + "px";
+          symbol.style.bottom = "auto";
+          var box = bounds(symbol);
+          if (box.left < board.left || box.right > board.right || box.top < board.top || box.bottom > board.bottom) continue;
+          if (obstacles.some(function (other) {
+            return box.left < other.right + 2 && box.right > other.left - 2 &&
+              box.top < other.bottom + 2 && box.bottom > other.top - 2;
+          })) continue;
+          obstacles.push(box);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) console.warn("Could not find clear space for the symbol on " + marker.parentElement.getAttribute("aria-label"));
+    });
   }
 
   function createCharacterArt(board, fetchImage, onUpdate) {
@@ -233,7 +279,7 @@
     };
   }
 
-  function createCamera(viewport, board, stones, fullButton, followButton) {
+  function createCamera(viewport, board, stones, fullButton, followButton, options) {
     var seen = null;
     var latest = null;
     var following = false;
@@ -244,6 +290,7 @@
       if (!width || !height) return;
       var fit = Math.min(width / 1200, height / 800);
       var scale = following && latest ? fit * 2.5 : fit;
+      if (following && latest && options && options.fillFocus) scale = Math.max(scale, width / 1200, height / 800);
       var x = (width - 1200 * scale) / 2;
       var y = (height - 800 * scale) / 2;
       if (following && latest) {
@@ -376,7 +423,7 @@
     };
   }
 
-  function createNotices(onAnswer) {
+  function createNotices(onAnswer, onNotice) {
     var dialog = document.getElementById("game-notice");
     var title = document.getElementById("game-notice-title");
     var text = document.getElementById("game-notice-text");
@@ -390,16 +437,24 @@
       active = "";
     }
     document.getElementById("game-notice-close").addEventListener("click", close);
-    dialog.addEventListener("close", function () { if (!dialog.open) active = ""; });
+    dialog.addEventListener("close", function () {
+      if (!dialog.open) {
+        active = "";
+        if (onNotice) onNotice(null);
+      }
+    });
     reopen.addEventListener("click", function () {
       if (!dialog.open) dialog.showModal();
       active = "challenge";
+      if (onNotice) onNotice({ text: text.textContent + " Choices: " +
+        Array.from(answers.children).map(function (button) { return button.textContent; }).join(". ") });
     });
     return {
       update: function (state, isNew, canAnswer) {
         var challenge = state.phase === "challenge" && state.challenge;
         reopen.classList.toggle("hidden", !challenge);
         if (challenge) {
+          dialog.classList.remove("is-adventure-card");
           var key = "challenge:" + (state.lastMove && state.lastMove.number || challenge.text);
           if (active && active !== "challenge") close();
           title.textContent = "Challenge";
@@ -418,6 +473,7 @@
             seen = key;
             active = "challenge";
             if (!dialog.open) dialog.showModal();
+            if (onNotice) onNotice({ text: challenge.text + " Choices: " + challenge.answers.join(". ") });
           }
         } else {
           if (active === "challenge") close();
@@ -426,11 +482,13 @@
           if (move && move.kind === "card" && typeof move.event === "string" && seen !== cardKey &&
               (isNew || (typeof state.lastEvent === "string" && state.lastEvent.indexOf(move.event) !== -1))) {
             seen = cardKey;
+            dialog.classList.add("is-adventure-card");
             title.textContent = "Adventure card";
             text.textContent = move.event;
             answers.replaceChildren();
             active = "card";
             if (!dialog.open) dialog.showModal();
+            if (onNotice) onNotice({ text: move.event });
           } else if (active === "card" && move && seen !== "card:" + move.number) {
             close();
           }

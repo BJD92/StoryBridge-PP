@@ -126,7 +126,8 @@ test("ending an unprepared game from the list clears its saved creation details"
     busy: false, current: { id: "different" }, openVersion: 0, invitationsFor: "", mapFor: "",
     setBusy(value) { busy = value; }, tokenKey: id => "storybridge.game-tokens." + id, draftKey: "draft",
     readDraft: () => JSON.parse(stored.get("draft") || "null"),
-    window: { confirm: () => true, localStorage: { removeItem: key => stored.delete(key) } },
+    confirmGame: async () => true,
+    window: { localStorage: { removeItem: key => stored.delete(key) } },
     client: { async rpc(_name, args) { ended = args.p_session_id; return { error: null }; } },
     loadList: async () => { loaded = true; }, message() {}, showError(error) { throw error; }, console,
   };
@@ -300,7 +301,7 @@ test("playing as host opens the shared code screen and can resume a code-joined 
         setItem: (key, value) => storage.set(key, value),
         removeItem: key => storage.delete(key),
       },
-      StoryBridge: { readCodePlayer: () => saved },
+      StoryBridge: { readCodePlayer: () => saved, activateCodePlayer: player => storage.set("active", JSON.stringify(player)) },
       location: { assign(url) { this.destination = url; } },
     },
   };
@@ -312,6 +313,41 @@ test("playing as host opens the shared code screen and can resume a code-joined 
   saved = { mode: "game", token };
   handler();
   assert.equal(storage.has("storybridge.host-join-code"), false);
+  assert.equal(context.window.location.destination, "game-player.html");
+  assert.equal(JSON.parse(storage.get("active")).token, token);
+  saved = { mode: "game", token: "cd".repeat(32) };
+  handler();
+  assert.equal(context.window.location.destination, "story.html?join=1");
+  assert.equal(storage.get("storybridge.host-join-code"), "ABCDE-FGHJK");
+});
+
+test("game confirmation dialog accepts or cancels without changing the page", async () => {
+  let closed;
+  const dialog = {
+    open: false, returnValue: "",
+    addEventListener(_name, listener) { closed = listener; },
+    removeEventListener() {},
+    showModal() { this.open = true; },
+    close(value) { this.returnValue = value; this.open = false; closed(); },
+  };
+  const fields = { "game-confirm": dialog, "game-confirm-title": {}, "game-confirm-message": {}, "game-confirm-accept": {} };
+  const context = { $: id => fields[id], window: { confirm: () => false }, showError(error) { throw error; } };
+  vm.runInNewContext(extract("  function confirmGame(", "  function updateCharacterPictures()") +
+    "\nthis.confirmGame = confirmGame;", context);
+  let result = context.confirmGame("Create?", "Existing games end.", "Create");
+  assert.equal(dialog.open, true);
+  assert.equal(fields["game-confirm-message"].textContent, "Existing games end.");
+  assert.equal(await context.confirmGame("Other", "Other", "Continue"), false);
+  dialog.close("cancel");
+  assert.equal(await result, false);
+  result = context.confirmGame("Create?", "Existing games end.", "Create");
+  dialog.close("confirm");
+  assert.equal(await result, true);
+  result = context.confirmGame("Create?", "Existing games end.", "Create");
+  dialog.close("");
+  assert.equal(await result, false);
+  dialog.showModal = undefined;
+  assert.equal(await context.confirmGame("Create?", "Existing games end.", "Create"), false);
 });
 
 test("game invitations display player codes without private links", async () => {
@@ -365,7 +401,8 @@ test("cancelling game replacement leaves the existing game untouched", async () 
   const context = {
     $: id => fields[id], busy: false, listedGameIds: ["existing"],
     readDraft: () => null, getPlayers: () => [{}, {}], specialStones: () => ({ cards: [], challenges: [] }), setBusy() {},
-    window: { confirm: () => false, localStorage: { setItem() { saved = true; } } },
+    confirmGame: async () => false,
+    window: { localStorage: { setItem() { saved = true; } } },
     client: { rpc() { rpcCalled = true; } },
     showError(error) { throw error; },
   };

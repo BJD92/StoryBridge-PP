@@ -14,20 +14,32 @@
   var mapLoading = false;
   var mapLoaded = false;
   var mapFailed = false;
+  var advanceRevision = null;
+  var turnPauseKey = null;
+  var turnPauseUntil = 0;
+  var waitForTurnPlayback = false;
+  var turnPaused = false;
   var camera = window.StoryBridgeBoard.createCamera($("game-board-viewport"), $("game-board"), $("game-stones"),
-    $("game-map-overview"), $("game-map-follow"));
-  var notices = window.StoryBridgeBoard.createNotices(function (answer) { act({ type: "answer", answer: answer }); });
+    $("game-map-overview"), $("game-map-follow"), { fillFocus: true });
+  var effects = window.StoryBridgeGameEffects.create();
+  var notices = window.StoryBridgeBoard.createNotices(function (answer) { act({ type: "answer", answer: answer }); },
+    effects.reveal);
   var playback = window.StoryBridgeBoard.createPlayback($("game-stones"), $("game-board-path"), $("game-board-start"), camera,
     function (state, isNew) {
       if (!current || blocked) return;
       var shownMove = state.lastMove && state.lastMove.number || 0;
       var latestMove = current.state.lastMove && current.state.lastMove.number || 0;
       if (shownMove === latestMove) {
+        effects.update(current.state, current.slot);
+        if (waitForTurnPlayback && state.turnReadyAt === turnPauseKey) {
+          turnPauseUntil = Math.max(turnPauseUntil, Date.now() + 3000);
+          waitForTurnPlayback = false;
+        }
         notices.update(current.state, isNew, connected && !busy && current.state.turn === current.slot);
       }
       updateControls();
     });
-  var characterArt = window.StoryBridgeBoard.createCharacterArt($("game-content"), function (index) {
+  var characterArt = window.StoryBridgeBoard.createCharacterArt($("game-player-panel"), function (index) {
     return client.rpc("game_player_character_art", { p_token: token, p_connection: connection, p_slot: index });
   }, updateCharacterStatus);
 
@@ -57,7 +69,9 @@
       Number.isInteger(value.slot) && value.slot >= 0 && value.slot < state.players.length &&
       Number.isInteger(state.turn) && state.turn >= 0 && state.turn < state.players.length &&
       window.StoryBridgeBoard.validTheme(state.theme) && window.StoryBridgeBoard.validCharacters(state) &&
-      ["roll", "challenge", "finished"].indexOf(state.phase) !== -1 &&
+      ["roll", "challenge", "card", "finished"].indexOf(state.phase) !== -1 &&
+      (state.turnReadyAt === undefined || (Number.isSafeInteger(state.turnReadyAt) && state.turnReadyAt >= 0)) &&
+      (state.phase !== "card" || (Number.isInteger(state.pendingCard) && state.pendingCard >= 0)) &&
       (state.phase !== "finished" || (Number.isInteger(state.winner) && Boolean(state.players[state.winner]))) &&
       (state.phase !== "challenge" ||
         (state.challenge && typeof state.challenge.text === "string" &&
@@ -68,22 +82,42 @@
   function updateControls() {
     var state = current.state;
     var ownTurn = state.turn === current.slot && state.phase !== "finished";
-    $("game-roll").disabled = busy || playback.isPlaying() || !connected || !ownTurn || state.phase !== "roll";
-    $("game-boost").disabled = busy || playback.isPlaying() || !connected || !ownTurn || state.phase !== "roll" ||
+    var remaining = Math.max(0, turnPauseUntil - Date.now());
+    turnPaused = connected && !blocked && state.phase !== "finished" &&
+      (waitForTurnPlayback || remaining > 0);
+    var countdown = turnPaused ? (waitForTurnPlayback ? "Finishing the turn…" :
+      "Next turn in " + Math.ceil(remaining / 1000) + "…") : "";
+    if ($("game-turn-countdown").textContent !== countdown) $("game-turn-countdown").textContent = countdown;
+    $("game-turn-countdown").classList.toggle("hidden", !turnPaused);
+    $("game-roll").disabled = busy || turnPaused || playback.isPlaying() || !connected || !ownTurn || state.phase !== "roll";
+    $("game-boost").disabled = busy || turnPaused || playback.isPlaying() || !connected || !ownTurn || state.phase !== "roll" ||
       state.boostUsed || state.players[current.slot].points < 6;
+    if ($("game-advance-confirm").open && ($("game-boost").disabled || current.revision !== advanceRevision)) {
+      $("game-advance-confirm").close();
+    }
+    var pendingCard = state.phase === "card";
+    $("game-card-deck").disabled = busy || turnPaused || playback.isPlaying() || !connected || !ownTurn || !pendingCard;
+    $("game-card-deck").classList.toggle("is-ready", pendingCard && ownTurn && connected && !busy && !turnPaused && !playback.isPlaying());
+    $("game-card-deck-label").textContent = pendingCard ? (ownTurn ? "Pick a card!" : "Waiting for a card") : "Adventure cards";
   }
 
   function render() {
     var state = current.state;
-    var ownTurn = state.turn === current.slot && state.phase !== "finished";
+    var readyAt = state.turnReadyAt || 0;
+    if (turnPauseKey !== readyAt) {
+      waitForTurnPlayback = turnPauseKey !== null && readyAt > 0 && state.phase !== "finished";
+      turnPauseKey = readyAt;
+      turnPauseUntil = readyAt;
+    }
     $("game-content").classList.remove("hidden");
     $("game-theme-title").textContent = state.theme.title;
-    $("game-turn").textContent = state.phase === "finished" ?
-      state.players[state.winner].name + " wins!" :
-      (ownTurn ? "It's your turn!" : "It's " + state.players[state.turn].name + "'s turn.");
-    $("game-event").textContent = state.lastEvent || "";
-    $("game-your-score").textContent = "Your score: " + state.players[current.slot].points +
-      (state.players[current.slot].points === 1 ? " point" : " points") + " · Stone " + state.players[current.slot].position;
+    var ownPlayer = state.players[current.slot];
+    $("game-own-player-token").replaceChildren();
+    $("game-own-player-token").appendChild(window.StoryBridgeBoard.createPiece(ownPlayer, current.slot, state));
+    $("game-own-player-name").textContent = ownPlayer.name;
+    $("game-own-player-name").title = ownPlayer.name;
+    $("game-own-player-points").textContent = "Points: " + String(ownPlayer.points).padStart(2, "0");
+    $("game-own-player").classList.remove("hidden");
     $("game-players").replaceChildren();
     state.players.forEach(function (player, index) {
       var item = document.createElement("li");
@@ -97,18 +131,13 @@
       var info = document.createElement("div");
       info.className = "game-score-info";
       var name = document.createElement("strong");
-      name.className = "game-score-name";
-      name.textContent = player.name + (index === current.slot ? " (you)" : "");
+      name.className = "game-score-name" + (index === current.slot ? " is-own-player" : "");
+      name.textContent = player.name;
+      name.title = name.textContent;
       var position = document.createElement("span");
       position.className = "game-score-position";
       position.textContent = "Stone " + player.position;
       info.appendChild(name);
-      if (isCurrent || (state.phase === "finished" && index === state.winner)) {
-        var badge = document.createElement("span");
-        badge.className = "game-score-badge";
-        badge.textContent = state.phase === "finished" ? "Winner" : "Current turn";
-        info.appendChild(badge);
-      }
       info.appendChild(position);
       var points = document.createElement("div");
       points.className = "game-score-points";
@@ -121,8 +150,27 @@
       item.appendChild(avatar);
       item.appendChild(info);
       item.appendChild(points);
+      var badge = document.createElement("span");
+      badge.className = "game-score-badge";
+      badge.textContent = state.phase === "finished" && index === state.winner ? "Winner" : "Current Turn";
+      if (!isCurrent && !(state.phase === "finished" && index === state.winner)) badge.setAttribute("aria-hidden", "true");
+      item.appendChild(badge);
       $("game-players").appendChild(item);
     });
+    for (var index = state.players.length; index < 10; index++) {
+      var empty = document.createElement("li");
+      empty.className = "game-score-card is-empty";
+      empty.setAttribute("aria-label", "Unused player slot");
+      var placeholder = document.createElement("span");
+      placeholder.className = "game-score-placeholder";
+      placeholder.setAttribute("aria-hidden", "true");
+      placeholder.textContent = "👤";
+      var label = document.createElement("span");
+      label.textContent = "Player Slot";
+      empty.appendChild(placeholder);
+      empty.appendChild(label);
+      $("game-players").appendChild(empty);
+    }
     if (!rollPresentation) playback.update(state);
     if (connected && state.theme.characters) {
       characterArt.ensure(state, state.characterSlots);
@@ -132,6 +180,7 @@
   }
 
   function showDice() {
+    effects.roll();
     $("game-dice-face").classList.remove("landed");
     $("game-dice-face").classList.add("rolling");
     $("game-dice-face").textContent = "🎲";
@@ -191,6 +240,8 @@
           hideDice();
           playback.reset();
           notices.reset();
+          effects.reset();
+          if ($("game-advance-confirm").open) $("game-advance-confirm").close();
           characterArt.reset();
           if (current) updateControls();
           $("game-retry").classList.remove("hidden");
@@ -203,8 +254,11 @@
           hideDice();
           playback.reset();
           notices.reset();
+          effects.reset();
+          if ($("game-advance-confirm").open) $("game-advance-confirm").close();
           characterArt.reset();
           $("game-content").classList.add("hidden");
+          $("game-own-player").classList.add("hidden");
           $("game-join").classList.remove("hidden");
           status("This game has ended or the link is no longer available.");
           try {
@@ -240,7 +294,7 @@
   }
 
   async function act(action) {
-    if (busy || playback.isPlaying() || !current || blocked || !connected) return;
+    if (busy || turnPaused || playback.isPlaying() || !current || blocked || !connected) return;
     busy = true;
     rollPresentation = action.type === "roll";
     render();
@@ -282,6 +336,7 @@
       if (action.type === "roll") hideDice();
       rollPresentation = false;
       busy = false;
+      if (current && !blocked) render();
       var wasRefreshing = Boolean(loading);
       await refresh();
       if (wasRefreshing && !blocked) await refresh();
@@ -294,8 +349,23 @@
     }
   }
 
-  $("game-roll").addEventListener("click", function () { act({ type: "roll" }); });
-  $("game-boost").addEventListener("click", function () { act({ type: "boost" }); });
+  $("game-roll").addEventListener("click", function () { act({ type: "roll", revealCard: true }); });
+  $("game-boost").addEventListener("click", function () {
+    if (!current || blocked || $("game-boost").disabled) return;
+    advanceRevision = current.revision;
+    $("game-advance-confirm").showModal();
+  });
+  $("game-advance-no").addEventListener("click", function () { $("game-advance-confirm").close(); });
+  $("game-advance-yes").addEventListener("click", function () {
+    if (!$("game-advance-confirm").open) return;
+    $("game-advance-confirm").close();
+    if (!current || blocked || $("game-boost").disabled || current.revision !== advanceRevision) {
+      status("Advancing is no longer available. Check whose turn it is and your points.");
+      return;
+    }
+    act({ type: "boost" });
+  });
+  $("game-card-deck").addEventListener("click", function () { act({ type: "draw_card" }); });
   $("game-map-retry").addEventListener("click", function () { mapFailed = false; loadMap(); });
   $("game-character-retry").addEventListener("click", function () {
     if (!current || !connected || !current.state.theme.characters) return;
@@ -349,6 +419,9 @@
   }
   document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
   window.addEventListener("resize", function () { if (current) playback.redraw(); });
+  if ("ResizeObserver" in window) {
+    new window.ResizeObserver(function () { if (current) playback.redraw(); }).observe($("game-board-viewport"));
+  }
 
   try {
     var rejectedLink = window.StoryBridge.rejectPrivatePlayerLink();
@@ -366,6 +439,9 @@
     client = window.StoryBridge.getClient();
     refresh();
     window.setInterval(refresh, 3000);
+    window.setInterval(function () {
+      if (current && !blocked && turnPaused) updateControls();
+    }, 250);
   } catch (error) {
     console.error("Could not start game connection", error);
     status("Couldn't start your game. Check your connection and allow browser storage.");

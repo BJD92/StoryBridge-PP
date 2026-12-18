@@ -1,5 +1,11 @@
 .game-host-main { max-width: 1380px; }
 .game-host-header .top-actions .button { min-height: 44px; }
+.game-confirm { width: min(90vw, 480px); max-height: 85vh; overflow: auto; padding: 28px; border: 2px solid #ffe09a; border-radius: 22px; background: #312654; color: #fff; box-shadow: 0 16px 60px #000b; }
+.game-confirm::backdrop { background: #100b26cc; }
+.game-confirm h2 { margin: 0 0 12px; color: #ffe09a; }
+.game-confirm p { line-height: 1.55; overflow-wrap: anywhere; }
+.game-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.game-confirm-actions .button { min-height: 44px; }
 @media (max-width: 1100px) {
   .game-host-header .secure-chip { display: none; }
   .game-host-header .top-actions { gap: 8px; }

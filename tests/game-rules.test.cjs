@@ -147,6 +147,46 @@ test("ordinary stones end the turn without drawing a card", async () => {
   assert.deepEqual(next.lastMove, { number: 2, slot: 1, position: 2, roll: 2, from: 0, landed: 2, kind: null, event: null });
 });
 
+test("tapping the deck applies a pending card once and releases the turn", async () => {
+  const { newGame, playTurn, playerView } = await rules;
+  const game = makeGame(newGame);
+  const cards = [move(2)];
+  const pending = playTurn(game, 0, { type: "roll", revealCard: true }, cards, random(0, 0));
+  assert.equal(pending.phase, "card");
+  assert.equal(pending.turn, 0);
+  assert.equal(pending.players[0].position, 1);
+  assert.equal(pending.lastMove.event, null);
+  assert.throws(() => playTurn(pending, 0, { type: "draw_card" }, []), /Invalid pending card/);
+  assert.throws(() => playTurn(pending, 0, { type: "draw_card" }, undefined), /Invalid pending card/);
+  assert.equal(JSON.stringify(playerView(pending)).includes("Movement card"), false);
+  assert.throws(() => playTurn(pending, 1, { type: "draw_card" }, cards), /not your turn/);
+  assert.throws(() => playTurn(pending, 0, { type: "roll" }, cards), /cannot roll/);
+  assert.throws(() => playTurn(pending, 0, { type: "boost" }, cards), /not available/);
+  const drawn = playTurn(pending, 0, { type: "draw_card" }, cards);
+  assert.equal(drawn.players[0].position, 3);
+  assert.equal(drawn.turn, 1);
+  assert.equal(drawn.phase, "roll");
+  assert.equal(drawn.pendingCard, undefined);
+  assert.equal(drawn.lastMove.event, "Movement card");
+  assert.equal(drawn.lastMove.number, pending.lastMove.number + 1);
+  assert.throws(() => playTurn(drawn, 1, { type: "draw_card" }, cards), /no card/);
+  assert.equal(pending.players[0].position, 1);
+});
+
+test("pending cards can finish the game while challenges still open immediately", async () => {
+  const { newGame, playTurn } = await rules;
+  const game = makeGame(newGame);
+  game.players[0].position = 18;
+  const pending = playTurn(game, 0, { type: "roll", revealCard: true }, [move(2)], random(0, 0));
+  const drawn = playTurn(pending, 0, { type: "draw_card" }, [move(2)]);
+  assert.equal(drawn.phase, "finished");
+  assert.equal(drawn.winner, 0);
+  const question = playTurn(makeGame(newGame), 0, { type: "roll", revealCard: true }, [challenge], random(0, 0));
+  assert.equal(question.phase, "challenge");
+  const loss = playTurn(makeGame(newGame), 0, { type: "roll", revealCard: true }, [points(-2)], random(0, 0));
+  assert.equal(playTurn(loss, 0, { type: "draw_card" }, [points(-2)]).players[0].points, 0);
+});
+
 test("challenge views never include unexpected answer metadata", async () => {
   const { newGame, playTurn, playerView } = await rules;
   const game = makeGame(newGame);

@@ -8,20 +8,28 @@
   <title>StoryBridge - Game Board</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=private-images2">
-  <link rel="stylesheet" href="game-player.css?v=tokens1">
+  <link rel="stylesheet" href="game-player.css?v=engagement10">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/common.js?v=code-only1" defer></script>
-  <script src="js/game-board.js?v=tokens1" defer></script>
-  <script src="js/game-player.js?v=tokens1" defer></script>
+  <script src="js/game-board.js?v=engagement1" defer></script>
+  <script src="js/game-effects.js?v=engagement2" defer></script>
+  <script src="js/game-player.js?v=engagement8" defer></script>
 </head>
 <body class="dark-theme game-player-page">
   <header class="topbar">
-    <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>Game Mode</small></span></a>
+    <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>Game Mode - Adventure Board</small></span></a>
     <div class="top-actions">
       <a class="button button-outline hidden" id="game-return-host" href="game-host.html">Return to Game Master Studio</a>
-      <a class="button button-outline" href="story.html?join=1">Join another adventure</a>
+      <div class="game-player-actions">
+        <div class="game-media-controls" role="group" aria-label="Adventure effects">
+          <button class="button button-outline" id="game-sound" type="button" aria-label="Sound" title="Turn sound on" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 4 6 8H3v8h3l5 4Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></button>
+          <button class="button button-outline" id="game-narration" type="button" aria-label="Narration" title="Turn narration on" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 11a8 8 0 0 1-8 8H8l-5 3v-6a8 8 0 1 1 18-5Z"/><path d="M8 9v4m4-6v8m4-6v4"/></svg></button>
+        </div>
+        <a class="button button-outline game-help-button" href="game-player-help.html?from=game-player&amp;v=engagement9" data-reference-title="How to Play: Game Mode">How to play</a>
+        <a class="button button-outline" href="story.html?join=1">Join another adventure</a>
+      </div>
     </div>
   </header>
   <dialog class="reference-dialog" id="reference-dialog" aria-labelledby="reference-title">
@@ -29,66 +37,86 @@
     <iframe id="reference-frame" title="Reference page"></iframe>
   </dialog>
   <main class="game-player-main">
-    <section class="panel game-player-panel">
-      <p class="game-player-eyebrow">Your adventure awaits</p>
-      <h1>Adventure board</h1>
+    <section class="panel game-player-panel" id="game-player-panel">
+      <h1 id="game-theme-title">Adventure</h1>
       <p id="game-status" role="status" aria-live="polite">Connecting to your game…</p>
-      <a class="button button-outline game-help-button" href="game-player-help.html?from=game-player" data-reference-title="How to Play: Game Mode">How to play</a>
+      <div class="game-toolbar">
+        <section id="game-own-player" class="game-own-player hidden" aria-label="Your player">
+          <span id="game-own-player-token" aria-hidden="true"></span>
+          <div class="game-own-player-info">
+            <strong id="game-own-player-name"></strong>
+            <span id="game-own-player-points"></span>
+          </div>
+        </section>
+        <section class="game-map-guide" aria-label="Stepping stone guide">
+          <strong>Stepping Stones</strong>
+          <span><b aria-hidden="true">🃏</b> Gold: Story Card</span>
+          <span><b aria-hidden="true">!</b> Blue: Challenge</span>
+          <span><b aria-hidden="true">✨</b> Follow Your Token</span>
+        </section>
+        <span id="game-turn-countdown" class="game-turn-countdown hidden" role="status" aria-live="polite"></span>
+        <div class="game-map-controls">
+          <button class="button button-outline" id="game-map-overview" type="button" disabled>Show whole map</button>
+          <button class="button button-outline" id="game-map-follow" type="button" disabled>Focus latest move</button>
+        </div>
+      </div>
+      <p id="game-effects-message" role="status" aria-live="polite"></p>
       <button class="button button-outline hidden" id="game-retry" type="button">Retry connection</button>
       <a class="button button-outline hidden" id="game-join" href="story.html?join=1">Enter a player code</a>
-      <p class="tiny-note"><a href="terms.html?v=2026-12-18.3&amp;from=player" target="_blank" rel="noopener noreferrer">What information is used</a></p>
       <div id="game-content" class="hidden">
         <div class="game-play-layout">
-          <div class="game-play-info">
-            <h2 id="game-theme-title"></h2>
-            <p id="game-turn" class="game-turn"></p>
-            <p id="game-event"></p>
-            <p id="game-your-score" class="game-your-score"></p>
+          <div class="game-play-info" role="group" aria-label="Game controls">
             <div class="game-controls">
-              <button class="button button-primary" id="game-roll" type="button"><svg class="game-roll-picture" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect x="7" y="7" width="50" height="50" rx="12" fill="#fff" /><circle cx="21" cy="21" r="4" fill="#6d43cc" /><circle cx="43" cy="21" r="4" fill="#6d43cc" /><circle cx="32" cy="32" r="4" fill="#6d43cc" /><circle cx="21" cy="43" r="4" fill="#6d43cc" /><circle cx="43" cy="43" r="4" fill="#6d43cc" /></svg><span>Roll the dice</span></button>
-              <button class="button button-outline" id="game-boost" type="button">Spend 6 points: move 2 stones</button>
+              <button class="button button-primary game-action-button" id="game-roll" type="button"><svg class="game-action-picture" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect x="7" y="7" width="50" height="50" rx="12" fill="#fff" /><circle cx="21" cy="21" r="4" fill="#6d43cc" /><circle cx="43" cy="21" r="4" fill="#6d43cc" /><circle cx="32" cy="32" r="4" fill="#6d43cc" /><circle cx="21" cy="43" r="4" fill="#6d43cc" /><circle cx="43" cy="43" r="4" fill="#6d43cc" /></svg><span>Roll the<br>dice</span></button>
+              <button class="button button-primary game-action-button" id="game-boost" type="button" title="Advance 2 spaces for 6 points" aria-haspopup="dialog"><svg class="game-action-picture" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle cx="15" cy="44" r="7" fill="#fff" /><circle cx="49" cy="44" r="7" fill="#fff" /><path d="M15 31c0-12 9-19 20-19h9m-8-7 9 7-9 7" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" /></svg><span>Advance<br>2 Spaces</span></button>
+              <button class="game-card-deck" id="game-card-deck" type="button" disabled>
+                <img class="game-card-deck-picture" src="images/game-card-deck.svg" width="80" height="88" alt="" aria-hidden="true">
+                <span id="game-card-deck-label">Adventure cards</span>
+              </button>
             </div>
             <button class="button button-outline hidden" id="game-challenge-reopen" type="button">View challenge</button>
           </div>
           <div class="game-play-board">
-            <h2>Stepping stones</h2>
-            <div class="game-map-guide" aria-label="Stepping stone guide">
-              <span><b aria-hidden="true">🃏</b> Gold: discover a story card</span>
-              <span><b aria-hidden="true">!</b> Blue: take on a challenge</span>
-              <span>✨ Follow your token on the map!</span>
-            </div>
             <p id="game-map-message" role="status" aria-live="polite"></p>
             <button class="button button-outline hidden" id="game-map-retry" type="button">Retry map</button>
             <p id="game-character-message" role="status" aria-live="polite"></p>
             <button class="button button-outline hidden" id="game-character-retry" type="button">Retry character pictures</button>
-            <div class="game-map-controls">
-              <button class="button button-outline" id="game-map-overview" type="button">Show whole map</button>
-              <button class="button button-outline" id="game-map-follow" type="button">Focus latest move</button>
-            </div>
-            <div id="game-board-viewport" class="game-board-viewport">
-              <div id="game-board" class="game-board-art">
-                <img id="game-map" alt="" aria-hidden="true">
-                <svg id="game-board-path" class="game-board-path" aria-hidden="true" focusable="false" preserveAspectRatio="none"><path></path></svg>
-                <ol id="game-stones" class="game-stones" aria-label="Game board stepping stones"></ol>
-                <div id="game-board-start" class="game-board-start" aria-label="Players at the start"></div>
+            <div class="game-board-area">
+              <div id="game-board-viewport" class="game-board-viewport">
+                <div id="game-board" class="game-board-art">
+                  <img id="game-map" alt="" aria-hidden="true">
+                  <svg id="game-board-path" class="game-board-path" aria-hidden="true" focusable="false" preserveAspectRatio="none"><path></path></svg>
+                  <ol id="game-stones" class="game-stones" aria-label="Game board stepping stones"></ol>
+                  <div id="game-board-start" class="game-board-start" role="group" aria-label="Players at the start"></div>
+                </div>
+                <div id="game-atmosphere" class="game-atmosphere" aria-hidden="true"></div>
+                <div id="game-celebration" class="game-celebration hidden">
+                  <p id="game-celebration-text" role="status" aria-live="polite"></p>
+                  <div id="game-confetti" aria-hidden="true"></div>
+                </div>
               </div>
             </div>
           </div>
         </div>
-        <section class="game-scoreboard" aria-labelledby="game-scoreboard-title">
-          <div class="game-scoreboard-heading">
-            <h2 id="game-scoreboard-title">Player scoreboard</h2>
-            <p>Follow everyone's points and progress.</p>
-          </div>
+        <section class="game-scoreboard" aria-label="Player scores">
           <ul id="game-players" class="game-players"></ul>
         </section>
       </div>
     </section>
   </main>
+  <dialog id="game-advance-confirm" class="game-notice" aria-labelledby="game-advance-title">
+    <h2 id="game-advance-title">Advance 2 Spaces</h2>
+    <p>Would you like to advance two spaces for 6 points?</p>
+    <div class="game-controls">
+      <button class="button button-primary" id="game-advance-yes" type="button">Yes</button>
+      <button class="button button-outline" id="game-advance-no" type="button" autofocus>No</button>
+    </div>
+  </dialog>
   <dialog id="game-notice" class="game-notice" aria-labelledby="game-notice-title">
     <h2 id="game-notice-title"></h2>
     <p id="game-notice-text"></p>
     <div id="game-notice-answers" class="game-controls"></div>
+    <button class="button button-outline" id="game-read-aloud" type="button" disabled>Read Aloud</button>
     <button class="button button-outline" id="game-notice-close" type="button">Close</button>
   </dialog>
   <div id="game-dice-overlay" class="dice-overlay hidden" role="status" aria-live="polite">

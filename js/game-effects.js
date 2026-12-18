@@ -1,0 +1,241 @@
+(function () {
+  "use strict";
+
+  window.StoryBridgeGameEffects = {
+    create: function () {
+      var $ = function (id) { return document.getElementById(id); };
+      var sound = $("game-sound");
+      var narration = $("game-narration");
+      var read = $("game-read-aloud");
+      var atmosphere = $("game-atmosphere");
+      var celebration = $("game-celebration");
+      var audio = null;
+      var volume = null;
+      var soundEnabled = false;
+      var narrationEnabled = false;
+      var utterance = null;
+      var noticeText = "";
+      var previous = null;
+      var celebrationNumber = 0;
+      var pendingWinner = "";
+      var Context = window.AudioContext || window.webkitAudioContext;
+      var canSpeak = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
+
+      function message(text, error) {
+        if (error) console.error(text, error);
+        $("game-effects-message").textContent = text;
+      }
+
+      function controls() {
+        sound.setAttribute("aria-label", Context ? "Sound" : "Sound unavailable");
+        sound.setAttribute("title", Context ? "Turn sound " + (soundEnabled ? "off" : "on") : "Sound unavailable");
+        sound.setAttribute("aria-pressed", String(soundEnabled));
+        narration.setAttribute("aria-label", canSpeak ? "Narration" : "Narration unavailable");
+        narration.setAttribute("title", canSpeak ? "Turn narration " + (narrationEnabled ? "off" : "on") : "Narration unavailable");
+        narration.setAttribute("aria-pressed", String(narrationEnabled));
+        read.disabled = !canSpeak || !noticeText;
+      }
+
+      function stopSpeech() {
+        if (!utterance) return;
+        utterance = null;
+        try { window.speechSynthesis.cancel(); }
+        catch (error) { message("Couldn't stop narration. Try turning narration off.", error); }
+      }
+
+      function speak(text) {
+        if (!canSpeak || !text || document.hidden) return;
+        stopSpeech();
+        try {
+          var speech = new window.SpeechSynthesisUtterance(text);
+          var voices = window.speechSynthesis.getVoices();
+          var voice = voices.find(function (item) { return item.localService && /^en\b/i.test(item.lang); });
+          if (!voice) throw new Error("No English device voice is available");
+          speech.lang = voice.lang;
+          speech.voice = voice;
+          speech.rate = 0.9;
+          speech.pitch = 1.05;
+          speech.onend = function () { if (utterance === speech) utterance = null; };
+          speech.onerror = function (event) {
+            if (utterance !== speech) return;
+            utterance = null;
+            narrationEnabled = false;
+            controls();
+            message("Narration couldn't play. Try Read Aloud or check your device's voices.", event.error);
+          };
+          utterance = speech;
+          message("");
+          window.speechSynthesis.speak(speech);
+        } catch (error) {
+          utterance = null;
+          narrationEnabled = false;
+          controls();
+          message("Narration couldn't start. Try Read Aloud or check your device's voices.", error);
+        }
+      }
+
+      function chime(kind) {
+        if (!soundEnabled || document.hidden) return;
+        if (audio.state !== "running") {
+          soundEnabled = false;
+          controls();
+          message("Sound is paused. Tap the speaker icon to enable it again.");
+          return;
+        }
+        try {
+          var notes = {
+            roll: [220, 330, 260], card: [523, 659, 784],
+            correct: [659, 784, 1047], winner: [523, 659, 784, 1047],
+          }[kind];
+          notes.forEach(function (frequency, index) {
+            var oscillator = audio.createOscillator();
+            var gain = audio.createGain();
+            var start = audio.currentTime + index * 0.12;
+            oscillator.type = "sine";
+            oscillator.frequency.value = frequency;
+            gain.gain.setValueAtTime(0.0001, start);
+            gain.gain.exponentialRampToValueAtTime(1, start + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.18);
+            oscillator.connect(gain);
+            gain.connect(volume);
+            oscillator.onended = function () { oscillator.disconnect(); gain.disconnect(); };
+            oscillator.start(start);
+            oscillator.stop(start + 0.2);
+          });
+        } catch (error) {
+          soundEnabled = false;
+          if (volume) volume.gain.value = 0;
+          controls();
+          message("Sound couldn't play. You can keep playing without sound.", error);
+        }
+      }
+
+      sound.disabled = !Context;
+      narration.disabled = !canSpeak;
+      sound.addEventListener("click", async function () {
+        if (soundEnabled) {
+          soundEnabled = false;
+          volume.gain.value = 0;
+          controls();
+          return;
+        }
+        sound.disabled = true;
+        try {
+          if (!audio) {
+            audio = new Context();
+            volume = audio.createGain();
+            volume.connect(audio.destination);
+          }
+          await audio.resume();
+          if (audio.state !== "running") throw new Error("Audio is not running");
+          soundEnabled = true;
+          volume.gain.value = 0.08;
+          message("");
+          controls();
+          chime("card");
+        } catch (error) {
+          soundEnabled = false;
+          controls();
+          message("Sound couldn't start. Tap the sound button again to retry.", error);
+        } finally { sound.disabled = false; }
+      });
+      narration.addEventListener("click", function () {
+        narrationEnabled = !narrationEnabled;
+        controls();
+        if (narrationEnabled) {
+          message("");
+          speak(noticeText || "Narration is on.");
+        } else stopSpeech();
+      });
+      read.addEventListener("click", function () { speak(noticeText); });
+
+      for (var index = 0; index < 12; index++) {
+        var particle = document.createElement("span");
+        particle.style.left = (index * 83 % 100) + "%";
+        particle.style.top = (index * 37 % 100) + "%";
+        particle.style.setProperty("--duration", (14 + index) + "s");
+        particle.style.setProperty("--delay", (-index * 2) + "s");
+        atmosphere.appendChild(particle);
+      }
+
+      function celebrate(text, kind) {
+        var number = ++celebrationNumber;
+        $("game-celebration-text").textContent = text;
+        var confetti = $("game-confetti");
+        confetti.replaceChildren();
+        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          for (var index = 0; index < 18; index++) {
+            var piece = document.createElement("span");
+            piece.style.left = (5 + index * 37 % 90) + "%";
+            piece.style.setProperty("--drift", (index % 2 ? 60 : -60) + "px");
+            piece.style.setProperty("--delay", (index % 5 * 0.06) + "s");
+            piece.style.background = ["#ffe28a", "#8dffb4", "#d8b4ff", "#75e9ff"][index % 4];
+            confetti.appendChild(piece);
+          }
+        }
+        celebration.classList.remove("hidden");
+        chime(kind);
+        window.setTimeout(function () {
+          if (number === celebrationNumber) celebration.classList.add("hidden");
+        }, kind === "winner" ? 4200 : 2400);
+      }
+
+      function reset() {
+        previous = null;
+        pendingWinner = "";
+        noticeText = "";
+        stopSpeech();
+        soundEnabled = false;
+        if (volume) volume.gain.value = 0;
+        celebrationNumber++;
+        celebration.classList.add("hidden");
+        controls();
+      }
+      document.addEventListener("visibilitychange", function () {
+        atmosphere.classList.toggle("is-paused", document.hidden);
+        if (volume) volume.gain.value = document.hidden || !soundEnabled ? 0 : 0.08;
+        if (document.hidden) stopSpeech();
+      });
+      window.addEventListener("pagehide", reset);
+      controls();
+
+      return {
+        roll: function () { chime("roll"); },
+        reveal: function (notice) {
+          noticeText = notice ? notice.text : "";
+          controls();
+          if (!notice) {
+            stopSpeech();
+            if (pendingWinner) {
+              celebrate(pendingWinner, "winner");
+              pendingWinner = "";
+            }
+            return;
+          }
+          chime("card");
+          if (narrationEnabled) speak(noticeText);
+        },
+        update: function (state, slot) {
+          atmosphere.dataset.palette = state.theme.palette;
+          var move = state.lastMove;
+          var moveNumber = move && move.number || 0;
+          if (previous) {
+            if (state.phase === "finished" && previous.phase !== "finished") {
+              var winnerText = state.players[state.winner].name + " wins the adventure!";
+              if (move && move.kind === "card" && move.event) pendingWinner = winnerText;
+              else celebrate(winnerText, "winner");
+            } else if (previous.phase === "challenge" && state.phase === "roll" &&
+                move && move.kind === "challenge" && moveNumber === previous.moveNumber &&
+                state.players[previous.turn].points === previous.points[previous.turn] + 2) {
+              celebrate("Great answer, " + state.players[previous.turn].name + "! +2 points", "correct");
+            }
+            if (moveNumber > previous.moveNumber && move.roll && move.slot !== slot) chime("roll");
+          }
+          previous = { phase: state.phase, turn: state.turn, moveNumber: moveNumber,
+            points: state.players.map(function (player) { return player.points; }) };
+        },
+        reset: reset,
+      };
+    },
+  };
+}());

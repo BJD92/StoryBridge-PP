@@ -21,8 +21,9 @@ function snapshot() {
   };
 }
 
-function player(client, legacy = false, holdReveal = false, holdSteps = false, reducedMotion = false) {
+function player(client, legacy = false, holdReveal = false, holdSteps = false, reducedMotion = false, media = {}) {
   const elements = new Map();
+  const clock = { now: Date.now() };
   const playerValue = JSON.stringify({ mode: "game", token });
   const values = new Map([["storybridge.game-connection." + token, connection], ["storybridge.code-player", playerValue]]);
   const sessionValues = new Map([["storybridge.code-player", playerValue]]);
@@ -64,26 +65,252 @@ function player(client, legacy = false, holdReveal = false, holdSteps = false, r
       removeItem(key) { sessionValues.delete(key); },
     },
     matchMedia(query) { return { matches: reducedMotion && query.includes("prefers-reduced-motion") }; },
+    ResizeObserver: class {
+      constructor(callback) { window.viewportResize = callback; }
+      observe(target) { window.resizeTarget = target; }
+    },
     addEventListener() {},
-    setInterval(fn) { window.poll = fn; },
+    setInterval(fn, delay) { if (delay === 3000) window.poll = fn; else window.turnTick = fn; },
     steps: [],
+    effectTimers: [],
     setTimeout(fn, delay) {
       if (holdReveal && delay === 3800) window.finishReveal = fn;
       else if (holdSteps && delay === 450) window.steps.push(fn);
+      else if (delay === 2400 || delay === 4200) window.effectTimers.push(fn);
       else fn();
     },
   };
+  Object.assign(window, media);
   const document = { hidden: false, getElementById: element, createElement: () => makeElement(), addEventListener() {} };
-  const context = { window, document, URLSearchParams, console };
+  const context = { window, document, URLSearchParams, console, Date: class extends Date { static now() { return clock.now; } } };
   vm.runInNewContext(common, context);
   Object.assign(window.StoryBridge, { getClient: () => client, makeToken: () => "ef".repeat(32),
     edgeErrorMessage: async () => "Action failed" });
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "game-board.js"), "utf8"), context);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "game-effects.js"), "utf8"), context);
   vm.runInNewContext(source, context);
-  return { element, values, sessionValues, window };
+  return { element, values, sessionValues, window, clock };
 }
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+function audioDevice() {
+  const instances = [];
+  class AudioContext {
+    constructor() { this.state = "suspended"; this.currentTime = 0; this.destination = {}; this.notes = []; this.gains = []; instances.push(this); }
+    async resume() { this.state = "running"; }
+    createGain() {
+      const gain = { gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
+      this.gains.push(gain);
+      return gain;
+    }
+    createOscillator() {
+      const note = { frequency: {}, connect() {}, start() {}, stop() {} };
+      this.notes.push(note);
+      return note;
+    }
+  }
+  return { AudioContext, instances };
+}
+
+test("sound starts only after a tap, does not repeat on polling and mutes immediately", async () => {
+  let state = snapshot();
+  const device = audioDevice();
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  }, false, false, false, false, device);
+  await tick();
+  assert.equal(device.instances.length, 0);
+  assert.equal(app.element("game-sound")["aria-label"], "Sound");
+  assert.equal(app.element("game-sound").title, "Turn sound on");
+  app.element("game-sound").click();
+  await tick();
+  const audio = device.instances[0];
+  assert.equal(audio.state, "running");
+  assert.equal(app.element("game-sound").title, "Turn sound off");
+  assert.equal(app.element("game-sound").textContent, "");
+  assert.equal(audio.notes.length, 3);
+  state = structuredClone(state);
+  state.revision++;
+  state.state.phase = "challenge";
+  state.state.challenge = { text: "Which key?", answers: ["Gold", "Blue"] };
+  await app.window.poll();
+  assert.equal(audio.notes.length, 6);
+  await app.window.poll();
+  assert.equal(audio.notes.length, 6);
+  app.element("game-sound").click();
+  assert.equal(audio.gains[0].gain.value, 0);
+  app.element("game-challenge-reopen").click();
+  assert.equal(audio.notes.length, 6);
+  assert.equal(app.element("game-sound")["aria-pressed"], "false");
+});
+
+test("audio startup failure is reported and can be retried without blocking turns", async () => {
+  const device = audioDevice();
+  let denied = true;
+  device.AudioContext.prototype.resume = async function () {
+    if (denied) throw new Error("Audio denied");
+    this.state = "running";
+  };
+  const state = snapshot();
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  }, false, false, false, false, device);
+  await tick();
+  app.element("game-sound").click();
+  await tick();
+  assert.match(app.element("game-effects-message").textContent, /Sound couldn't start/);
+  assert.equal(app.element("game-sound").disabled, false);
+  assert.equal(app.element("game-roll").disabled, false);
+  denied = false;
+  app.element("game-sound").click();
+  await tick();
+  assert.equal(app.element("game-sound")["aria-pressed"], "true");
+  assert.equal(app.element("game-effects-message").textContent, "");
+});
+
+test("narration reads revealed cards once, can replay, and stops when the dialog closes", async () => {
+  let state = snapshot();
+  const spoken = [];
+  let cancellations = 0;
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  }, false, false, false, false, {
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+    speechSynthesis: {
+      getVoices: () => [{ lang: "en-GB", localService: true }],
+      speak: speech => spoken.push(speech), cancel: () => { cancellations++; },
+    },
+  });
+  await tick();
+  app.element("game-narration").click();
+  assert.equal(app.element("game-narration")["aria-label"], "Narration");
+  assert.equal(app.element("game-narration").title, "Turn narration off");
+  assert.equal(app.element("game-narration").textContent, "");
+  assert.equal(spoken[0].text, "Narration is on.");
+  state = structuredClone(state);
+  state.revision++;
+  state.state.phase = "card";
+  state.state.pendingCard = 0;
+  state.state.lastMove = { number: 1, slot: 0, position: 3, kind: "card", event: null };
+  await app.window.poll();
+  assert.equal(spoken.length, 1);
+  state = structuredClone(state);
+  state.revision++;
+  state.state.phase = "roll";
+  state.state.lastMove = { number: 2, slot: 0, position: 3, kind: "card", event: "The fox shares a gift." };
+  await app.window.poll();
+  assert.equal(spoken.length, 2);
+  assert.equal(spoken[1].text, "The fox shares a gift.");
+  await app.window.poll();
+  assert.equal(spoken.length, 2);
+  app.element("game-read-aloud").click();
+  assert.equal(spoken.length, 3);
+  app.element("game-notice-close").click();
+  assert.ok(cancellations >= 3);
+  assert.equal(app.element("game-read-aloud").disabled, true);
+  app.element("game-narration").click();
+  assert.equal(app.element("game-narration")["aria-pressed"], "false");
+});
+
+test("correct answers and winning celebrate once, and older timers cannot dismiss a newer celebration", async () => {
+  let state = snapshot();
+  state.state.phase = "challenge";
+  state.state.challenge = { text: "Which key?", answers: ["Gold", "Blue"] };
+  state.state.lastMove = { number: 1, slot: 0, position: 3, kind: "challenge", event: null };
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  });
+  await tick();
+  state = structuredClone(state);
+  state.revision++;
+  state.state.phase = "roll";
+  state.state.challenge = null;
+  state.state.turn = 1;
+  state.state.players[0].points = 2;
+  await app.window.poll();
+  assert.match(app.element("game-celebration-text").textContent, /Great answer, Ada/);
+  assert.equal(app.element("game-confetti").children.length, 18);
+  assert.equal(app.window.effectTimers.length, 1);
+  await app.window.poll();
+  assert.equal(app.window.effectTimers.length, 1);
+  state = structuredClone(state);
+  state.revision++;
+  state.state.phase = "finished";
+  state.state.winner = 1;
+  await app.window.poll();
+  assert.equal(app.element("game-celebration-text").textContent, "Pip wins the adventure!");
+  app.window.effectTimers.shift()();
+  assert.equal(app.element("game-celebration").classList.contains("hidden"), false);
+  app.window.effectTimers.shift()();
+  assert.equal(app.element("game-celebration").classList.contains("hidden"), true);
+});
+
+test("reduced motion keeps celebration text without confetti, and atmosphere stays on", async () => {
+  let state = snapshot();
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  }, false, false, false, true);
+  await tick();
+  assert.equal(app.element("game-atmosphere").children.length, 12);
+  assert.equal(app.element("game-atmosphere").dataset.palette, "forest");
+  assert.equal(app.element("game-atmosphere").classList.contains("hidden"), false);
+  state = structuredClone(state);
+  state.revision++;
+  state.state.phase = "finished";
+  state.state.winner = 0;
+  await app.window.poll();
+  assert.equal(app.element("game-celebration-text").textContent, "Ada wins the adventure!");
+  assert.equal(app.element("game-confetti").children.length, 0);
+  assert.equal(app.element("game-atmosphere").classList.contains("hidden"), false);
+});
+
+test("unavailable voices report narration errors without blocking the game or using a remote voice", async () => {
+  const state = snapshot();
+  let spoken = false;
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  }, false, false, false, false, {
+    SpeechSynthesisUtterance: class {},
+    speechSynthesis: {
+      getVoices: () => [{ lang: "en-GB", localService: false }],
+      speak: () => { spoken = true; }, cancel() {},
+    },
+  });
+  await tick();
+  app.element("game-narration").click();
+  assert.equal(spoken, false);
+  assert.equal(app.element("game-narration")["aria-pressed"], "false");
+  assert.match(app.element("game-effects-message").textContent, /Narration couldn't start/);
+  assert.equal(app.element("game-roll").disabled, false);
+});
+
+test("a card that wins celebrates after the card closes, while incorrect answers do not celebrate", async () => {
+  let state = snapshot();
+  state.state.phase = "challenge";
+  state.state.challenge = { text: "Which key?", answers: ["Gold", "Blue"] };
+  state.state.lastMove = { number: 1, slot: 0, position: 3, kind: "challenge", event: null };
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  });
+  await tick();
+  state = structuredClone(state);
+  state.revision++;
+  state.state.phase = "roll";
+  state.state.challenge = null;
+  await app.window.poll();
+  assert.equal(app.window.effectTimers.length, 0);
+  state = structuredClone(state);
+  state.revision++;
+  state.state.phase = "finished";
+  state.state.winner = 0;
+  state.state.lastMove = { number: 2, slot: 0, position: 20, kind: "card", event: "A magical shortcut!" };
+  await app.window.poll();
+  assert.equal(app.element("game-notice").open, true);
+  assert.equal(app.window.effectTimers.length, 0);
+  app.element("game-notice-close").click();
+  assert.equal(app.element("game-celebration-text").textContent, "Ada wins the adventure!");
+});
 
 test("fixed tokens stay consistent on the board and scoreboard without loading character art", async () => {
   for (const [set, expected] of [["children-v1", ["🪁", "🐵"]], ["adult-v1", ["🗝️", "🐺"]]]) {
@@ -96,15 +323,55 @@ test("fixed tokens stay consistent on the board and scoreboard without loading c
       async rpc(name) { requests.push(name); return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
     });
     await tick();
-    assert.equal(app.element("game-board-start").children[1].children[0].textContent, expected[0]);
+    assert.equal(app.element("game-board-start").children[0].textContent, expected[0]);
     assert.equal(app.element("game-stones").children[0].children[0].children[1].children[0].textContent, expected[1]);
     assert.equal(app.element("game-players").children[0].children[0].textContent, expected[0]);
+    assert.equal(app.element("game-own-player-token").children[0].textContent, expected[0]);
+    assert.equal(app.element("game-own-player-points").textContent, "Points: 00");
     assert.equal(app.element("game-players").children[1].children[0].textContent, expected[1]);
     assert.equal(requests.includes("game_player_character_art"), false);
     assert.equal(app.window.StoryBridgeBoard.validCharacters({ ...state.state, tokenSlots: [7, 7] }), false);
     assert.equal(app.window.StoryBridgeBoard.validCharacters({ ...state.state, tokenSlots: [7, 10] }), false);
     assert.equal(app.window.StoryBridgeBoard.validCharacters({ ...state.state, tokenSet: "unknown" }), false);
   }
+});
+
+test("the toolbar shows the local player's token and live points, not the current turn's player", async () => {
+  let state = snapshot();
+  state.slot = 1;
+  state.state.tokenSet = "children-v1";
+  state.state.tokenSlots = [7, 2];
+  state.state.players[1].points = 1;
+  let ended = false;
+  const app = player({
+    async rpc(name) {
+      if (name === "game_player_snapshot" && ended) return { error: { message: "Game has ended" } };
+      return { data: name === "game_player_art" ? "/9j/2Q==" : state };
+    },
+  });
+  await tick();
+  assert.equal(app.element("game-own-player-name").textContent, "Pip");
+  assert.equal(app.element("game-own-player-points").textContent, "Points: 01");
+  assert.equal(app.element("game-own-player-token").children[0].textContent, "🐵");
+  state = structuredClone(state);
+  state.revision++;
+  state.state.players[0].points = 50;
+  state.state.players[1].points = 7;
+  state.state.tokenSlots[1] = 1;
+  await app.window.poll();
+  assert.equal(app.element("game-own-player-name").textContent, "Pip");
+  assert.equal(app.element("game-own-player-points").textContent, "Points: 07");
+  assert.equal(app.element("game-own-player-token").children[0].textContent, "🐋");
+  for (const [points, label] of [[10, "Points: 10"], [100, "Points: 100"]]) {
+    state = structuredClone(state);
+    state.revision++;
+    state.state.players[1].points = points;
+    await app.window.poll();
+    assert.equal(app.element("game-own-player-points").textContent, label);
+  }
+  ended = true;
+  await app.window.poll();
+  assert.equal(app.element("game-own-player").classList.contains("hidden"), true);
 });
 
 test("themed pieces identify players consistently on the board and player list", async () => {
@@ -116,13 +383,13 @@ test("themed pieces identify players consistently on the board and player list",
     async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state, error: null }; },
   });
   await tick();
-  assert.equal(app.element("game-board-start").children[1].children[0].textContent, "🚀");
+  assert.equal(app.element("game-board-start").children[0].textContent, "🚀");
   assert.equal(app.element("game-stones").children[0].children[0].children[1].children[0].textContent, "🛸");
   assert.match(app.element("game-stones").children[0]["aria-label"], /🛸 Pip/);
   const first = app.element("game-players").children[0];
   assert.equal(first.children[0].textContent, "🚀");
-  assert.equal(first.children[1].children[0].textContent, "Ada (you)");
-  assert.equal(first.children[1].children[1].textContent, "Current turn");
+  assert.equal(first.children[1].children[0].textContent, "Ada");
+  assert.equal(first.children[3].textContent, "Current Turn");
   assert.equal(first.children[2].children[0].textContent, "0");
   assert.equal(first.children[2].children[1].textContent, "points");
   assert.equal(app.window.StoryBridgeBoard.validTheme({ ...state.state.theme, pieces: Array(10).fill("🚀") }), false);
@@ -152,14 +419,15 @@ test("illustrated characters load for assigned players and can be retried", asyn
   const first = app.element("game-players").children[0];
   assert.equal(first.children[0].textContent, "H");
   assert.equal(first.children[0].style.backgroundImage, "var(--game-character-4, none)");
-  assert.equal(first.children[1].children[0].textContent, "Ada (you)");
-  assert.equal(app.element("game-board-start").children[1].children[0].textContent, "H");
-  assert.equal(app.element("game-content").style["--game-character-1"], 'url("data:image/jpeg;base64,/9j/2Q==")');
+  assert.equal(first.children[1].children[0].textContent, "Ada");
+  assert.equal(app.element("game-board-start").children[0].textContent, "H");
+  assert.equal(app.element("game-player-panel").style["--game-character-1"], 'url("data:image/jpeg;base64,/9j/2Q==")');
+  assert.equal(app.element("game-own-player-token").children[0].style.backgroundImage, "var(--game-character-4, none)");
   assert.equal(app.element("game-character-retry").classList.contains("hidden"), false);
   fail = false;
   app.element("game-character-retry").click();
   await tick();
-  assert.equal(app.element("game-content").style["--game-character-4"], 'url("data:image/jpeg;base64,/9j/2Q==")');
+  assert.equal(app.element("game-player-panel").style["--game-character-4"], 'url("data:image/jpeg;base64,/9j/2Q==")');
   assert.equal(app.element("game-character-retry").classList.contains("hidden"), true);
 });
 
@@ -179,13 +447,21 @@ test("the scoreboard follows points, turns and the winner without showing charac
   state.state.players[0].position = 3;
   await app.window.poll();
   const cards = app.element("game-players").children;
-  assert.equal(cards[0].children[1].children[0].textContent, "Ada (you)");
+  assert.equal(cards[0].children[1].children[0].textContent, "Ada");
+  assert.match(cards[0].children[1].children[0].className, /is-own-player/);
+  assert.doesNotMatch(cards[1].children[1].children[0].className, /is-own-player/);
   assert.equal(cards[0].children[1].children[1].textContent, "Stone 3");
   assert.equal(cards[0].children[2].children[0].textContent, "1");
   assert.equal(cards[0].children[2].children[1].textContent, "point");
+  assert.equal(cards.length, 10);
+  assert.equal(cards.slice(2).filter(card => card.className.includes("is-empty")).length, 8);
+  assert.equal(cards[2]["aria-label"], "Unused player slot");
+  assert.equal(cards[2].children[1].textContent, "Player Slot");
+  assert.equal(cards[0].children[3]["aria-hidden"], "true");
+  assert.doesNotMatch(cards[0].className, /is-current/);
   assert.match(cards[1].className, /is-current/);
-  assert.equal(cards[1].children[1].children[1].textContent, "Current turn");
-  assert.equal(app.element("game-your-score").textContent, "Your score: 1 point · Stone 3");
+  assert.equal(cards[1].children[3].textContent, "Current Turn");
+  assert.equal(cards[1].children[3]["aria-hidden"], undefined);
   state = structuredClone(state);
   state.revision++;
   state.state.phase = "finished";
@@ -194,7 +470,30 @@ test("the scoreboard follows points, turns and the winner without showing charac
   const winner = app.element("game-players").children[1];
   assert.match(winner.className, /is-winner/);
   assert.doesNotMatch(winner.className, /is-current/);
-  assert.equal(winner.children[1].children[1].textContent, "Winner");
+  assert.equal(winner.children[3].textContent, "Winner");
+});
+
+test("the scoreboard adapts to larger groups and resizes the board camera", async () => {
+  let state = snapshot();
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  });
+  await tick();
+  state = structuredClone(state);
+  state.revision++;
+  for (let index = 2; index < 10; index++) {
+    state.state.players.push({ name: `Player ${index + 1}`, position: 0, points: 0 });
+  }
+  await app.window.poll();
+  assert.equal(app.element("game-players").children.length, 10);
+  assert.equal(app.element("game-players").children.filter(card => card.className.includes("is-empty")).length, 0);
+  assert.equal(app.element("game-players").children[9].children[1].children[0].title, "Player 10");
+  const viewport = app.element("game-board-viewport");
+  assert.equal(app.window.resizeTarget, viewport);
+  viewport.clientWidth = 600;
+  viewport.clientHeight = 400;
+  app.window.viewportResize();
+  assert.match(app.element("game-board").style.transform, /scale\(0\.5\)/);
 });
 
 test("the player board displays server turns and challenges", async () => {
@@ -256,6 +555,102 @@ test("a movement card follows each dice stone and then its backwards effect", as
   assert.equal(app.element("game-notice-text").textContent, "Go back two stones.");
 });
 
+test("a completed challenge closes immediately even while its follow-up refresh is pending", async () => {
+  let state = snapshot();
+  state.state.phase = "challenge";
+  state.state.challenge = { text: "Which key?", answers: ["Gold", "Blue"] };
+  state.state.lastMove = { number: 1, slot: 0, position: 3, kind: "challenge", event: null };
+  state.state.players[0].position = 3;
+  let accepted = false;
+  let finishRefresh;
+  const app = player({
+    async rpc(name) {
+      if (name === "game_player_art") return { data: "/9j/2Q==" };
+      if (accepted) return new Promise(resolve => { finishRefresh = resolve; });
+      return { data: state };
+    },
+    functions: { async invoke(_name, options) {
+      assert.equal(options.body.action.type, "answer");
+      state = structuredClone(state);
+      state.revision++;
+      state.state.phase = "roll";
+      state.state.challenge = null;
+      state.state.turn = 1;
+      state.state.turnReadyAt = app.clock.now + 3000;
+      accepted = true;
+      return { data: state };
+    } },
+  });
+  await tick();
+  assert.equal(app.element("game-notice").open, true);
+  app.element("game-notice-answers").children[0].click();
+  await tick();
+  assert.equal(typeof finishRefresh, "function");
+  assert.equal(app.element("game-notice").open, false);
+  assert.match(app.element("game-turn-countdown").textContent, /3/);
+  finishRefresh({ data: state });
+  await tick();
+});
+
+test("the next player waits exactly three seconds and polling does not restart the countdown", async () => {
+  let state = snapshot();
+  state.slot = 1;
+  state.state.players[1].points = 6;
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  });
+  await tick();
+  state = structuredClone(state);
+  state.revision++;
+  state.state.turn = 1;
+  state.state.turnReadyAt = app.clock.now + 3000;
+  await app.window.poll();
+  assert.equal(app.element("game-roll").disabled, true);
+  assert.equal(app.element("game-boost").disabled, true);
+  assert.match(app.element("game-turn-countdown").textContent, /3/);
+  app.clock.now += 2999;
+  await app.window.poll();
+  app.window.turnTick();
+  assert.equal(app.element("game-roll").disabled, true);
+  assert.match(app.element("game-turn-countdown").textContent, /1/);
+  app.clock.now++;
+  app.window.turnTick();
+  assert.equal(app.element("game-roll").disabled, false);
+  assert.equal(app.element("game-boost").disabled, false);
+  assert.equal(app.element("game-turn-countdown").classList.contains("hidden"), true);
+});
+
+test("the three-second pause starts after map playback and expired pauses do not restart on reconnect", async () => {
+  let state = snapshot();
+  state.slot = 1;
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  }, false, false, true);
+  await tick();
+  state = structuredClone(state);
+  state.revision++;
+  state.state.turn = 1;
+  state.state.turnReadyAt = app.clock.now + 3000;
+  state.state.players[0].position = 6;
+  state.state.lastMove = { number: 1, slot: 0, from: 0, landed: 6, position: 6, roll: 6 };
+  await app.window.poll();
+  app.clock.now += 6000;
+  app.window.turnTick();
+  assert.equal(app.element("game-roll").disabled, true);
+  while (app.window.steps.length) app.window.steps.shift()();
+  assert.match(app.element("game-turn-countdown").textContent, /3/);
+  app.clock.now += 3000;
+  app.window.turnTick();
+  assert.equal(app.element("game-roll").disabled, false);
+  state = structuredClone(state);
+  state.state.turnReadyAt = 1;
+  const reconnected = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  });
+  await tick();
+  assert.equal(reconnected.element("game-roll").disabled, false);
+});
+
 test("polling while the dice is revealing does not move the board early", async () => {
   let state = snapshot();
   let finishMove;
@@ -270,15 +665,16 @@ test("polling while the dice is revealing does not move the board early", async 
   state.state.players[0].position = 3;
   state.state.lastMove = { number: 1, slot: 0, from: 0, landed: 3, position: 3, roll: 3 };
   await app.window.poll();
-  assert.equal(app.element("game-stones").children.some(stone => /Ada/.test(stone["aria-label"])), false);
+  assert.equal(app.element("game-board-start").children[0].title, "Ada");
   finishMove({ data: state, error: null });
   await tick();
-  assert.equal(app.element("game-stones").children.some(stone => /Ada/.test(stone["aria-label"])), false);
+  assert.equal(app.element("game-board-start").children[0].title, "Ada");
   app.window.finishReveal();
   await tick();
   assert.equal(app.window.steps.length, 1);
   app.window.steps.shift()();
   assert.match(app.element("game-stones").children[0]["aria-label"], /Ada/);
+  assert.equal(app.element("game-board-start").children.some(piece => piece.title === "Ada"), false);
 });
 
 test("observers can close and reopen a challenge but cannot answer it", async () => {
@@ -297,6 +693,61 @@ test("observers can close and reopen a challenge but cannot answer it", async ()
   assert.equal(app.element("game-notice").open, false);
   app.element("game-challenge-reopen").click();
   assert.equal(app.element("game-notice").open, true);
+});
+
+test("only the landing player can draw a pending card and all players see its reveal", async () => {
+  const pending = snapshot();
+  pending.state.phase = "card";
+  pending.state.pendingCard = 0;
+  pending.state.players[0].position = 3;
+  pending.state.lastMove = { number: 1, slot: 0, from: 0, landed: 3, position: 3, roll: 3, kind: "card", event: null };
+  const revealed = structuredClone(pending);
+  revealed.revision++;
+  revealed.state.phase = "roll";
+  revealed.state.turn = 1;
+  delete revealed.state.pendingCard;
+  revealed.state.lastMove = { number: 2, slot: 0, from: 3, landed: 3, position: 3, roll: null, kind: "card", event: "A magical gift! Gain 2 points." };
+  revealed.state.lastEvent = revealed.state.lastMove.event;
+  let state = pending;
+  const owner = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+    functions: { async invoke(_name, args) {
+      assert.equal(args.body.action.type, "draw_card");
+      state = revealed;
+      return { data: revealed };
+    } },
+  });
+  const observer = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : { ...state, slot: 1 } }; },
+  });
+  await tick();
+  assert.equal(owner.element("game-card-deck").disabled, false);
+  assert.equal(owner.element("game-card-deck").classList.contains("is-ready"), true);
+  assert.equal(observer.element("game-card-deck").disabled, true);
+  assert.equal(owner.element("game-notice").open, undefined);
+  owner.element("game-card-deck").click();
+  await tick();
+  await observer.window.poll();
+  assert.equal(owner.element("game-notice").open, true);
+  assert.equal(observer.element("game-notice").open, true);
+  assert.equal(observer.element("game-notice-text").textContent, revealed.state.lastMove.event);
+});
+
+test("a failed card draw keeps the deck available to retry without opening a card", async () => {
+  const pending = snapshot();
+  pending.state.phase = "card";
+  pending.state.pendingCard = 0;
+  pending.state.lastMove = { number: 1, slot: 0, position: 3, kind: "card", event: null };
+  const { element } = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : pending }; },
+    functions: { async invoke() { return { error: { message: "Offline" } }; } },
+  });
+  await tick();
+  element("game-card-deck").click();
+  await tick();
+  assert.equal(element("game-card-deck").disabled, false);
+  assert.equal(element("game-notice").open, undefined);
+  assert.match(element("game-status").textContent, /Couldn't confirm/);
 });
 
 test("reduced motion presents the final position and card immediately", async () => {
@@ -361,7 +812,7 @@ test("ending a game cancels any in-progress board animation", async () => {
   await app.window.poll();
   app.window.steps.shift()();
   assert.equal(app.element("game-content").classList.contains("hidden"), true);
-  assert.equal(app.element("game-stones").children.some(stone => /Ada/.test(stone["aria-label"])), false);
+  assert.equal(app.element("game-board-start").children[0].title, "Ada");
 });
 
 test("the boost is enabled only with at least six points", async () => {
@@ -380,6 +831,73 @@ test("the boost is enabled only with at least six points", async () => {
   assert.equal(app.element("game-boost").disabled, false);
 });
 
+test("advancing requires Yes confirmation and No does not send a move", async () => {
+  let state = snapshot();
+  state.state.players[0].points = 6;
+  const actions = [];
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+    functions: { async invoke(_name, options) {
+      actions.push(options.body.action.type);
+      state = structuredClone(state);
+      state.revision++;
+      state.state.players[0].position = 2;
+      state.state.players[0].points = 0;
+      state.state.boostUsed = true;
+      return { data: state };
+    } },
+  });
+  await tick();
+  app.element("game-boost").click();
+  assert.equal(app.element("game-advance-confirm").open, true);
+  assert.equal(actions.length, 0);
+  app.element("game-advance-no").click();
+  assert.equal(app.element("game-advance-confirm").open, false);
+  assert.equal(actions.length, 0);
+  app.element("game-boost").click();
+  app.element("game-advance-yes").click();
+  await tick();
+  assert.deepEqual(actions, ["boost"]);
+  assert.equal(app.element("game-advance-confirm").open, false);
+  assert.equal(app.element("game-boost").disabled, true);
+});
+
+test("advancing cannot be confirmed after the turn changes or while observing", async () => {
+  let state = snapshot();
+  state.state.players[0].points = 6;
+  let moves = 0;
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+    functions: { async invoke() { moves++; throw new Error("Unexpected move"); } },
+  });
+  await tick();
+  app.element("game-boost").click();
+  state = structuredClone(state);
+  state.revision++;
+  state.state.turn = 1;
+  await app.window.poll();
+  assert.equal(app.element("game-boost").disabled, true);
+  assert.equal(app.element("game-advance-confirm").open, false);
+  app.element("game-advance-yes").click();
+  app.element("game-boost").click();
+  assert.equal(app.element("game-advance-confirm").open, false);
+  assert.equal(moves, 0);
+});
+
+test("challenge symbols remain inside stones while card symbols sit outside", async () => {
+  const state = snapshot();
+  state.state.challengeStones = [4];
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  });
+  await tick();
+  const card = app.element("game-stones").children[2].children[0].children[1];
+  const challenge = app.element("game-stones").children[3].children[0].children[1];
+  assert.equal(card.className, "game-stone-symbol");
+  assert.equal(challenge.className, "game-challenge-symbol");
+  assert.equal(challenge.textContent, "!");
+});
+
 test("crowded stones retain all player names for accessibility", async () => {
   const state = snapshot();
   state.state.players = Array.from({ length: 10 }, (_, i) => ({
@@ -395,6 +913,26 @@ test("crowded stones retain all player names for accessibility", async () => {
   assert.equal(pieces.length, 10);
   assert.equal(new Set(pieces).size, 10);
   assert.match(stone["aria-label"], /Player1.*Player10/);
+});
+
+test("starting players remain in the start row until they move", async () => {
+  let state = snapshot();
+  state.state.players = Array.from({ length: 10 }, (_, i) => ({
+    name: `Player${i + 1}`, position: i === 1 ? 1 : 0, points: 0,
+  }));
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  });
+  await tick();
+  assert.equal(app.element("game-board-start").children.length, 9);
+  assert.match(app.element("game-stones").children[0]["aria-label"], /Player2/);
+  assert.equal(app.element("game-players").children[0].children[1].children[1].textContent, "Stone 0");
+  state = structuredClone(state);
+  state.revision++;
+  state.state.players[0].position = 2;
+  await app.window.poll();
+  assert.equal(app.element("game-board-start").children.length, 8);
+  assert.match(app.element("game-stones").children[1]["aria-label"], /Player1/);
 });
 
 test("player symbols on board edges are positioned within the map", async () => {
@@ -500,6 +1038,28 @@ test("the camera starts in overview, follows new moves, and allows overview agai
   assert.match(board.style.transform, /scale\(0\.5\)/);
 });
 
+test("the player camera fills a wide viewport in focus and fits the whole map in overview", async () => {
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : snapshot(), error: null }; },
+  });
+  await tick();
+  const viewport = { clientWidth: 1500, clientHeight: 300 };
+  const board = { style: {} };
+  const stones = { children: [{ offsetLeft: 100, offsetTop: 200, firstElementChild: { offsetLeft: 40, offsetTop: 60 } }] };
+  const button = () => ({ disabled: false, addEventListener(_name, fn) { this.click = fn; } });
+  const overview = button();
+  const follow = button();
+  const camera = app.window.StoryBridgeBoard.createCamera(viewport, board, stones, overview, follow, { fillFocus: true });
+  const state = snapshot().state;
+  camera.update(state);
+  assert.match(board.style.transform, /scale\(0\.375\)/);
+  state.lastMove = { number: 1, slot: 0, position: 1 };
+  camera.update(state);
+  assert.match(board.style.transform, /scale\(1\.25\)/);
+  overview.click();
+  assert.match(board.style.transform, /scale\(0\.375\)/);
+});
+
 test("a failed dice roll closes the overlay without showing a result", async () => {
   const app = player({
     async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : snapshot(), error: null }; },
@@ -545,7 +1105,7 @@ test("a poll that receives an accepted move first does not report a failure", as
   await tick();
   await tick();
   assert.doesNotMatch(app.element("game-status").textContent, /Couldn't confirm/);
-  assert.equal(app.element("game-players").children[0].children[1].children[2].textContent, "Stone 2");
+  assert.equal(app.element("game-players").children[0].children[1].children[1].textContent, "Stone 2");
 });
 
 test("a game ended during a move stays hidden", async () => {

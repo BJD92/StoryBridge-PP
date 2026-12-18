@@ -100,11 +100,16 @@ test("reference pages return to their source and reject unknown destinations", (
 test("the game player opens a dedicated rules guide in the reference dialog", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "game-player.html"), "utf8");
   const guide = fs.readFileSync(path.join(__dirname, "..", "game-player-help.html"), "utf8");
-  assert.match(html, /href="game-player-help\.html\?from=game-player" data-reference-title="How to Play: Game Mode"/);
+  assert.match(html, /href="game-player-help\.html\?from=game-player&amp;v=engagement9" data-reference-title="How to Play: Game Mode"/);
+  const header = html.slice(html.indexOf('<header class="topbar">'), html.indexOf('<dialog class="reference-dialog"'));
+  assert.ok(header.indexOf('id="game-narration"') < header.indexOf('data-reference-title="How to Play: Game Mode"'));
+  assert.ok(header.indexOf('data-reference-title="How to Play: Game Mode"') < header.indexOf('href="story.html?join=1"'));
   assert.match(html, /js\/reference-viewer\.js\?v=2/);
   assert.match(html, /id="reference-dialog"/);
   assert.match(guide, /Roll the dice/);
   assert.match(guide, /6 points/);
+  assert.match(guide, /What information is used/i);
+  assert.doesNotMatch(html, /What information is used/i);
   assert.doesNotMatch(guide, /Create and prepare game/);
 });
 

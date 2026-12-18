@@ -7,15 +7,15 @@
   <title>StoryBridge - Game Master Board Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=private-images2">
-  <link rel="stylesheet" href="game-player.css?v=challenge-clues1">
-  <link rel="stylesheet" href="game-host.css?v=long-board1">
+  <link rel="stylesheet" href="game-player.css?v=characters1">
+  <link rel="stylesheet" href="game-host.css?v=characters1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/common.js?v=code-only1" defer></script>
-  <script src="js/game-board.js?v=themed-pieces1" defer></script>
-  <script src="js/game-host.js?v=themed-pieces1" defer></script>
+  <script src="js/game-board.js?v=characters1" defer></script>
+  <script src="js/game-host.js?v=characters1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar game-host-header">
@@ -66,7 +66,7 @@
         <div class="field"><label class="field-label" for="game-difficulty">Challenge difficulty <small id="game-difficulty-guide">Children: Easy ages 5–9, Medium ages 10–12, Hard ages 13–15. These are guides, not limits.</small></label>
           <select id="game-difficulty" aria-describedby="game-difficulty-guide"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></div>
         <h2 class="setup-step-heading">2. Add your players</h2>
-        <p class="setup-step-note">Choose a name and an appearance for every player. Board icons are assigned from the adventure theme.</p>
+        <p class="setup-step-note">Choose a name and an appearance for every player. You can assign their themed characters after preparation.</p>
         <section class="game-player-setup" aria-labelledby="game-players-title">
           <h3 id="game-players-title">Who is playing?</h3>
           <div class="field"><label class="field-label" for="game-player-count">Number of players <small>Each player gets a private code. Multiplayer is 2 to 10 players.</small></label>
@@ -78,7 +78,7 @@
         <p class="setup-step-note">Give the AI a starting idea for the board and challenges.</p>
         <div class="field"><label class="field-label" for="game-concept">What's the adventure about? <small>One sentence is plenty</small></label>
           <textarea id="game-concept" rows="3" maxlength="400" required placeholder="A moonlit forest where a dragon has lost a glowing stone"></textarea>
-          <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Preparation may retry text generation once and requests up to two images. Charges may apply, including if it fails. Up to six preparations or map regenerations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-18.1&amp;from=studio" target="_blank" rel="noopener noreferrer">Terms &amp; Privacy</a></p></div>
+          <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Preparation may retry text generation once and requests up to twelve images: a map, a stone and ten characters. This can take longer and incur charges, including if it fails. Up to six preparations or map regenerations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-18.2&amp;from=studio" target="_blank" rel="noopener noreferrer">Terms &amp; Privacy</a></p></div>
         <h2 class="setup-step-heading">4. Choose your board</h2>
         <p class="setup-step-note">Choose the length and how many special stones appear on the board.</p>
         <div class="field"><label class="field-label" for="game-size">Stepping stones</label>
@@ -109,6 +109,23 @@
         <p id="game-management-status"></p>
         <p id="game-management-settings" class="tiny-note"></p>
         <p class="tiny-note">AI safety checks are automatic but imperfect. Generated artwork and cards may contain mistakes or unsuitable content.</p>
+        <section class="player-readiness" aria-labelledby="game-checkin-title">
+          <div class="player-readiness-heading"><strong id="game-checkin-title">Player check-in</strong><span id="game-checkin-summary"></span></div>
+          <div class="player-readiness-list" id="game-checkin-list"></div>
+          <p id="game-checkin-message" role="status"></p>
+        </section>
+        <section class="player-readiness" aria-labelledby="game-activity-title">
+          <div class="player-readiness-heading"><strong id="game-activity-title">Live activity</strong><span>Updates every few seconds</span></div>
+          <ol class="activity-list" id="game-activity-list" aria-live="polite"></ol>
+        </section>
+        <details class="share-card hidden" id="game-character-selection" open>
+          <summary>Choose player characters</summary>
+          <p>Each player has a different character. Choosing one already assigned swaps the two characters.</p>
+          <div id="game-character-assignments"></div>
+          <div id="game-character-gallery" class="game-character-gallery"></div>
+        </details>
+        <p id="host-character-message" role="status" aria-live="polite"></p>
+        <button class="button button-outline hidden" id="host-character-retry" type="button">Retry character pictures</button>
         <div class="game-host-actions">
           <button class="button button-outline" id="game-regenerate" type="button">Prepare again using the concept above</button>
           <button class="button button-outline" id="game-regenerate-map" type="button">Regenerate map image</button>

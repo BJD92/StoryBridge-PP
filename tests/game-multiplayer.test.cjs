@@ -76,6 +76,9 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
   const piecesUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-themed-pieces-upgrade.sql"), "utf8");
   await db.exec(piecesUpgrade);
   await db.exec(piecesUpgrade);
+  const charactersUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-characters-upgrade.sql"), "utf8");
+  await db.exec(charactersUpgrade);
+  await db.exec(charactersUpgrade);
   await identity("authenticated", owner);
 
   await t.test("configured games save player appearances and difficulty without changing old games", async () => {
@@ -139,10 +142,18 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     await identity("service_role");
     await assert.rejects(() => one("select public.game_store_generated_v3($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
       [id, owner, generation, JSON.stringify(invalidTheme), JSON.stringify(cards), image, image]), /Invalid themed player pieces/);
+    const characters = Array.from({ length: 10 }, (_, index) => `Adventurer ${index + 1}`);
+    const characterTheme = { ...theme, landscape: "A woodland map", characters };
+    await one("select public.game_stage_character_art($1,$2,$3,$4,$5)", [id, owner, generation, 0, image]);
+    await assert.rejects(() => one("select public.game_store_generated_v4($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
+      [id, owner, generation, JSON.stringify(characterTheme), JSON.stringify(cards), image, image]), /incomplete/);
     await assert.rejects(() => one("select public.game_claim_generation($1,$2,$3)", [id, owner, crypto.randomUUID()]), /already in progress/);
     await assert.rejects(() => one("select public.game_store_generated($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
       [id, owner, generation, JSON.stringify(theme), JSON.stringify(cards), image, "YWJjZA=="]), /Invalid game images/);
     await one("select public.game_release_generation($1,$2)", [id, generation]);
+    await db.exec("reset role");
+    assert.equal((await one("select count(*)::int as count from public.game_character_staging where session_id=$1", [id])).count, 0);
+    await identity("service_role");
     const { createGenerationHandler } = await import("../supabase/functions/game-ai/generation-handler.mjs");
     const generate = createGenerationHandler({
       url: "https://example.test", anonKey: "test-anon", serviceKey: "test-service", openAIKey: "test-ai",
@@ -154,8 +165,13 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
             await one("select public.game_claim_generation($1,$2,$3)", [args.p_session_id, args.p_parent_id, args.p_generation_id]);
             return new Response(null, { status: 204 });
           }
-          if (url.endsWith("/game_store_generated_v3")) {
-            await one("select public.game_store_generated_v3($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
+          if (url.endsWith("/game_stage_character_art")) {
+            await one("select public.game_stage_character_art($1,$2,$3,$4,$5)",
+              [args.p_session_id, args.p_parent_id, args.p_generation_id, args.p_slot, args.p_image_base64]);
+            return new Response(null, { status: 204 });
+          }
+          if (url.endsWith("/game_store_generated_v4")) {
+            await one("select public.game_store_generated_v4($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
               [args.p_session_id, args.p_parent_id, args.p_generation_id, JSON.stringify(args.p_theme),
                 JSON.stringify(args.p_cards), args.p_map_base64, args.p_stone_base64]);
             return new Response(null, { status: 204 });
@@ -167,7 +183,7 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
           if (url.endsWith("/moderations")) return Response.json({ results: [{ flagged: false }] });
           if (url.endsWith("/chat/completions")) return Response.json({ choices: [{ message: { content: JSON.stringify({
             theme: { ...theme, landscape: "A woodland map", stoneDetail: "A glowing leaf-shaped stone",
-              pieces: ["fox", "owl", "rabbit", "bear", "deer", "frog", "butterfly", "bee", "tree", "mushroom"] },
+              characters: characters.map((name, index) => ({ name, description: `Woodland creature ${index + 1}` })) },
             challenges: Array.from({ length: 16 }, (_, index) => ({
               scene: `The blue key opens gate ${index + 1}.`, question: `Which key opens gate ${index + 1}?`,
               answers: ["Gold", "Blue", "Green"], correctIndex: 1,
@@ -188,23 +204,38 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     assert.equal(prepared.status, 200);
     await db.exec("reset role");
     assert.equal((await one("select jsonb_array_length(cards)::int as count from public.game_sessions where id=$1", [id])).count, 20);
-    assert.deepEqual((await one("select state from public.game_sessions where id=$1", [id])).state.theme.pieces,
-      ["🦊", "🦉", "🐰", "🐻", "🦌", "🐸", "🦋", "🐝", "🌳", "🍄"]);
+    assert.deepEqual((await one("select state from public.game_sessions where id=$1", [id])).state.theme.characters, characters);
+    assert.equal((await one("select count(*)::int as count from public.game_character_assets where session_id=$1", [id])).count, 10);
+    assert.equal((await one("select count(*)::int as count from public.game_character_staging where session_id=$1", [id])).count, 0);
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.game_host_art($1,'map')", [id]), /not available/);
+    await assert.rejects(() => one("select public.game_host_character_art($1,0)", [id]), /not available/);
+    await assert.rejects(() => one("select public.game_assign_character($1,0,1)", [id]), /not available/);
+    await assert.rejects(() => one("select public.game_start($1)", [id]), /Prepare and review/);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.game_host_art($1,'map') as image", [id])).image, image);
+    assert.equal((await one("select public.game_host_art($1,'stone') as image", [id])).image, image);
+    assert.equal((await one("select public.game_host_character_art($1,1) as image", [id])).image, image);
+    await one("select public.game_assign_character($1,0,1)", [id]);
+    assert.deepEqual((await one("select state from public.game_sessions where id=$1", [id])).state.characterSlots, [1, 0]);
     await identity("service_role");
-    for (let i = 0; i < 4; i++) {
+    const mapJob = crypto.randomUUID();
+    await one("select public.game_claim_generation($1,$2,$3)", [id, owner, mapJob]);
+    await one("select public.game_store_map($1,$2,$3,$4)", [id, owner, mapJob, image]);
+    for (let i = 0; i < 3; i++) {
       const job = crypto.randomUUID();
       await one("select public.game_claim_generation($1,$2,$3)", [id, owner, job]);
       await one("select public.game_release_generation($1,$2)", [id, job]);
     }
     await assert.rejects(() => one("select public.game_claim_generation($1,$2,$3)",
       [id, owner, crypto.randomUUID()]), /limit reached/);
-    await identity("authenticated", other);
-    await assert.rejects(() => one("select public.game_host_art($1,'map')", [id]), /not available/);
-    await assert.rejects(() => one("select public.game_start($1)", [id]), /Prepare and review/);
     await identity("authenticated", owner);
-    assert.equal((await one("select public.game_host_art($1,'map') as image", [id])).image, image);
-    assert.equal((await one("select public.game_host_art($1,'stone') as image", [id])).image, image);
+    assert.deepEqual((await one("select state from public.game_sessions where id=$1", [id])).state.characterSlots, [1, 0]);
+    assert.equal((await one("select public.game_host_character_art($1,1) as image", [id])).image, image);
     await one("select public.game_start($1)", [id]);
+    assert.deepEqual((await one("select public.game_host_player_status($1) as status", [id])).status,
+      [{ slot: 0, joined: false, connected: false }, { slot: 1, joined: false, connected: false }]);
+    await assert.rejects(() => one("select public.game_assign_character($1,0,2)", [id]), /not available/);
   });
 
   await t.test("invalid games and duplicate player credentials are rejected", async () => {
@@ -303,9 +334,18 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
       Buffer.from([255, 216, 255, 217]).toString("base64"));
     assert.equal((await one("select public.game_player_art($1,$2,'stone') as image", [tokenA, connectionA])).image,
       Buffer.from([255, 216, 255, 217]).toString("base64"));
+    assert.equal((await one("select public.game_player_character_art($1,$2,1) as image", [tokenA, connectionA])).image,
+      Buffer.from([255, 216, 255, 217]).toString("base64"));
+    await assert.rejects(() => one("select public.game_player_character_art($1,$2,1)", ["ff".repeat(32), connectionA]), /Game link not found/);
+    await assert.rejects(() => one("select public.game_host_player_status($1)", [id]), /permission denied/);
     await assert.rejects(() => one("select public.game_player_art($1,$2,'map')", ["ff".repeat(32), connectionA]), /Game link not found/);
     await assert.rejects(() => one("select public.game_player_snapshot($1,$2)", ["ff".repeat(32), connectionA]), /Game link not found/);
     await assert.rejects(() => one("select * from public.game_players"), /permission denied/);
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.game_host_player_status($1)", [id]), /not available/);
+    await identity("authenticated", owner);
+    assert.deepEqual((await one("select public.game_host_player_status($1) as status", [id])).status,
+      [{ slot: 0, joined: true, connected: true }, { slot: 1, joined: true, connected: true }]);
   });
 
   await t.test("turns are server-validated and stale or unauthorised actions cannot commit", async () => {
@@ -381,6 +421,8 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     await assert.rejects(() => one("select public.game_release_player_connection($1,0)", [id]), /Active player not found/);
     await identity("authenticated", owner);
     await one("select public.game_release_player_connection($1,0)", [id]);
+    assert.deepEqual((await one("select public.game_host_player_status($1) as status", [id])).status[0],
+      { slot: 0, joined: true, connected: false });
     await identity("anon");
     await assert.rejects(() => one("select public.game_player_snapshot($1,$2)", [tokenA, connectionA]), /connection released/);
     assert.equal((await one("select public.game_player_snapshot($1,$2) as result", [tokenA, connectionB])).result.slot, 0);
@@ -398,6 +440,8 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     const row = await one("select ended, state from public.game_sessions where id=$1", [id]);
     assert.equal(row.ended, true);
     assert.deepEqual(row.state, {});
+    await db.exec("reset role");
+    assert.equal((await one("select count(*)::int as count from public.game_character_assets where session_id=$1", [id])).count, 0);
     await identity("anon");
     await assert.rejects(() => one("select public.game_player_snapshot($1,$2)", [tokenB, connectionB]), /Game link not found/);
     await assert.rejects(() => one("select public.purge_expired_games()"), /permission denied/);
@@ -407,18 +451,37 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     assert.equal((await one("select count(*)::int as n from public.game_sessions")).n, 0);
   });
 
-  await t.test("expired games, player credentials and both images are purged", async () => {
+  await t.test("expired games and abandoned character generation are purged", async () => {
     await identity("authenticated", owner);
     const expired = (await one("select public.game_create($1,$2::jsonb,$3::integer[]) as id",
       [20, players, [3, 6, 9]])).id;
+    const activePlayers = JSON.stringify([
+      { name: "C", token_hash: hash("67".repeat(32)) },
+      { name: "D", token_hash: hash("78".repeat(32)) },
+    ]);
+    const active = (await one("select public.game_create($1,$2::jsonb,$3::integer[]) as id",
+      [20, activePlayers, [3, 6, 9]])).id;
     await db.exec("reset role");
     await one("insert into public.game_assets(session_id,map_image,stone_image) values ($1,decode('ffd8ffd9','hex'),decode('ffd8ffd9','hex'))",
       [expired]);
+    await one("insert into public.game_character_assets(session_id,slot,image) values ($1,0,decode('ffd8ffd9','hex'))", [expired]);
+    const abandoned = crypto.randomUUID();
+    await one("insert into public.game_generation_jobs(session_id,generation_id,expires_at) values ($1,$2,clock_timestamp()-interval '1 minute')",
+      [active, abandoned]);
+    await one("insert into public.game_character_staging(session_id,generation_id,slot,image) values ($1,$2,0,decode('ffd8ffd9','hex'))",
+      [active, abandoned]);
     await one("update public.game_sessions set expires_at=now()-interval '1 minute' where id=$1", [expired]);
     await one("select public.purge_expired_games()");
     assert.equal((await one("select count(*)::int as n from public.game_sessions where id=$1", [expired])).n, 0);
     assert.equal((await one("select count(*)::int as n from public.game_players where session_id=$1", [expired])).n, 0);
     assert.equal((await one("select count(*)::int as n from public.game_assets where session_id=$1", [expired])).n, 0);
+    assert.equal((await one("select count(*)::int as n from public.game_character_assets where session_id=$1", [expired])).n, 0);
+    assert.equal((await one("select count(*)::int as n from public.game_character_staging where session_id=$1", [active])).n, 0);
+    assert.equal((await one("select count(*)::int as n from public.game_sessions where id=$1", [active])).n, 1);
+    await identity("authenticated", owner);
+    await one("select public.game_end($1)", [active]);
+    await identity("service_role");
+    await one("select public.purge_expired_games()");
   });
 
   await t.test("a new game atomically replaces only the owner's existing games", async () => {

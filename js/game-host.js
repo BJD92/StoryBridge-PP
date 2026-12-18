@@ -21,6 +21,14 @@
   var hostSelected = false;
   var hostPlayerCode = "";
   var playerValues = [{ name: "", gender: "girl" }, { name: "", gender: "girl" }];
+  var characterSelectionKey = "";
+  var characterPictures = [];
+  var playerStatuses = [];
+  var statusSession = "";
+  var statusLoading = "";
+  var statusesKnown = false;
+  var gameActivity = [];
+  var allCharacters = Array.from({ length: 10 }, function (_value, index) { return index; });
   var camera = window.StoryBridgeBoard.createCamera($("host-board-viewport"), $("host-board"), $("host-board-stones"),
     $("host-map-overview"), $("host-map-follow"));
   var notices = window.StoryBridgeBoard.createNotices(null);
@@ -31,6 +39,168 @@
       var latestMove = current.state.lastMove && current.state.lastMove.number || 0;
       if (shownMove === latestMove) notices.update(current.state, isNew, false);
     });
+  var characterArt = window.StoryBridgeBoard.createCharacterArt($("host-board"), function (index, sessionId) {
+    return client.rpc("game_host_character_art", { p_session_id: sessionId, p_slot: index });
+  }, updateCharacterPictures);
+
+  function updateCharacterPictures() {
+    characterPictures.forEach(function (image, index) {
+      var source = characterArt.get(index);
+      if (source) {
+        image.src = source;
+        image.classList.remove("hidden");
+      }
+    });
+    var failed = characterArt.failed();
+    $("host-character-message").textContent = failed ? "Some character pictures couldn't load. Retry before starting." :
+      characterArt.loading() ? "Loading character pictures…" : "";
+    $("host-character-retry").classList.toggle("hidden", !failed);
+    if (current) updateButtons();
+  }
+
+  function renderCharacterSelection(state) {
+    var visible = state.phase === "setup" && Boolean(state.theme && state.theme.characters);
+    $("game-character-selection").classList.toggle("hidden", !visible);
+    if (!visible) return;
+    var sessionId = current.id;
+    var key = sessionId + ":" + state.theme.characterVersion + ":" + state.characterSlots.join(",");
+    if (key === characterSelectionKey) return;
+    characterSelectionKey = key;
+    var assignments = $("game-character-assignments");
+    var gallery = $("game-character-gallery");
+    assignments.replaceChildren();
+    gallery.replaceChildren();
+    characterPictures = [];
+    state.players.forEach(function (player, slot) {
+      var label = document.createElement("label");
+      label.className = "game-character-assignment";
+      label.textContent = player.name + "'s character";
+      var select = document.createElement("select");
+      select.className = "game-character-choice";
+      select.disabled = busy;
+      state.theme.characters.forEach(function (name, index) {
+        var option = document.createElement("option");
+        option.value = String(index);
+        option.textContent = name;
+        select.appendChild(option);
+      });
+      select.value = String(state.characterSlots[slot]);
+      select.addEventListener("change", async function () {
+        if (busy || !current || current.id !== sessionId) return;
+        var id = current.id;
+        setBusy(true);
+        try {
+          var result = await client.rpc("game_assign_character", {
+            p_session_id: id, p_player: slot, p_character: Number(select.value),
+          });
+          if (result.error) throw result.error;
+          await openGame(id);
+        } catch (error) {
+          characterSelectionKey = "";
+          if (current && current.id === id) renderCharacterSelection(current.state);
+          showError(error);
+        } finally { setBusy(false); }
+      });
+      label.appendChild(select);
+      assignments.appendChild(label);
+    });
+    state.theme.characters.forEach(function (name, index) {
+      var card = document.createElement("figure");
+      card.className = "game-character-card";
+      var image = document.createElement("img");
+      image.className = "hidden";
+      image.alt = name;
+      characterPictures[index] = image;
+      var caption = document.createElement("figcaption");
+      caption.textContent = name;
+      card.append(image, caption);
+      gallery.appendChild(card);
+    });
+    updateCharacterPictures();
+  }
+
+  function renderGameActivity() {
+    var list = $("game-activity-list");
+    list.replaceChildren();
+    if (!gameActivity.length) {
+      var empty = document.createElement("li");
+      empty.className = "activity-empty";
+      empty.textContent = "Player check-ins, moves and challenge results will appear here.";
+      list.appendChild(empty);
+      return;
+    }
+    gameActivity.forEach(function (entry) {
+      var item = document.createElement("li");
+      var time = document.createElement("time");
+      time.textContent = entry.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      var text = document.createElement("span");
+      text.textContent = entry.text;
+      item.append(time, text);
+      list.appendChild(item);
+    });
+  }
+
+  function recordGameActivity(text) {
+    gameActivity.unshift({ text: text, time: new Date() });
+    if (gameActivity.length > 40) gameActivity.length = 40;
+    renderGameActivity();
+  }
+
+  function trackGameChanges(previous, next) {
+    if (!previous || previous.id !== next.id || next.revision <= previous.revision) return;
+    var before = previous.state;
+    var after = next.state;
+    var beforeMove = before.lastMove && before.lastMove.number || 0;
+    var afterMove = after.lastMove && after.lastMove.number || 0;
+    if (after.phase !== "setup" && typeof after.lastEvent === "string" &&
+        (after.lastEvent !== before.lastEvent || afterMove > beforeMove)) recordGameActivity(after.lastEvent);
+  }
+
+  async function refreshGameStatuses(sessionId) {
+    if (statusLoading === sessionId) return;
+    statusLoading = sessionId;
+    try {
+      var result = await client.rpc("game_host_player_status", { p_session_id: sessionId });
+      if (result.error) throw result.error;
+      if (!current || current.id !== sessionId) return;
+      if (!Array.isArray(result.data) || result.data.length !== current.state.players.length ||
+          result.data.some(function (item, index) {
+            return !item || item.slot !== index || typeof item.joined !== "boolean" || typeof item.connected !== "boolean";
+          })) throw new Error("Invalid player status response.");
+      if (statusesKnown) {
+        result.data.forEach(function (item, index) {
+          var before = playerStatuses[index];
+          var name = current.state.players[index].name;
+          if (!before.joined && item.joined) recordGameActivity(name + " joined the game.");
+          else if (before.connected && !item.connected) recordGameActivity(name + " is no longer connected.");
+          else if (before.joined && !before.connected && item.connected) recordGameActivity(name + " reconnected.");
+        });
+      }
+      playerStatuses = result.data;
+      statusesKnown = true;
+      $("game-checkin-message").textContent = "";
+      var list = $("game-checkin-list");
+      list.replaceChildren();
+      var count = 0;
+      result.data.forEach(function (item, index) {
+        if (item.connected) count++;
+        var row = document.createElement("div");
+        row.className = "readiness-row";
+        var name = document.createElement("span");
+        name.className = "readiness-name";
+        name.textContent = current.state.players[index].name;
+        var status = document.createElement("span");
+        status.className = "readiness-state" + (item.connected ? " connected" : "");
+        status.textContent = item.connected ? "Connected" : item.joined ? "Offline" : "Not joined";
+        row.append(name, status);
+        list.appendChild(row);
+      });
+      $("game-checkin-summary").textContent = count + " of " + result.data.length + " connected";
+    } catch (error) {
+      console.error("Could not load player check-in", error);
+      if (current && current.id === sessionId) $("game-checkin-message").textContent = "Couldn't update player check-in. Retrying…";
+    } finally { if (statusLoading === sessionId) statusLoading = ""; }
+  }
 
   function message(text) { $("host-game-message").textContent = text; }
   function tokenKey(id) { return "storybridge.game-tokens." + id; }
@@ -173,6 +343,7 @@
     document.querySelectorAll(".game-new-code").forEach(function (button) {
       button.disabled = value || button.dataset.generating === "true";
     });
+    document.querySelectorAll(".game-character-choice").forEach(function (select) { select.disabled = value; });
     $("game-create-form").querySelectorAll("input, select, textarea").forEach(function (field) { field.disabled = value; });
     if (current) updateButtons();
   }
@@ -184,8 +355,10 @@
     $("game-start").classList.toggle("hidden", !setup);
     $("game-skip").classList.toggle("hidden", !state || state.phase === "setup" || state.phase === "finished");
     var mapKey = state && state.theme ? current.id + ":" + state.theme.mapVersion : "";
+    var charactersReady = !state || !state.theme || !state.theme.characters ||
+      allCharacters.every(function (index) { return Boolean(characterArt.get(index)); });
     $("game-start").disabled = busy || !state || !state.theme || !state.theme.mapVersion || mapFor !== mapKey ||
-      !Array.isArray(current.cards) || current.cards.length < 6;
+      !Array.isArray(current.cards) || current.cards.length < 6 || !charactersReady;
     $("game-regenerate").disabled = busy;
     $("game-regenerate-map").disabled = busy || mapFor !== mapKey;
     var hostPlayer = state && state.phase !== "setup" && readTokens(current.id)[0];
@@ -249,15 +422,24 @@
     if (version !== openVersion) return;
     if (!result.data || Date.parse(result.data.expires_at) <= Date.now()) throw new Error("This game has ended or expired.");
     var changed = !current || current.id !== result.data.id;
+    if (!changed) trackGameChanges(current, result.data);
     current = result.data;
     if (changed) {
       playback.reset();
       notices.reset();
+      characterArt.reset();
+      characterSelectionKey = "";
+      characterPictures = [];
+      playerStatuses = [];
+      statusSession = current.id;
+      statusesKnown = false;
+      gameActivity = [];
+      renderGameActivity();
       $("game-settings").open = false;
       document.querySelector(".game-host-main").classList.add("has-game");
     }
     $("game-management").classList.remove("hidden");
-    await renderGame();
+    await Promise.all([renderGame(), refreshGameStatuses(id)]);
   }
 
   async function showMap() {
@@ -312,7 +494,9 @@
   async function renderGame() {
     if (!current || !current.state || !Array.isArray(current.state.players)) throw new Error("The saved game is invalid.");
     var state = current.state;
-    var hasBoard = state.theme && window.StoryBridgeBoard.validTheme(state.theme);
+    var hasBoard = state.theme && window.StoryBridgeBoard.validTheme(state.theme) &&
+      window.StoryBridgeBoard.validCharacters(state);
+    if (state.theme && !hasBoard) throw new Error("The saved game board is invalid.");
     $("game-board-placeholder").classList.toggle("hidden", Boolean(hasBoard));
     if (hasBoard) {
       $("host-board").classList.remove("hidden");
@@ -332,9 +516,17 @@
     $("game-host-players").replaceChildren();
     state.players.forEach(function (player, index) {
       var item = document.createElement("li");
-      item.textContent = window.StoryBridgeBoard.playerLabel(player, index, state.theme) + " · Stone " + player.position + " · " + player.points + " points";
+      item.textContent = window.StoryBridgeBoard.playerLabel(player, index, state.theme, state.characterSlots) + " · Stone " + player.position + " · " + player.points + " points";
       $("game-host-players").appendChild(item);
     });
+    renderCharacterSelection(state);
+    if (hasBoard && state.theme.characters) {
+      characterArt.ensure(state, state.phase === "setup" ? allCharacters : state.characterSlots, current.id);
+      updateCharacterPictures();
+    } else {
+      $("host-character-message").textContent = "";
+      $("host-character-retry").classList.add("hidden");
+    }
     updateButtons();
     if (state.phase !== "setup" && invitationsFor !== current.id) {
       renderInvitations();
@@ -456,7 +648,7 @@
       $("game-settings").open = true;
       throw new Error("Enter a story concept of up to 400 characters.");
     }
-    message("Preparing the map and cards. This can take a little while...");
+    message("Preparing the map, cards and ten character pictures. This can take a while...");
     var id = current.id;
     var audience = current.state.audience || $("game-audience").value;
     var difficulty = current.state.difficulty || $("game-difficulty").value;
@@ -585,6 +777,11 @@
     mapFailedFor = "";
     showMap().catch(showError);
   });
+  $("host-character-retry").addEventListener("click", function () {
+    if (!current || !current.state.theme || !current.state.theme.characters) return;
+    characterArt.retry(current.state, current.state.phase === "setup" ? allCharacters : current.state.characterSlots, current.id);
+    updateCharacterPictures();
+  });
   $("game-start").addEventListener("click", async function () {
     if (busy || !current) return;
     setBusy(true);
@@ -620,6 +817,13 @@
       current = null;
       playback.reset();
       notices.reset();
+      characterArt.reset();
+      characterSelectionKey = "";
+      characterPictures = [];
+      playerStatuses = [];
+      statusSession = "";
+      statusesKnown = false;
+      gameActivity = [];
       invitationsFor = "";
       initialCodeCreators = [];
       mapFor = "";

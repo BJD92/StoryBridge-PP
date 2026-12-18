@@ -6,19 +6,31 @@
   var appearances = { girl: "👧", boy: "👦", woman: "👩", man: "👨" };
   var pieces = ["🦊", "🐼", "🐸", "🐰", "🦁", "🦋", "🐙", "🦄", "🐢", "🐱"];
 
-  function playerLabel(player, slot, theme) {
+  function playerLabel(player, slot, theme, characterSlots) {
+    if (theme && Array.isArray(theme.characters) && Array.isArray(characterSlots)) {
+      return player.name + " · " + theme.characters[characterSlots[slot]];
+    }
     var themed = theme && Array.isArray(theme.pieces);
     var marker = !themed && Object.prototype.hasOwnProperty.call(appearances, player.appearance) ? appearances[player.appearance] + " " : "";
     return (themed ? theme.pieces[slot] : pieces[slot]) + " " + marker + player.name;
   }
 
-  function addPieces(container, players, theme) {
+  function addPieces(container, players, state) {
+    var theme = state.theme;
     players.forEach(function (entry) {
       var piece = document.createElement("span");
       piece.className = "game-piece";
-      piece.textContent = theme.pieces ? theme.pieces[entry.slot] : pieces[entry.slot];
+      if (theme.characters) {
+        var index = state.characterSlots[entry.slot];
+        piece.className += " game-character-piece";
+        piece.textContent = Array.from(theme.characters[index])[0];
+        piece.style.backgroundImage = "var(--game-character-" + index + ", none)";
+        piece.style.color = "var(--game-character-" + index + "-text, white)";
+      } else {
+        piece.textContent = theme.pieces ? theme.pieces[entry.slot] : pieces[entry.slot];
+      }
       piece.title = entry.player.name;
-      piece.setAttribute("aria-label", playerLabel(entry.player, entry.slot, theme));
+      piece.setAttribute("aria-label", playerLabel(entry.player, entry.slot, theme, state.characterSlots));
       container.appendChild(piece);
     });
   }
@@ -28,11 +40,22 @@
       Object.prototype.hasOwnProperty.call(icons, theme.stone) && palettes.indexOf(theme.palette) !== -1 &&
       (theme.pieces === undefined || (Array.isArray(theme.pieces) && theme.pieces.length === 10 &&
         theme.pieces.every(function (piece) { return typeof piece === "string" && piece.trim() && piece.length <= 16; }) &&
-        new Set(theme.pieces).size === 10)));
+        new Set(theme.pieces).size === 10)) &&
+      (theme.characters === undefined || (Array.isArray(theme.characters) && theme.characters.length === 10 &&
+        theme.characters.every(function (name) { return typeof name === "string" && name.trim() && name.length <= 40; }) &&
+        new Set(theme.characters.map(function (name) { return name.trim().toLowerCase(); })).size === 10 &&
+        typeof theme.characterVersion === "string" && /^[0-9a-f-]{36}$/i.test(theme.characterVersion))));
+  }
+
+  function validCharacters(state) {
+    if (!state.theme.characters) return true;
+    return Array.isArray(state.characterSlots) && state.characterSlots.length === state.players.length &&
+      state.characterSlots.every(function (index) { return Number.isInteger(index) && index >= 0 && index < 10; }) &&
+      new Set(state.characterSlots).size === state.characterSlots.length;
   }
 
   function render(stones, state, trail, start) {
-    if (!validTheme(state.theme)) throw new Error("The game theme is invalid.");
+    if (!validTheme(state.theme) || !validCharacters(state)) throw new Error("The game theme is invalid.");
     stones.dataset.stone = state.theme.stone;
     stones.dataset.palette = state.theme.palette;
     stones.classList.toggle("game-stones-long", state.boardSize >= 100);
@@ -51,7 +74,7 @@
       start.appendChild(startLabel);
       var startPieces = document.createElement("span");
       startPieces.className = "game-start-pieces";
-      addPieces(startPieces, atStart, state.theme);
+      addPieces(startPieces, atStart, state);
       start.appendChild(startPieces);
     }
     var xOffsets = [-8, 10, -5, 8, -9, 6, 0, -6];
@@ -94,12 +117,14 @@
         if (row === rows - 1) names.className += " game-stone-players-above";
         if (column === 0) names.className += " game-stone-players-left";
         if (column === columns - 1) names.className += " game-stone-players-right";
-        addPieces(names, players, state.theme);
+        addPieces(names, players, state);
         marker.appendChild(names);
       }
       tile.setAttribute("aria-label", "Stone " + stone + (stone === state.boardSize ? ", finish" : "") +
         (isCard ? ", card" : isChallenge ? ", challenge" : "") +
-        (players.length ? ", " + players.map(function (entry) { return playerLabel(entry.player, entry.slot, state.theme); }).join(", ") : ""));
+        (players.length ? ", " + players.map(function (entry) {
+          return playerLabel(entry.player, entry.slot, state.theme, state.characterSlots);
+        }).join(", ") : ""));
       tile.appendChild(marker);
       stones.appendChild(tile);
     }
@@ -107,6 +132,69 @@
     trail.firstElementChild.setAttribute("d", points.map(function (point, index) {
       return (index ? "L " : "M ") + point[0] + " " + point[1];
     }).join(" "));
+  }
+
+  function createCharacterArt(board, fetchImage, onUpdate) {
+    var version = "";
+    var images = [];
+    var pending = [];
+    var failures = [];
+    var generation = 0;
+
+    function reset() {
+      version = "";
+      generation++;
+      images = [];
+      pending = [];
+      failures = [];
+      for (var index = 0; index < 10; index++) {
+        board.style.removeProperty("--game-character-" + index);
+        board.style.removeProperty("--game-character-" + index + "-text");
+      }
+    }
+
+    function ensure(state, indexes, context) {
+      if (!state.theme.characters) {
+        if (version) reset();
+        return;
+      }
+      if (version !== state.theme.characterVersion) {
+        reset();
+        version = state.theme.characterVersion;
+      }
+      var requestedVersion = version;
+      var requestedGeneration = generation;
+      indexes.forEach(function (index) {
+        if (images[index] || pending[index] || failures[index]) return;
+        pending[index] = true;
+        Promise.resolve().then(function () { return fetchImage(index, context); }).then(function (result) {
+          if (result.error) throw result.error;
+          var image = typeof result.data === "string" ? result.data.replace(/\s/g, "") : "";
+          if (!/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(image)) throw new Error("Invalid character artwork.");
+          if (version !== requestedVersion || generation !== requestedGeneration) return;
+          images[index] = "data:image/jpeg;base64," + image;
+          board.style.setProperty("--game-character-" + index, 'url("' + images[index] + '")');
+          board.style.setProperty("--game-character-" + index + "-text", "transparent");
+        }).catch(function (error) {
+          if (version !== requestedVersion || generation !== requestedGeneration) return;
+          console.error("Could not load character artwork", error);
+          failures[index] = true;
+        }).finally(function () {
+          if (version !== requestedVersion || generation !== requestedGeneration) return;
+          pending[index] = false;
+          onUpdate();
+        });
+      });
+    }
+
+    return {
+      ensure: ensure,
+      get: function (index) { return images[index] || ""; },
+      failed: function () { return failures.some(Boolean); },
+      loading: function () { return pending.some(Boolean); },
+      retry: function (state, indexes, context) { failures = []; ensure(state, indexes, context); },
+      reset: reset,
+    };
   }
 
   function createCamera(viewport, board, stones, fullButton, followButton) {
@@ -317,6 +405,7 @@
     };
   }
 
-  window.StoryBridgeBoard = { validTheme: validTheme, render: render, playerLabel: playerLabel,
+  window.StoryBridgeBoard = { validTheme: validTheme, validCharacters: validCharacters, createCharacterArt: createCharacterArt,
+    render: render, playerLabel: playerLabel,
     createCamera: createCamera, createPlayback: createPlayback, createNotices: createNotices };
 }());

@@ -49,6 +49,7 @@
 .game-stone-players-left { left: 0; transform: none; }
 .game-stone-players-right { left: auto; right: 0; transform: none; }
 .game-piece { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 2px solid #fff4bd; border-radius: 50%; background: #312654; font-size: 30px; line-height: 1; text-shadow: none; }
+.game-character-piece { background-position: center; background-size: cover; background-repeat: no-repeat; font-size: 20px; font-weight: 800; }
 .game-board-start { position: absolute; z-index: 2; top: 8px; left: 10px; display: flex; align-items: center; gap: 5px; max-width: 285px; padding: 4px 6px; border: 2px solid #f5df99; border-radius: 10px; background: #312654ee; color: #fff3ae; font-size: 12px; }
 .game-start-pieces { display: flex; flex-wrap: wrap; gap: 2px; }
 #game-dice-face:not(.landed) { font-size: 80px; }

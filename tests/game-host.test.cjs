@@ -109,6 +109,9 @@ test("opening a game collapses its settings without closing them again on refres
     $: id => id === "game-settings" ? settings : { classList: { remove() {} } },
     document: { querySelector: () => ({ classList: { add() {} } }) },
     current: null, openVersion: 0, playback: { reset() {} }, notices: { reset() {} },
+    characterArt: { reset() {} }, characterSelectionKey: "", characterPictures: [], playerStatuses: [],
+    statusSession: "", statusesKnown: false, gameActivity: [],
+    renderGameActivity() {}, trackGameChanges() {}, refreshGameStatuses: async () => {},
     client: { from: () => ({ select() { return this; }, eq() { return this; }, async maybeSingle() { return { data: game }; } }) },
     renderGame: async () => {},
   };
@@ -123,6 +126,85 @@ test("opening a game collapses its settings without closing them again on refres
   settings.open = true;
   await context.openGame("two");
   assert.equal(settings.open, false);
+});
+
+test("the host can view ten named characters and assign one before starting", async () => {
+  const elements = new Map();
+  function makeElement() {
+    return {
+      children: [], value: "", textContent: "", className: "",
+      classList: { toggle() {} },
+      append(...children) { this.children.push(...children); },
+      appendChild(child) { this.children.push(child); },
+      replaceChildren() { this.children = []; },
+      addEventListener(_name, fn) { this.change = fn; },
+    };
+  }
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, makeElement());
+    return elements.get(id);
+  }
+  const calls = [];
+  const state = { phase: "setup", players: [{ name: "Ada" }, { name: "Pip" }], characterSlots: [0, 1],
+    theme: { characterVersion: "version", characters: Array.from({ length: 10 }, (_, i) => `Hero ${i + 1}`) } };
+  const context = {
+    $: element, document: { createElement: makeElement }, current: { id: "game", state },
+    characterSelectionKey: "", characterPictures: [], busy: false,
+    updateCharacterPictures() {}, setBusy() {}, showError(error) { throw error; },
+    async openGame(id) { calls.push(["open", id]); },
+    client: { async rpc(name, args) { calls.push([name, args.p_session_id, args.p_player, args.p_character]); return {}; } },
+  };
+  vm.runInNewContext(extract("  function renderCharacterSelection(state)", "  function renderGameActivity()") +
+    "\nthis.renderSelection = renderCharacterSelection;", context);
+  context.renderSelection(state);
+  const gallery = element("game-character-gallery").children;
+  assert.equal(gallery.length, 10);
+  assert.equal(gallery[2].children[1].textContent, "Hero 3");
+  assert.equal(gallery[2].children[0].alt, "Hero 3");
+  const choice = element("game-character-assignments").children[0].children[0];
+  assert.equal(choice.children.length, 10);
+  choice.value = "2";
+  await choice.change();
+  assert.deepEqual(calls, [["game_assign_character", "game", 0, 2], ["open", "game"]]);
+});
+
+test("player check-in and live activity update without duplicating unchanged events", async () => {
+  const elements = new Map();
+  function makeElement() {
+    return {
+      children: [], textContent: "",
+      append(...children) { this.children.push(...children); },
+      appendChild(child) { this.children.push(child); },
+      replaceChildren() { this.children = []; },
+    };
+  }
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, makeElement());
+    return elements.get(id);
+  }
+  let statuses = [{ slot: 0, joined: false, connected: false }, { slot: 1, joined: false, connected: false }];
+  const context = {
+    $: element, document: { createElement: makeElement }, console,
+    current: { id: "game", state: { players: [{ name: "Ada" }, { name: "Pip" }] } },
+    playerStatuses: [], statusesKnown: false, statusLoading: "", gameActivity: [],
+    client: { async rpc() { return { data: statuses }; } },
+  };
+  vm.runInNewContext(extract("  function renderGameActivity()", "  function message(text)") +
+    "\nthis.refreshStatuses = refreshGameStatuses; this.track = trackGameChanges;", context);
+  await context.refreshStatuses("game");
+  assert.equal(element("game-checkin-summary").textContent, "0 of 2 connected");
+  statuses = [{ slot: 0, joined: true, connected: true }, statuses[1]];
+  await context.refreshStatuses("game");
+  await context.refreshStatuses("game");
+  assert.equal(element("game-checkin-summary").textContent, "1 of 2 connected");
+  assert.equal(element("game-activity-list").children.length, 1);
+  assert.equal(element("game-activity-list").children[0].children[1].textContent, "Ada joined the game.");
+  context.track({ id: "game", revision: 1, state: { lastEvent: "Ready" } },
+    { id: "game", revision: 2, state: { phase: "roll", lastEvent: "Ada rolled 3." } });
+  assert.equal(element("game-activity-list").children[0].children[1].textContent, "Ada rolled 3.");
+  statuses = [{ slot: 0, joined: true, connected: false }, statuses[1]];
+  await context.refreshStatuses("game");
+  assert.equal(element("game-activity-list").children[0].children[1].textContent, "Ada is no longer connected.");
 });
 
 test("playing as host opens the shared code screen and can resume a code-joined player", () => {

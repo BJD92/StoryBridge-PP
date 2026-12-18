@@ -3,13 +3,13 @@ const assert = require("node:assert/strict");
 
 const userId = "11111111-1111-4111-8111-111111111111";
 const sessionId = "22222222-2222-4222-8222-222222222222";
-const pieceIds = ["fox", "owl", "rabbit", "bear", "deer", "frog", "butterfly", "bee", "tree", "mushroom"];
-const pieceSymbols = ["🦊", "🦉", "🐰", "🐻", "🦌", "🐸", "🦋", "🐝", "🌳", "🍄"];
+const characterNames = Array.from({ length: 10 }, (_, index) => `Adventurer ${index + 1}`);
 
 function content(stone = "leaf", palette = "forest") {
   return {
     theme: { title: "Forest Quest", stone, palette, landscape: "A friendly enchanted woodland map",
-      stoneDetail: "A polished acorn-shaped stone covered in tiny glowing leaves", pieces: pieceIds.slice() },
+      stoneDetail: "A polished acorn-shaped stone covered in tiny glowing leaves",
+      characters: characterNames.map((name, index) => ({ name, description: `A friendly woodland creature number ${index + 1}` })) },
     challenges: Array.from({ length: 16 }, (_, index) => ({
       scene: `At gate ${index + 1}, the blue key opens the lock.`,
       question: `Which key opens gate ${index + 1}?`, answers: ["Gold", "Blue", "Green"], correctIndex: 1,
@@ -47,7 +47,8 @@ async function setup(options = {}) {
       }
       if (url.endsWith("/images/generations")) {
         imageCount++;
-        if ((options.failFirstImage && imageCount === 1) || (options.failSecondImage && imageCount === 2)) {
+        if ((options.failFirstImage && imageCount === 1) || (options.failSecondImage && imageCount === 2) ||
+            (options.failCharacterImage && imageCount === 4)) {
           return Response.json({}, { status: 503 });
         }
         return Response.json({ data: [{ b64_json: "/9j/2Q==" }] });
@@ -67,11 +68,11 @@ test("game preparation creates themed cards and a map only after safety checks",
   const { calls, call } = await setup();
   const response = await call();
   assert.equal(response.status, 200);
-  assert.deepEqual((await response.json()).theme, { title: "Forest Quest", stone: "leaf", palette: "forest", pieces: pieceSymbols });
-  const store = calls.find(call => call.url.endsWith("/game_store_generated_v3"));
+  assert.deepEqual((await response.json()).theme, { title: "Forest Quest", stone: "leaf", palette: "forest", characters: characterNames });
+  const store = calls.find(call => call.url.endsWith("/game_store_generated_v4"));
   const saved = JSON.parse(store.request.body);
   assert.equal(saved.p_parent_id, userId);
-  assert.deepEqual(saved.p_theme.pieces, pieceSymbols);
+  assert.deepEqual(saved.p_theme.characters, characterNames);
   assert.equal(saved.p_cards.length, 20);
   assert.equal(saved.p_cards[0].correctIndex, 1);
   assert.equal(saved.p_cards[0].text, "At gate 1, the blue key opens the lock.\n\nWhich key opens gate 1?");
@@ -80,7 +81,8 @@ test("game preparation creates themed cards and a map only after safety checks",
   assert.equal(saved.p_stone_base64, "/9j/2Q==");
   assert.equal(calls.filter(call => call.url.endsWith("/moderations")).length, 2);
   const images = calls.filter(call => call.url.endsWith("/images/generations"));
-  assert.equal(images.length, 2);
+  assert.equal(images.length, 12);
+  assert.equal(calls.filter(item => item.url.endsWith("/game_stage_character_art")).length, 10);
   assert.match(JSON.parse(images[1].request.body).prompt, /acorn-shaped/);
   assert.equal(calls.some(call => call.url.endsWith("/game_release_generation")), false);
   const textRequest = JSON.parse(calls.find(call => call.url.endsWith("/chat/completions")).request.body);
@@ -88,21 +90,21 @@ test("game preparation creates themed cards and a map only after safety checks",
   assert.equal(textRequest.response_format.json_schema.strict, true);
   assert.equal(textRequest.response_format.json_schema.schema.properties.effects.minItems, 4);
   assert.equal(textRequest.response_format.json_schema.schema.properties.challenges.minItems, 16);
-  assert.match(textRequest.messages[1].content, /icon identifiers.*adventure concept/);
+  assert.match(textRequest.messages[1].content, /ten distinct, original, friendly characters/);
   assert.match(textRequest.messages[1].content, /include every clue needed/);
   assert.match(textRequest.messages[1].content, /story event descriptions/);
 });
 
-test("duplicate or unknown themed pieces are rejected and generation is retried", async () => {
+test("duplicate or missing character names are rejected and generation is retried", async () => {
   const duplicate = content();
-  duplicate.theme.pieces[1] = duplicate.theme.pieces[0];
+  duplicate.theme.characters[1].name = duplicate.theme.characters[0].name;
   const unknown = content();
-  unknown.theme.pieces[1] = "unknown";
+  unknown.theme.characters[1].name = "";
   for (const bad of [duplicate, unknown]) {
     const { calls, call } = await setup({ contents: [bad, content()] });
     assert.equal((await call()).status, 200);
     assert.equal(calls.filter(item => item.url.endsWith("/chat/completions")).length, 2);
-    assert.deepEqual(JSON.parse(calls.find(item => item.url.endsWith("/game_store_generated_v3")).request.body).p_theme.pieces, pieceSymbols);
+    assert.deepEqual(JSON.parse(calls.find(item => item.url.endsWith("/game_store_generated_v4")).request.body).p_theme.characters, characterNames);
   }
 });
 
@@ -125,7 +127,7 @@ test("the scene and question fit the existing 400-character card limit", async (
   valid.challenges[0].question = "b".repeat(158);
   const prepared = await setup({ content: valid });
   assert.equal((await prepared.call()).status, 200);
-  const saved = JSON.parse(prepared.calls.find(item => item.url.endsWith("/game_store_generated_v3")).request.body);
+  const saved = JSON.parse(prepared.calls.find(item => item.url.endsWith("/game_store_generated_v4")).request.body);
   assert.equal(saved.p_cards[0].text.length, 400);
   valid.challenges[0].question += "b";
   const invalid = await setup({ content: valid });
@@ -139,7 +141,7 @@ test("invalid AI response shapes are retried before any images are generated", a
   const { calls, call } = await setup({ contents: [invalid, content()] });
   assert.equal((await call()).status, 200);
   assert.equal(calls.filter(item => item.url.endsWith("/chat/completions")).length, 2);
-  assert.equal(calls.filter(item => item.url.endsWith("/images/generations")).length, 2);
+  assert.equal(calls.filter(item => item.url.endsWith("/images/generations")).length, 12);
   assert.ok(calls.findIndex(item => item.url.endsWith("/images/generations")) >
     calls.findLastIndex(item => item.url.endsWith("/chat/completions")));
 });
@@ -170,7 +172,7 @@ test("unsafe or unavailable safety checks stop generation and release the lock",
     const response = await call();
     assert.ok(response.status === 422 || response.status === 502);
     assert.equal(calls.some(call => call.url.endsWith("/images/generations")), false);
-    assert.equal(calls.some(call => call.url.endsWith("/game_store_generated_v3")), false);
+    assert.equal(calls.some(call => call.url.endsWith("/game_store_generated_v4")), false);
     assert.equal(calls.some(call => call.url.endsWith("/game_release_generation")), true);
   }
 });
@@ -183,7 +185,7 @@ test("invalid AI challenges and unauthorised hosts cannot create a map", async (
     const response = await call();
     assert.ok(response.status >= 400);
     assert.equal(calls.some(call => call.url.endsWith("/images/generations")), false);
-    assert.equal(calls.some(call => call.url.endsWith("/game_store_generated_v3")), false);
+    assert.equal(calls.some(call => call.url.endsWith("/game_store_generated_v4")), false);
   }
 });
 
@@ -193,9 +195,17 @@ test("a failed stone image does not save a partial game and releases preparation
   assert.equal(response.status, 502);
   assert.equal(calls.filter(call => call.url.endsWith("/images/generations")).length, 2);
   assert.ok(calls.some(call => call.url.endsWith("/game_release_generation")));
-  assert.ok(!calls.some(call => call.url.endsWith("/game_store_generated_v3")));
+  assert.ok(!calls.some(call => call.url.endsWith("/game_store_generated_v4")));
   assert.ok(calls.filter(call => call.url.startsWith("https://api.openai.com"))
     .every(call => !String(call.request.body).includes("PRIVATE_PLAYER_NAME")));
+});
+
+test("a failed character image releases the preparation without saving a partial game", async () => {
+  const { calls, call } = await setup({ failCharacterImage: true });
+  assert.equal((await call()).status, 502);
+  assert.equal(calls.filter(item => item.url.endsWith("/images/generations")).length, 5);
+  assert.ok(calls.some(item => item.url.endsWith("/game_release_generation")));
+  assert.ok(!calls.some(item => item.url.endsWith("/game_store_generated_v4")));
 });
 
 test("map regeneration keeps cards and stone artwork and uses the saved landscape", async () => {
@@ -206,7 +216,7 @@ test("map regeneration keeps cards and stone artwork and uses the saved landscap
   assert.equal(calls.filter(item => item.url.endsWith("/images/generations")).length, 1);
   assert.match(JSON.parse(calls.find(item => item.url.endsWith("/images/generations")).request.body).prompt, /A woodland map/);
   assert.equal(calls.some(item => item.url.endsWith("/chat/completions")), false);
-  assert.equal(calls.some(item => item.url.endsWith("/game_store_generated_v3")), false);
+  assert.equal(calls.some(item => item.url.endsWith("/game_store_generated_v4")), false);
   assert.equal(calls.some(item => item.url.endsWith("/game_store_map")), true);
 });
 

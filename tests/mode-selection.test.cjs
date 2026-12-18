@@ -73,6 +73,69 @@ test("active-session lookup uses only the requested mode and reads every page", 
   await assert.rejects(() => window.StoryBridge.activeModeSessions(failing, "story", "owner"), /Database unavailable/);
 });
 
+test("active Story Mode adventures show the first chapter title without player names or descriptions", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
+  const common = fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8");
+  const start = source.indexOf("  function sessionStatusText(row)");
+  const end = source.indexOf("  async function openActiveSession(", start);
+  assert.ok(start >= 0 && end > start);
+  const elements = new Map();
+  function makeElement() {
+    return {
+      children: [], textContent: "", disabled: false, hidden: false,
+      classList: { toggle(_name, hidden) { this.hidden = hidden; } },
+      append(...children) { this.children.push(...children); },
+      appendChild(child) { this.children.push(child); },
+      replaceChildren() { this.children = []; },
+      addEventListener(_name, handler) { this.click = handler; },
+    };
+  }
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, makeElement());
+    return elements.get(id);
+  }
+  let rows = [
+    { id: "one", hero: "Child", concept: "Private concept", chapter: 6, chapter_count: 10,
+      started: true, paused: false, generated_story: { chapters: [{ title: "the hidden island" }, { title: "Later" }] } },
+    { id: "two", chapter: 0, chapter_count: 10, character_setup: true, generated_story: null },
+    { id: "three", chapter: 0, chapter_count: 6, generated_story: null },
+    { id: "four", chapter: 0, chapter_count: 6, generated_story: { chapters: [{ title: "  " }] } },
+  ];
+  let selected = "";
+  const actions = [];
+  const context = {
+    window: {}, document: { createElement: makeElement }, $: element,
+    currentSession: { id: "one" }, user: { id: "owner" }, sweepEndedImages() {},
+    openActiveSession(id) { actions.push(["open", id]); }, endActiveSession(id) { actions.push(["end", id]); },
+    client: { from(table) {
+      assert.equal(table, "adventure_sessions");
+      return {
+        select(value) { selected = value; return this; }, eq() { return this; }, order() { return this; },
+        async limit() { return { data: rows }; },
+      };
+    } },
+  };
+  vm.runInNewContext(common, context);
+  vm.runInNewContext(source.slice(start, end) + "\nthis.load = loadActiveSessions;", context);
+  await context.load();
+  const items = element("active-session-list").children;
+  assert.equal(items[0].children[0].children[0].textContent, "The Hidden Island");
+  assert.equal(items[0].children[0].children.length, 2);
+  assert.match(items[0].children[0].children[1].textContent, /Chapter 7 of 10 · In progress/);
+  assert.equal(items[1].children[0].children[0].textContent, "Adventure awaiting its first chapter");
+  assert.match(items[1].children[0].children[1].textContent, /Waiting for characters/);
+  assert.equal(items[2].children[0].children[0].textContent, "The First Clue");
+  assert.equal(items[3].children[0].children[0].textContent, "Untitled adventure");
+  assert.equal(items[0].children[1].children[0].disabled, true);
+  items[1].children[1].children[0].click();
+  items[1].children[1].children[1].click();
+  assert.deepEqual(actions, [["open", "two"], ["end", "two"]]);
+  assert.doesNotMatch(selected, /hero|concept|participant_count/);
+  rows = [];
+  await context.load();
+  assert.equal(element("active-sessions").classList.hidden, true);
+});
+
 function modeSwitcher(mode, options = {}) {
   const source = fs.readFileSync(path.join(__dirname, "..", "js",
     mode === "story" ? "host.js" : "game-host.js"), "utf8");

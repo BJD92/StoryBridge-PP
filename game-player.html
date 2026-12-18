@@ -8,12 +8,12 @@
   <title>StoryBridge - Game Board</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=private-images2">
-  <link rel="stylesheet" href="game-player.css?v=challenge-clues1">
+  <link rel="stylesheet" href="game-player.css?v=characters1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=code-only1" defer></script>
-  <script src="js/game-board.js?v=themed-pieces1" defer></script>
-  <script src="js/game-player.js?v=themed-pieces1" defer></script>
+  <script src="js/game-board.js?v=characters1" defer></script>
+  <script src="js/game-player.js?v=characters1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -33,7 +33,7 @@
       </details>
       <button class="button button-outline hidden" id="game-retry" type="button">Retry connection</button>
       <a class="button button-outline hidden" id="game-join" href="story.html?join=1">Enter a player code</a>
-      <p class="tiny-note"><a href="terms.html?v=2026-12-18.1&amp;from=player" target="_blank" rel="noopener noreferrer">What information is used</a></p>
+      <p class="tiny-note"><a href="terms.html?v=2026-12-18.2&amp;from=player" target="_blank" rel="noopener noreferrer">What information is used</a></p>
       <div id="game-content" class="hidden">
         <div class="game-play-layout">
           <div class="game-play-info">
@@ -53,6 +53,8 @@
             <p class="tiny-note">🃏 gold marks a card stone and ! blue marks a challenge stone. Each player has their own symbol. The map follows the latest move.</p>
             <p id="game-map-message" role="status" aria-live="polite"></p>
             <button class="button button-outline hidden" id="game-map-retry" type="button">Retry map</button>
+            <p id="game-character-message" role="status" aria-live="polite"></p>
+            <button class="button button-outline hidden" id="game-character-retry" type="button">Retry character pictures</button>
             <div class="game-map-controls">
               <button class="button button-outline" id="game-map-overview" type="button">Show whole map</button>
               <button class="button button-outline" id="game-map-follow" type="button">Focus latest move</button>

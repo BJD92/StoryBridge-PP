@@ -31,7 +31,7 @@ function player(client, legacy = false, holdReveal = false, holdSteps = false, r
     return {
       children: [], textContent: "", disabled: false, dataset: {},
       firstElementChild: { setAttribute(key, value) { this[key] = value; } },
-      style: { setProperty(key, value) { this[key] = value; } },
+      style: { setProperty(key, value) { this[key] = value; }, removeProperty(key) { delete this[key]; } },
       classList: {
         add(name) { classes.add(name); }, remove(name) { classes.delete(name); },
         contains(name) { return classes.has(name); },
@@ -100,6 +100,38 @@ test("themed pieces identify players consistently on the board and player list",
   assert.match(app.element("game-players").children[0].textContent, /^🚀 Ada/);
   assert.doesNotMatch(app.element("game-players").children[0].textContent, /👧/);
   assert.equal(app.window.StoryBridgeBoard.validTheme({ ...state.state.theme, pieces: Array(10).fill("🚀") }), false);
+});
+
+test("illustrated characters load for assigned players and can be retried", async () => {
+  const state = snapshot();
+  state.state.theme.characters = Array.from({ length: 10 }, (_, index) => `Hero ${index + 1}`);
+  state.state.theme.characterVersion = "11111111-1111-4111-8111-111111111111";
+  state.state.characterSlots = [4, 1];
+  state.state.players[1].position = 1;
+  const requests = [];
+  let fail = true;
+  const app = player({
+    async rpc(name, args) {
+      if (name === "game_player_character_art") {
+        requests.push(args.p_slot);
+        if (args.p_slot === 4 && fail) return { error: new Error("Offline") };
+        return { data: "/9j/2Q==" };
+      }
+      return { data: name === "game_player_art" ? "/9j/2Q==" : state, error: null };
+    },
+  });
+  await tick();
+  await tick();
+  assert.deepEqual(requests.sort(), [1, 4]);
+  assert.match(app.element("game-players").children[0].textContent, /^Ada · Hero 5/);
+  assert.equal(app.element("game-board-start").children[1].children[0].textContent, "H");
+  assert.equal(app.element("game-board").style["--game-character-1"], 'url("data:image/jpeg;base64,/9j/2Q==")');
+  assert.equal(app.element("game-character-retry").classList.contains("hidden"), false);
+  fail = false;
+  app.element("game-character-retry").click();
+  await tick();
+  assert.equal(app.element("game-board").style["--game-character-4"], 'url("data:image/jpeg;base64,/9j/2Q==")');
+  assert.equal(app.element("game-character-retry").classList.contains("hidden"), true);
 });
 
 test("the player board displays server turns and challenges", async () => {

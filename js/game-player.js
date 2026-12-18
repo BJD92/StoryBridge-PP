@@ -27,6 +27,16 @@
       }
       updateControls();
     });
+  var characterArt = window.StoryBridgeBoard.createCharacterArt($("game-board"), function (index) {
+    return client.rpc("game_player_character_art", { p_token: token, p_connection: connection, p_slot: index });
+  }, updateCharacterStatus);
+
+  function updateCharacterStatus() {
+    var failed = characterArt.failed();
+    $("game-character-message").textContent = failed ? "Some character pictures couldn't load. You can retry." :
+      characterArt.loading() ? "Loading character pictures…" : "";
+    $("game-character-retry").classList.toggle("hidden", !failed);
+  }
 
   function status(message) { $("game-status").textContent = message; }
 
@@ -46,7 +56,7 @@
       (state.challengeStones === undefined || Array.isArray(state.challengeStones)) && Number.isSafeInteger(value.revision) &&
       Number.isInteger(value.slot) && value.slot >= 0 && value.slot < state.players.length &&
       Number.isInteger(state.turn) && state.turn >= 0 && state.turn < state.players.length &&
-      window.StoryBridgeBoard.validTheme(state.theme) &&
+      window.StoryBridgeBoard.validTheme(state.theme) && window.StoryBridgeBoard.validCharacters(state) &&
       ["roll", "challenge", "finished"].indexOf(state.phase) !== -1 &&
       (state.phase !== "finished" || (Number.isInteger(state.winner) && Boolean(state.players[state.winner]))) &&
       (state.phase !== "challenge" ||
@@ -75,11 +85,15 @@
     $("game-players").replaceChildren();
     state.players.forEach(function (player, index) {
       var item = document.createElement("li");
-      item.textContent = window.StoryBridgeBoard.playerLabel(player, index, state.theme) + (index === current.slot ? " (you)" : "") +
+      item.textContent = window.StoryBridgeBoard.playerLabel(player, index, state.theme, state.characterSlots) + (index === current.slot ? " (you)" : "") +
         " · Stone " + player.position + " · " + player.points + " points";
       $("game-players").appendChild(item);
     });
     if (!rollPresentation) playback.update(state);
+    if (connected && state.theme.characters) {
+      characterArt.ensure(state, state.characterSlots);
+      updateCharacterStatus();
+    }
     updateControls();
   }
 
@@ -143,6 +157,7 @@
           hideDice();
           playback.reset();
           notices.reset();
+          characterArt.reset();
           if (current) updateControls();
           $("game-retry").classList.remove("hidden");
           status("This player is already connected or was released. Ask the Game Master for help, or retry after the other device disconnects.");
@@ -154,6 +169,7 @@
           hideDice();
           playback.reset();
           notices.reset();
+          characterArt.reset();
           $("game-content").classList.add("hidden");
           $("game-join").classList.remove("hidden");
           status("This game has ended or the link is no longer available.");
@@ -247,6 +263,11 @@
   $("game-roll").addEventListener("click", function () { act({ type: "roll" }); });
   $("game-boost").addEventListener("click", function () { act({ type: "boost" }); });
   $("game-map-retry").addEventListener("click", function () { mapFailed = false; loadMap(); });
+  $("game-character-retry").addEventListener("click", function () {
+    if (!current || !connected || !current.state.theme.characters) return;
+    characterArt.retry(current.state, current.state.characterSlots);
+    updateCharacterStatus();
+  });
   $("game-map").addEventListener("error", function () {
     mapLoaded = false;
     mapFailed = true;

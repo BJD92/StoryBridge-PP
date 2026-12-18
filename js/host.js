@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var TERMS_VERSION = "2026-12-18.1";
+  var TERMS_VERSION = "2026-12-18.2";
   var stageSignature = "";
   var stageChimeOn = true;
   var stageAudio = null;
@@ -182,6 +182,7 @@
       if (!currentSession || currentSession.id !== sessionId) return;
       characterWriteVersion += 1;
       showSession(saved.data);
+      loadActiveSessions();
       characterStatus = "";
       setMessage("studio-message", "The opening story is ready.", true);
     } catch (error) {
@@ -194,6 +195,7 @@
             if (currentSession && currentSession.id === sessionId) {
               characterWriteVersion += 1;
               showSession(latest.data);
+              loadActiveSessions();
               characterStatus = "";
               setMessage("studio-message", "The opening story was saved and is ready.", true);
             }
@@ -1843,6 +1845,7 @@
       if (endingSession || !currentSession || currentSession.id !== sessionId) return;
       twistChapter = null;
       showSession(refreshed.data);
+      loadActiveSessions();
       stopLocalTimer();
       try {
         await removeImages(previousImagePaths, currentSession.id);
@@ -2290,16 +2293,13 @@
       item.className = "active-session-item";
       var info = document.createElement("div");
       var title = document.createElement("strong");
-      var players = Number(row.participant_count) > 1 ? row.hero + " + " + (Number(row.participant_count) - 1) + " more" : row.hero;
-      title.textContent = players;
-      var concept = document.createElement("small");
-      concept.textContent = String(row.concept || "").slice(0, 90);
+      title.textContent = row.first_chapter_title;
       var meta = document.createElement("span");
       var updated = new Date(row.updated_at);
       meta.textContent = "Chapter " + (Number(row.chapter) + 1) + " of " + window.StoryBridge.chapterCount(row) + " · " +
         sessionStatusText(Object.assign({ waiting_characters: row.character_setup && !row.has_story }, row)) +
         (Number.isFinite(updated.getTime()) ? " · " + updated.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
-      info.append(title, concept, meta);
+      info.append(title, meta);
       var actions = document.createElement("div");
       actions.className = "active-session-actions";
       var isCurrent = Boolean(currentSession && currentSession.id === row.id);
@@ -2330,12 +2330,14 @@
         sweepEndedImages();
       }
       var result = await client.from("adventure_sessions")
-        .select("id,hero,concept,chapter,chapter_count,started,paused,participant_count,character_setup,updated_at,generated_story")
+        .select("id,chapter,chapter_count,started,paused,character_setup,updated_at,generated_story")
         .eq("ended", false).order("updated_at", { ascending: false }).limit(10);
       if (result.error || !Array.isArray(result.data)) return;
       renderActiveSessions(result.data.map(function (row) {
         var copy = Object.assign({}, row);
         copy.has_story = Boolean(row.generated_story);
+        copy.first_chapter_title = row.character_setup && !row.generated_story ?
+          "Adventure awaiting its first chapter" : window.StoryBridge.chapterTitle(row, 0).trim() || "Untitled adventure";
         delete copy.generated_story;
         return copy;
       }));

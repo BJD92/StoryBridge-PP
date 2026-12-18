@@ -36,6 +36,11 @@
 .game-host-panel h3 { margin: 18px 0 8px; }
 .game-host-panel p { overflow-wrap: anywhere; }
 .game-host-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.game-character-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(85px, 1fr)); gap: 10px; margin-top: 12px; }
+.game-character-card { margin: 0; min-width: 0; text-align: center; overflow-wrap: anywhere; font-size: 11px; }
+.game-character-card img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border: 2px solid #f5df99; border-radius: 12px; }
+.game-character-assignment { display: block; margin-top: 8px; font-size: 12px; }
+.game-character-assignment select { margin-top: 4px; }
 .game-host-list { padding-left: 22px; line-height: 1.6; overflow-wrap: anywhere; }
 .game-share-card h3 { margin: 0; font-size: 14px; }
 .game-invitation + .game-invitation { border-top: 1px solid #ffffff30; margin-top: 12px; padding-top: 12px; }

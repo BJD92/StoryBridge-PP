@@ -8,18 +8,24 @@
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=private-images2">
   <link rel="stylesheet" href="game-player.css?v=characters1">
-  <link rel="stylesheet" href="game-host.css?v=characters1">
+  <link rel="stylesheet" href="game-host.css?v=studio2">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/common.js?v=code-only1" defer></script>
   <script src="js/game-board.js?v=characters1" defer></script>
-  <script src="js/game-host.js?v=characters1" defer></script>
+  <script src="js/game-host.js?v=studio2" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar game-host-header">
-    <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>Game Master Board Studio</small></span></a>
+    <div class="header-identity">
+      <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>StoryBridge Studio · Game Mode</small></span></a>
+      <div class="header-info">
+        <p><span aria-hidden="true">👥</span> 2–10 players · Game Masters 18+</p>
+        <p>Age guide: Children 5–15 · Adults 16+</p>
+      </div>
+    </div>
     <div class="top-actions">
       <span class="secure-chip"><span aria-hidden="true">🔒</span> Game Master Portal</span>
       <a class="button button-outline" href="how-to-play.html?from=game-studio&amp;mode=game" data-reference-title="How to Play: Game Mode">How to play</a>
@@ -44,7 +50,7 @@
     <header class="reference-header"><h2 id="reference-title"></h2><button class="button button-outline" id="reference-back" type="button">← Back to Game Master Studio</button></header>
     <iframe id="reference-frame" title="Reference page"></iframe>
   </dialog>
-  <main class="game-host-main">
+  <main class="page-main game-host-main">
     <div class="game-heading">
       <p class="eyebrow">A little imagination goes a long way</p>
       <h1>Build a board-game adventure.</h1>
@@ -55,6 +61,7 @@
       <p class="tiny-note">Pick up a game you started earlier. Preparing games have not started; you can end games you no longer need.</p>
       <ul id="active-games" class="active-session-list"></ul>
     </section>
+    <div class="studio-workspace game-workspace">
     <details class="panel game-settings" id="game-settings" open>
       <summary><span>Game Master Studio</span><small>Game settings</small></summary>
       <form id="game-create-form">
@@ -66,7 +73,7 @@
         <div class="field"><label class="field-label" for="game-difficulty">Challenge difficulty <small id="game-difficulty-guide">Children: Easy ages 5–9, Medium ages 10–12, Hard ages 13–15. These are guides, not limits.</small></label>
           <select id="game-difficulty" aria-describedby="game-difficulty-guide"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></div>
         <h2 class="setup-step-heading">2. Add your players</h2>
-        <p class="setup-step-note">Choose a name and an appearance for every player. You can assign their themed characters after preparation.</p>
+        <p class="setup-step-note">Choose a name and an appearance for every player. You can assign their themed characters after preparation. To play along, select the Game Master option for Player 1.</p>
         <section class="game-player-setup" aria-labelledby="game-players-title">
           <h3 id="game-players-title">Who is playing?</h3>
           <div class="field"><label class="field-label" for="game-player-count">Number of players <small>Each player gets a private code. Multiplayer is 2 to 10 players.</small></label>
@@ -102,13 +109,17 @@
       <button class="button button-outline" id="game-discard-draft" type="button">Discard saved creation details</button>
     </div>
     <section class="game-management hidden" id="game-management" aria-label="Current game">
-      <section class="panel game-host-panel">
-        <h2>Active adventure</h2>
-        <p class="setup-step-note">Guide the game and invite your players.</p>
-        <h3 id="game-management-title">Your game</h3>
-        <p id="game-management-status"></p>
-        <p id="game-management-settings" class="tiny-note"></p>
-        <p class="tiny-note">AI safety checks are automatic but imperfect. Generated artwork and cards may contain mistakes or unsuitable content.</p>
+      <section class="panel game-host-panel" aria-labelledby="game-panel-title" tabindex="0">
+        <div class="panel-heading">
+          <div><h2 id="game-panel-title">Active adventure</h2><p class="subcopy">Guide the game and invite your players.</p></div>
+        </div>
+        <p class="play-flow">Preview the board and choose characters before starting. During play, follow each turn and help your players with challenges.</p>
+        <section class="stage-card game-stage-card" aria-labelledby="game-management-title">
+          <span class="stage-chapter">GAME MODE</span>
+          <strong class="stage-title" id="game-management-title">Your game</strong>
+          <p class="stage-detail" id="game-management-status"></p>
+          <p id="game-management-settings" class="tiny-note"></p>
+        </section>
         <section class="player-readiness" aria-labelledby="game-checkin-title">
           <div class="player-readiness-heading"><strong id="game-checkin-title">Player check-in</strong><span id="game-checkin-summary"></span></div>
           <div class="player-readiness-list" id="game-checkin-list"></div>
@@ -118,14 +129,6 @@
           <div class="player-readiness-heading"><strong id="game-activity-title">Live activity</strong><span>Updates every few seconds</span></div>
           <ol class="activity-list" id="game-activity-list" aria-live="polite"></ol>
         </section>
-        <details class="share-card hidden" id="game-character-selection" open>
-          <summary>Choose player characters</summary>
-          <p>Each player has a different character. Choosing one already assigned swaps the two characters.</p>
-          <div id="game-character-assignments"></div>
-          <div id="game-character-gallery" class="game-character-gallery"></div>
-        </details>
-        <p id="host-character-message" role="status" aria-live="polite"></p>
-        <button class="button button-outline hidden" id="host-character-retry" type="button">Retry character pictures</button>
         <div class="game-host-actions">
           <button class="button button-outline" id="game-regenerate" type="button">Prepare again using the concept above</button>
           <button class="button button-outline" id="game-regenerate-map" type="button">Regenerate map image</button>
@@ -134,6 +137,14 @@
           <button class="button button-outline" id="game-skip" type="button">Skip current turn</button>
           <button class="button button-outline" id="game-end" type="button">End game</button>
         </div>
+        <details class="share-card hidden" id="game-character-selection" open>
+          <summary>Choose player characters</summary>
+          <p>Each player has a different character. Choosing one already assigned swaps the two characters.</p>
+          <div id="game-character-assignments"></div>
+          <div id="game-character-gallery" class="game-character-gallery"></div>
+        </details>
+        <p id="host-character-message" role="status" aria-live="polite"></p>
+        <button class="button button-outline hidden" id="host-character-retry" type="button">Retry character pictures</button>
         <h3>Live board positions</h3>
         <ul id="game-host-players" class="game-host-list"></ul>
         <button class="button button-outline hidden" id="game-challenge-reopen" type="button">View challenge</button>
@@ -142,16 +153,13 @@
           <p>Share each player's own code privately. Codes are one-use and expire after 30 minutes.</p>
           <div id="game-invitations"></div>
         </div>
+        <p class="tiny-note game-safety-note">AI safety checks are automatic but imperfect. Generated artwork and cards may contain mistakes or unsuitable content.</p>
       </section>
       <section class="game-live-view" aria-labelledby="game-live-title">
         <div class="game-preview-head"><h2 id="game-live-title">Live Player View</h2><span>Preview the map before starting; the board updates as you play</span></div>
         <p id="game-board-placeholder" class="panel game-board-placeholder">The board will appear when preparation is complete.</p>
         <button class="button button-outline hidden" id="host-map-retry" type="button">Retry map</button>
-        <div class="game-map-controls">
-          <button class="button button-outline" id="host-map-overview" type="button">Show whole map</button>
-          <button class="button button-outline" id="host-map-follow" type="button">Focus latest move</button>
-        </div>
-        <div id="host-board-viewport" class="game-board-viewport">
+        <div id="host-board-viewport" class="game-board-viewport hidden">
           <div id="host-board" class="game-board-art hidden">
             <img id="host-board-map" alt="" aria-hidden="true">
             <svg id="host-board-path" class="game-board-path" aria-hidden="true" focusable="false" preserveAspectRatio="none"><path></path></svg>
@@ -159,8 +167,13 @@
             <div id="host-board-start" class="game-board-start" aria-label="Players at the start"></div>
           </div>
         </div>
+        <div class="game-map-controls hidden" id="host-map-controls">
+          <button class="button button-outline" id="host-map-overview" type="button">Show whole map</button>
+          <button class="button button-outline" id="host-map-follow" type="button">Focus latest move</button>
+        </div>
       </section>
     </section>
+    </div>
   </main>
   <dialog id="game-notice" class="game-notice" aria-labelledby="game-notice-title">
     <h2 id="game-notice-title"></h2>

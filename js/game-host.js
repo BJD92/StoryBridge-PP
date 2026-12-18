@@ -498,6 +498,8 @@
       window.StoryBridgeBoard.validCharacters(state);
     if (state.theme && !hasBoard) throw new Error("The saved game board is invalid.");
     $("game-board-placeholder").classList.toggle("hidden", Boolean(hasBoard));
+    $("host-board-viewport").classList.toggle("hidden", !hasBoard);
+    $("host-map-controls").classList.toggle("hidden", !hasBoard);
     if (hasBoard) {
       $("host-board").classList.remove("hidden");
       playback.update(state);

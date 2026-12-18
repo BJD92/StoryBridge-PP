@@ -128,6 +128,44 @@ test("opening a game collapses its settings without closing them again on refres
   assert.equal(settings.open, false);
 });
 
+test("the live board is shown only when a game has a prepared board", async () => {
+  const elements = new Map();
+  function element(id) {
+    if (!elements.has(id)) {
+      const classes = new Set();
+      elements.set(id, {
+        classList: {
+          toggle(name, force) { if (force) classes.add(name); else classes.delete(name); },
+          add(name) { classes.add(name); }, remove(name) { classes.delete(name); },
+          contains(name) { return classes.has(name); },
+        },
+        replaceChildren() {}, appendChild() {}, textContent: "",
+      });
+    }
+    return elements.get(id);
+  }
+  const state = { phase: "setup", players: [{ name: "Ada", position: 0, points: 0 }], theme: null };
+  let drawn = 0;
+  const context = {
+    $: element, current: { id: "game", state }, invitationsFor: "",
+    document: { createElement: () => ({}) },
+    window: { StoryBridgeBoard: { validTheme: () => true, validCharacters: () => true, playerLabel: p => p.name } },
+    playback: { update() { assert.equal(element("host-board-viewport").classList.contains("hidden"), false); drawn++; } },
+    renderCharacterSelection() {}, updateButtons() {}, showMap: async () => {},
+  };
+  vm.runInNewContext(extract("  async function renderGame()", "  function renderInvitations()") +
+    "\nthis.renderGame = renderGame;", context);
+  await context.renderGame();
+  assert.equal(element("host-board-viewport").classList.contains("hidden"), true);
+  assert.equal(element("host-map-controls").classList.contains("hidden"), true);
+  assert.equal(element("game-board-placeholder").classList.contains("hidden"), false);
+  state.theme = { title: "Forest" };
+  await context.renderGame();
+  assert.equal(drawn, 1);
+  assert.equal(element("host-map-controls").classList.contains("hidden"), false);
+  assert.equal(element("game-board-placeholder").classList.contains("hidden"), true);
+});
+
 test("the host can view ten named characters and assign one before starting", async () => {
   const elements = new Map();
   function makeElement() {

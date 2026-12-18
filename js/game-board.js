@@ -6,25 +6,29 @@
   var appearances = { girl: "👧", boy: "👦", woman: "👩", man: "👨" };
   var pieces = ["🦊", "🐼", "🐸", "🐰", "🦁", "🦋", "🐙", "🦄", "🐢", "🐱"];
 
-  function playerLabel(player, slot) {
-    var marker = Object.prototype.hasOwnProperty.call(appearances, player.appearance) ? appearances[player.appearance] + " " : "";
-    return pieces[slot] + " " + marker + player.name;
+  function playerLabel(player, slot, theme) {
+    var themed = theme && Array.isArray(theme.pieces);
+    var marker = !themed && Object.prototype.hasOwnProperty.call(appearances, player.appearance) ? appearances[player.appearance] + " " : "";
+    return (themed ? theme.pieces[slot] : pieces[slot]) + " " + marker + player.name;
   }
 
-  function addPieces(container, players) {
+  function addPieces(container, players, theme) {
     players.forEach(function (entry) {
       var piece = document.createElement("span");
       piece.className = "game-piece";
-      piece.textContent = pieces[entry.slot];
+      piece.textContent = theme.pieces ? theme.pieces[entry.slot] : pieces[entry.slot];
       piece.title = entry.player.name;
-      piece.setAttribute("aria-label", playerLabel(entry.player, entry.slot));
+      piece.setAttribute("aria-label", playerLabel(entry.player, entry.slot, theme));
       container.appendChild(piece);
     });
   }
 
   function validTheme(theme) {
     return Boolean(theme && typeof theme.title === "string" &&
-      Object.prototype.hasOwnProperty.call(icons, theme.stone) && palettes.indexOf(theme.palette) !== -1);
+      Object.prototype.hasOwnProperty.call(icons, theme.stone) && palettes.indexOf(theme.palette) !== -1 &&
+      (theme.pieces === undefined || (Array.isArray(theme.pieces) && theme.pieces.length === 10 &&
+        theme.pieces.every(function (piece) { return typeof piece === "string" && piece.trim() && piece.length <= 16; }) &&
+        new Set(theme.pieces).size === 10)));
   }
 
   function render(stones, state, trail, start) {
@@ -47,7 +51,7 @@
       start.appendChild(startLabel);
       var startPieces = document.createElement("span");
       startPieces.className = "game-start-pieces";
-      addPieces(startPieces, atStart);
+      addPieces(startPieces, atStart, state.theme);
       start.appendChild(startPieces);
     }
     var xOffsets = [-8, 10, -5, 8, -9, 6, 0, -6];
@@ -90,12 +94,12 @@
         if (row === rows - 1) names.className += " game-stone-players-above";
         if (column === 0) names.className += " game-stone-players-left";
         if (column === columns - 1) names.className += " game-stone-players-right";
-        addPieces(names, players);
+        addPieces(names, players, state.theme);
         marker.appendChild(names);
       }
       tile.setAttribute("aria-label", "Stone " + stone + (stone === state.boardSize ? ", finish" : "") +
         (isCard ? ", card" : isChallenge ? ", challenge" : "") +
-        (players.length ? ", " + players.map(function (entry) { return playerLabel(entry.player, entry.slot); }).join(", ") : ""));
+        (players.length ? ", " + players.map(function (entry) { return playerLabel(entry.player, entry.slot, state.theme); }).join(", ") : ""));
       tile.appendChild(marker);
       stones.appendChild(tile);
     }

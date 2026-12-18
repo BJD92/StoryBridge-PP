@@ -73,6 +73,9 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
   const longBoardUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-long-board-upgrade.sql"), "utf8");
   await db.exec(longBoardUpgrade);
   await db.exec(longBoardUpgrade);
+  const piecesUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-themed-pieces-upgrade.sql"), "utf8");
+  await db.exec(piecesUpgrade);
+  await db.exec(piecesUpgrade);
   await identity("authenticated", owner);
 
   await t.test("configured games save player appearances and difficulty without changing old games", async () => {
@@ -129,6 +132,13 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     const cards = Array.from({ length: 6 }, () => ({ type: "points", text: "Find a leaf", amount: 2 }));
     const image = Buffer.from([255, 216, 255, 217]).toString("base64");
     await one("select public.game_claim_generation($1,$2,$3)", [id, owner, generation]);
+    const invalidTheme = { ...theme, landscape: "A woodland map", pieces: Array(10).fill("🐟") };
+    await identity("anon");
+    await assert.rejects(() => one("select public.game_store_generated_v3($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
+      [id, owner, generation, JSON.stringify(invalidTheme), JSON.stringify(cards), image, image]), /permission denied/);
+    await identity("service_role");
+    await assert.rejects(() => one("select public.game_store_generated_v3($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
+      [id, owner, generation, JSON.stringify(invalidTheme), JSON.stringify(cards), image, image]), /Invalid themed player pieces/);
     await assert.rejects(() => one("select public.game_claim_generation($1,$2,$3)", [id, owner, crypto.randomUUID()]), /already in progress/);
     await assert.rejects(() => one("select public.game_store_generated($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
       [id, owner, generation, JSON.stringify(theme), JSON.stringify(cards), image, "YWJjZA=="]), /Invalid game images/);
@@ -144,8 +154,8 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
             await one("select public.game_claim_generation($1,$2,$3)", [args.p_session_id, args.p_parent_id, args.p_generation_id]);
             return new Response(null, { status: 204 });
           }
-          if (url.endsWith("/game_store_generated_v2")) {
-            await one("select public.game_store_generated_v2($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
+          if (url.endsWith("/game_store_generated_v3")) {
+            await one("select public.game_store_generated_v3($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
               [args.p_session_id, args.p_parent_id, args.p_generation_id, JSON.stringify(args.p_theme),
                 JSON.stringify(args.p_cards), args.p_map_base64, args.p_stone_base64]);
             return new Response(null, { status: 204 });
@@ -156,9 +166,11 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
           }
           if (url.endsWith("/moderations")) return Response.json({ results: [{ flagged: false }] });
           if (url.endsWith("/chat/completions")) return Response.json({ choices: [{ message: { content: JSON.stringify({
-            theme: { ...theme, landscape: "A woodland map", stoneDetail: "A glowing leaf-shaped stone" },
-            challenges: Array.from({ length: 6 }, (_, index) => ({
-              text: `Puzzle ${index + 1}`, answers: ["Gold", "Blue", "Green"], correctIndex: 1,
+            theme: { ...theme, landscape: "A woodland map", stoneDetail: "A glowing leaf-shaped stone",
+              pieces: ["fox", "owl", "rabbit", "bear", "deer", "frog", "butterfly", "bee", "tree", "mushroom"] },
+            challenges: Array.from({ length: 16 }, (_, index) => ({
+              scene: `The blue key opens gate ${index + 1}.`, question: `Which key opens gate ${index + 1}?`,
+              answers: ["Gold", "Blue", "Green"], correctIndex: 1,
             })),
             effects: ["A breeze helps.", "A root blocks the path.", "A friend shares a gift.", "A gust scatters a token."],
           }) } }] });
@@ -174,6 +186,11 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
       body: JSON.stringify({ action: "generate", sessionId: id, concept: "A forest adventure", audience: "children" }),
     }));
     assert.equal(prepared.status, 200);
+    await db.exec("reset role");
+    assert.equal((await one("select jsonb_array_length(cards)::int as count from public.game_sessions where id=$1", [id])).count, 20);
+    assert.deepEqual((await one("select state from public.game_sessions where id=$1", [id])).state.theme.pieces,
+      ["🦊", "🦉", "🐰", "🐻", "🦌", "🐸", "🦋", "🐝", "🌳", "🍄"]);
+    await identity("service_role");
     for (let i = 0; i < 4; i++) {
       const job = crypto.randomUUID();
       await one("select public.game_claim_generation($1,$2,$3)", [id, owner, job]);
@@ -330,11 +347,13 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     assert.equal(body.state.players[0].position, 3);
     assert.deepEqual(body.state.lastMove, { number: 1, slot: 0, position: 3, roll: 3, from: 0, landed: 3, kind: "challenge", event: null });
     assert.equal(body.state.challenge.correctIndex, undefined);
+    assert.deepEqual(body.state.usedChallengeCards, [0]);
     await identity("anon");
     const observed = (await one("select public.game_player_snapshot($1,$2) as result", [tokenB, connectionB])).result;
     assert.deepEqual(observed.state.lastMove, body.state.lastMove);
     await identity("service_role");
     assert.equal((await call(tokenA, connectionA, revision, { type: "roll" })).status, 409);
+    assert.deepEqual((await one("select public.game_turn_context($1,$2) as result", [tokenA, connectionA])).result.state.usedChallengeCards, [0]);
     assert.equal((await call(tokenB, connectionB, revision + 1, { type: "answer", answer: 1 })).status, 409);
     const answered = await call(tokenA, connectionA, revision + 1, { type: "answer", answer: 1 });
     assert.equal(answered.status, 200);
@@ -481,10 +500,11 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     const job = crypto.randomUUID();
     const original = Buffer.from([255, 216, 255, 217]).toString("base64");
     const newMap = Buffer.from([255, 216, 255, 1, 217]).toString("base64");
-    const theme = { title: "Forest", stone: "leaf", palette: "forest", landscape: "A woodland map" };
+    const theme = { title: "Forest", stone: "leaf", palette: "forest", landscape: "A woodland map",
+      pieces: ["🦊", "🦉", "🐰", "🐻", "🦌", "🐸", "🦋", "🐝", "🌳", "🍄"] };
     const deck = Array.from({ length: 6 }, () => ({ type: "points", text: "A leaf", amount: 2 }));
     await one("select public.game_claim_generation($1,$2,$3)", [newId, owner, job]);
-    await one("select public.game_store_generated_v2($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
+    await one("select public.game_store_generated_v3($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)",
       [newId, owner, job, JSON.stringify(theme), JSON.stringify(deck), original, original]);
     const regen = crypto.randomUUID();
     await one("select public.game_claim_generation($1,$2,$3)", [newId, owner, regen]);
@@ -501,6 +521,7 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     assert.equal(assets.stone, original);
     const saved = await one("select cards,state from public.game_sessions where id=$1", [newId]);
     assert.deepEqual(saved.cards, deck);
+    assert.deepEqual(saved.state.theme.pieces, theme.pieces);
     assert.equal(saved.state.theme.mapVersion, regen);
     await identity("authenticated", owner);
     await one("select public.game_start($1)", [newId]);

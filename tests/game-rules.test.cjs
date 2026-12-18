@@ -31,6 +31,50 @@ test("separate challenge and card stones draw only their own kind of card", asyn
   assert.throws(() => newGame(100, ["A", "B"], [1, 4, 7, 10, 13, 16], [2]), /challenge stones/);
 });
 
+test("challenge draws do not repeat until exhausted, including across players and cycles", async () => {
+  const { newGame, playTurn } = await rules;
+  const cards = ["One", "Two", "Three"].map(text => ({ ...challenge, text }));
+  let game = newGame(100, ["A", "B"], [1, 4, 7, 10, 13, 16], [2, 5, 8, 11, 14, 17]);
+  const seen = [];
+  for (let i = 0; i < 7; i++) {
+    const player = game.turn;
+    game.players[player].position = 0;
+    const before = structuredClone(game);
+    const pending = playTurn(game, player, { type: "roll" }, cards, random(1, 0, 0));
+    assert.deepEqual(game, before);
+    seen.push(pending.challenge.text);
+    game = playTurn(pending, player, { type: "answer", answer: 1 });
+  }
+  assert.deepEqual(seen, ["One", "Two", "Three", "One", "Two", "Three", "One"]);
+  game.players[game.turn].position = 0;
+  game.usedChallengeCards = [2, 1, 0];
+  const next = playTurn(game, game.turn, { type: "roll" }, cards, random(1, 0, 0));
+  assert.notEqual(next.challenge.text, "One");
+  assert.deepEqual(next.usedChallengeCards, [1]);
+});
+
+test("legacy mixed decks preserve events and avoid repeated challenges, including one-card decks", async () => {
+  const { newGame, playTurn } = await rules;
+  const cards = [{ ...challenge, text: "First" }, points(2), { ...challenge, text: "Second" }];
+  let game = makeGame(newGame);
+  game = playTurn(game, 0, { type: "roll" }, cards, random(0, 0));
+  assert.equal(game.challenge.text, "First");
+  game = playTurn(game, 0, { type: "answer", answer: 1 });
+  game = playTurn(game, 1, { type: "roll" }, cards, random(0, 1));
+  assert.equal(game.players[1].points, 2);
+  game.players[0].position = 0;
+  game = playTurn(game, 0, { type: "roll" }, cards, random(0, 0, 0));
+  assert.equal(game.challenge.text, "Second");
+  assert.deepEqual(game.usedChallengeCards, [0, 2]);
+
+  let single = makeGame(newGame);
+  single = playTurn(single, 0, { type: "roll" }, [challenge], random(0, 0));
+  single = playTurn(single, 0, { type: "answer", answer: 1 });
+  single = playTurn(single, 1, { type: "roll" }, [challenge], random(0, 0));
+  assert.equal(single.challenge.text, challenge.text);
+  assert.deepEqual(single.usedChallengeCards, [0]);
+});
+
 test("correct answers earn points and incorrect answers leave the player in place", async () => {
   const { newGame, playTurn, playerView } = await rules;
   const initial = makeGame(newGame);

@@ -7,15 +7,15 @@
   <title>StoryBridge - Game Master Board Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=private-images2">
-  <link rel="stylesheet" href="game-player.css?v=board-dialogs1">
+  <link rel="stylesheet" href="game-player.css?v=challenge-clues1">
   <link rel="stylesheet" href="game-host.css?v=long-board1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/common.js?v=code-only1" defer></script>
-  <script src="js/game-board.js?v=board-dialogs1" defer></script>
-  <script src="js/game-host.js?v=code-only1" defer></script>
+  <script src="js/game-board.js?v=themed-pieces1" defer></script>
+  <script src="js/game-host.js?v=themed-pieces1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar game-host-header">
@@ -66,7 +66,7 @@
         <div class="field"><label class="field-label" for="game-difficulty">Challenge difficulty <small id="game-difficulty-guide">Children: Easy ages 5–9, Medium ages 10–12, Hard ages 13–15. These are guides, not limits.</small></label>
           <select id="game-difficulty" aria-describedby="game-difficulty-guide"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></div>
         <h2 class="setup-step-heading">2. Add your players</h2>
-        <p class="setup-step-note">Choose a name and a character marker for every player.</p>
+        <p class="setup-step-note">Choose a name and an appearance for every player. Board icons are assigned from the adventure theme.</p>
         <section class="game-player-setup" aria-labelledby="game-players-title">
           <h3 id="game-players-title">Who is playing?</h3>
           <div class="field"><label class="field-label" for="game-player-count">Number of players <small>Each player gets a private code. Multiplayer is 2 to 10 players.</small></label>

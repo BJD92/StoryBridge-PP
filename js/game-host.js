@@ -332,7 +332,7 @@
     $("game-host-players").replaceChildren();
     state.players.forEach(function (player, index) {
       var item = document.createElement("li");
-      item.textContent = window.StoryBridgeBoard.playerLabel(player, index) + " · Stone " + player.position + " · " + player.points + " points";
+      item.textContent = window.StoryBridgeBoard.playerLabel(player, index, state.theme) + " · Stone " + player.position + " · " + player.points + " points";
       $("game-host-players").appendChild(item);
     });
     updateButtons();

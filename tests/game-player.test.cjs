@@ -85,6 +85,23 @@ function player(client, legacy = false, holdReveal = false, holdSteps = false, r
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
+test("themed pieces identify players consistently on the board and player list", async () => {
+  const state = snapshot();
+  state.state.theme.pieces = ["🚀", "🛸", "🤖", "👽", "🌙", "⭐", "☄️", "🌈", "🦄", "🐱"];
+  state.state.players[0].appearance = "girl";
+  state.state.players[1].position = 1;
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state, error: null }; },
+  });
+  await tick();
+  assert.equal(app.element("game-board-start").children[1].children[0].textContent, "🚀");
+  assert.equal(app.element("game-stones").children[0].children[0].children[1].children[0].textContent, "🛸");
+  assert.match(app.element("game-stones").children[0]["aria-label"], /🛸 Pip/);
+  assert.match(app.element("game-players").children[0].textContent, /^🚀 Ada/);
+  assert.doesNotMatch(app.element("game-players").children[0].textContent, /👧/);
+  assert.equal(app.window.StoryBridgeBoard.validTheme({ ...state.state.theme, pieces: Array(10).fill("🚀") }), false);
+});
+
 test("the player board displays server turns and challenges", async () => {
   const initial = snapshot();
   const next = structuredClone(initial);

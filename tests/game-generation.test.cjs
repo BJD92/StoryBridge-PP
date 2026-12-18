@@ -3,13 +3,16 @@ const assert = require("node:assert/strict");
 
 const userId = "11111111-1111-4111-8111-111111111111";
 const sessionId = "22222222-2222-4222-8222-222222222222";
+const pieceIds = ["fox", "owl", "rabbit", "bear", "deer", "frog", "butterfly", "bee", "tree", "mushroom"];
+const pieceSymbols = ["🦊", "🦉", "🐰", "🐻", "🦌", "🐸", "🦋", "🐝", "🌳", "🍄"];
 
 function content(stone = "leaf", palette = "forest") {
   return {
     theme: { title: "Forest Quest", stone, palette, landscape: "A friendly enchanted woodland map",
-      stoneDetail: "A polished acorn-shaped stone covered in tiny glowing leaves" },
-    challenges: Array.from({ length: 6 }, (_, index) => ({
-      text: `Clue ${index + 1}: the blue key opens the gate. Which key opens it?`, answers: ["Gold", "Blue", "Green"], correctIndex: 1,
+      stoneDetail: "A polished acorn-shaped stone covered in tiny glowing leaves", pieces: pieceIds.slice() },
+    challenges: Array.from({ length: 16 }, (_, index) => ({
+      scene: `At gate ${index + 1}, the blue key opens the lock.`,
+      question: `Which key opens gate ${index + 1}?`, answers: ["Gold", "Blue", "Green"], correctIndex: 1,
     })),
     effects: ["A breeze helps you.", "A root crosses the path.", "A friend shares a gift.", "A gust scatters a token."],
   };
@@ -64,13 +67,15 @@ test("game preparation creates themed cards and a map only after safety checks",
   const { calls, call } = await setup();
   const response = await call();
   assert.equal(response.status, 200);
-  assert.deepEqual((await response.json()).theme, { title: "Forest Quest", stone: "leaf", palette: "forest" });
-  const store = calls.find(call => call.url.endsWith("/game_store_generated_v2"));
+  assert.deepEqual((await response.json()).theme, { title: "Forest Quest", stone: "leaf", palette: "forest", pieces: pieceSymbols });
+  const store = calls.find(call => call.url.endsWith("/game_store_generated_v3"));
   const saved = JSON.parse(store.request.body);
   assert.equal(saved.p_parent_id, userId);
-  assert.equal(saved.p_cards.length, 10);
+  assert.deepEqual(saved.p_theme.pieces, pieceSymbols);
+  assert.equal(saved.p_cards.length, 20);
   assert.equal(saved.p_cards[0].correctIndex, 1);
-  assert.match(saved.p_cards[6].text, /Move forward 2 stones/);
+  assert.equal(saved.p_cards[0].text, "At gate 1, the blue key opens the lock.\n\nWhich key opens gate 1?");
+  assert.match(saved.p_cards[16].text, /Move forward 2 stones/);
   assert.equal(saved.p_map_base64, "/9j/2Q==");
   assert.equal(saved.p_stone_base64, "/9j/2Q==");
   assert.equal(calls.filter(call => call.url.endsWith("/moderations")).length, 2);
@@ -82,8 +87,50 @@ test("game preparation creates themed cards and a map only after safety checks",
   assert.equal(textRequest.response_format.type, "json_schema");
   assert.equal(textRequest.response_format.json_schema.strict, true);
   assert.equal(textRequest.response_format.json_schema.schema.properties.effects.minItems, 4);
+  assert.equal(textRequest.response_format.json_schema.schema.properties.challenges.minItems, 16);
+  assert.match(textRequest.messages[1].content, /icon identifiers.*adventure concept/);
   assert.match(textRequest.messages[1].content, /include every clue needed/);
   assert.match(textRequest.messages[1].content, /story event descriptions/);
+});
+
+test("duplicate or unknown themed pieces are rejected and generation is retried", async () => {
+  const duplicate = content();
+  duplicate.theme.pieces[1] = duplicate.theme.pieces[0];
+  const unknown = content();
+  unknown.theme.pieces[1] = "unknown";
+  for (const bad of [duplicate, unknown]) {
+    const { calls, call } = await setup({ contents: [bad, content()] });
+    assert.equal((await call()).status, 200);
+    assert.equal(calls.filter(item => item.url.endsWith("/chat/completions")).length, 2);
+    assert.deepEqual(JSON.parse(calls.find(item => item.url.endsWith("/game_store_generated_v3")).request.body).p_theme.pieces, pieceSymbols);
+  }
+});
+
+test("missing scenes and repeated questions are rejected before generating images", async () => {
+  const missing = content();
+  missing.challenges[0].scene = " ";
+  const duplicate = content();
+  duplicate.challenges[1].question = "  WHICH KEY OPENS GATE 1?  ";
+  for (const invalid of [missing, duplicate]) {
+    const { calls, call } = await setup({ content: invalid });
+    assert.equal((await call()).status, 502);
+    assert.equal(calls.filter(item => item.url.endsWith("/chat/completions")).length, 2);
+    assert.equal(calls.some(item => item.url.endsWith("/images/generations")), false);
+  }
+});
+
+test("the scene and question fit the existing 400-character card limit", async () => {
+  const valid = content();
+  valid.challenges[0].scene = "a".repeat(240);
+  valid.challenges[0].question = "b".repeat(158);
+  const prepared = await setup({ content: valid });
+  assert.equal((await prepared.call()).status, 200);
+  const saved = JSON.parse(prepared.calls.find(item => item.url.endsWith("/game_store_generated_v3")).request.body);
+  assert.equal(saved.p_cards[0].text.length, 400);
+  valid.challenges[0].question += "b";
+  const invalid = await setup({ content: valid });
+  assert.equal((await invalid.call()).status, 502);
+  assert.equal(invalid.calls.some(item => item.url.endsWith("/images/generations")), false);
 });
 
 test("invalid AI response shapes are retried before any images are generated", async () => {
@@ -123,7 +170,7 @@ test("unsafe or unavailable safety checks stop generation and release the lock",
     const response = await call();
     assert.ok(response.status === 422 || response.status === 502);
     assert.equal(calls.some(call => call.url.endsWith("/images/generations")), false);
-    assert.equal(calls.some(call => call.url.endsWith("/game_store_generated_v2")), false);
+    assert.equal(calls.some(call => call.url.endsWith("/game_store_generated_v3")), false);
     assert.equal(calls.some(call => call.url.endsWith("/game_release_generation")), true);
   }
 });
@@ -136,7 +183,7 @@ test("invalid AI challenges and unauthorised hosts cannot create a map", async (
     const response = await call();
     assert.ok(response.status >= 400);
     assert.equal(calls.some(call => call.url.endsWith("/images/generations")), false);
-    assert.equal(calls.some(call => call.url.endsWith("/game_store_generated_v2")), false);
+    assert.equal(calls.some(call => call.url.endsWith("/game_store_generated_v3")), false);
   }
 });
 
@@ -146,7 +193,7 @@ test("a failed stone image does not save a partial game and releases preparation
   assert.equal(response.status, 502);
   assert.equal(calls.filter(call => call.url.endsWith("/images/generations")).length, 2);
   assert.ok(calls.some(call => call.url.endsWith("/game_release_generation")));
-  assert.ok(!calls.some(call => call.url.endsWith("/game_store_generated_v2")));
+  assert.ok(!calls.some(call => call.url.endsWith("/game_store_generated_v3")));
   assert.ok(calls.filter(call => call.url.startsWith("https://api.openai.com"))
     .every(call => !String(call.request.body).includes("PRIVATE_PLAYER_NAME")));
 });
@@ -159,7 +206,7 @@ test("map regeneration keeps cards and stone artwork and uses the saved landscap
   assert.equal(calls.filter(item => item.url.endsWith("/images/generations")).length, 1);
   assert.match(JSON.parse(calls.find(item => item.url.endsWith("/images/generations")).request.body).prompt, /A woodland map/);
   assert.equal(calls.some(item => item.url.endsWith("/chat/completions")), false);
-  assert.equal(calls.some(item => item.url.endsWith("/game_store_generated_v2")), false);
+  assert.equal(calls.some(item => item.url.endsWith("/game_store_generated_v3")), false);
   assert.equal(calls.some(item => item.url.endsWith("/game_store_map")), true);
 });
 

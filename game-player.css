@@ -9,7 +9,8 @@
 .game-notice { width: min(90vw, 520px); max-height: 85vh; overflow: auto; padding: 28px; border: 2px solid #ffe09a; border-radius: 22px; background: #312654; color: #fff; box-shadow: 0 16px 60px #000b; }
 .game-notice::backdrop { background: #100b26cc; }
 .game-notice h2 { color: #ffe09a; margin-top: 0; }
-.game-notice p { font-size: 1.2rem; line-height: 1.5; }
+.game-notice p { font-size: 1.2rem; line-height: 1.5; white-space: pre-line; }
+#game-event { white-space: pre-line; }
 .game-players { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; list-style: none; }
 .game-players li { padding: 9px 13px; border-radius: 12px; background: #312654; }
 .game-map-controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }

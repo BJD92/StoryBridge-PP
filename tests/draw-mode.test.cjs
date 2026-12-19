@@ -107,7 +107,7 @@ test("AI preparation verifies the host and safety-checks a palette and image wit
   assert.equal(calls.filter(c=>c.url.endsWith("moderations")).length,3);
   assert.equal(JSON.stringify(calls).includes("PrivateName"),false);
   assert.ok(calls.find(c=>c.url.endsWith("images/generations")).body.prompt.includes("150 distinct enclosed areas"));
-  assert.match(calls.find(c=>c.url.endsWith("chat/completions")).body.messages[0].content,/harmonious palette.*related hues/);
+  assert.match(calls.find(c=>c.url.endsWith("chat/completions")).body.messages[0].content,/harmonious palette.*natural colours/);
   const denied=await handle(new Request("https://example.test",{method:"POST",body:JSON.stringify({action:"generate",sessionId:id,concept:"Garden"})}));
   assert.equal(denied.status,401);
 });
@@ -145,6 +145,53 @@ test("failed AI image requests clear their own job and report safe actionable er
   assert.equal(output.includes("Rejected private drawing idea"),false);
   assert.equal(output.includes("private-key"),false);
   assert.match(output,/invalid_value/);assert.match(output,/quality/);assert.match(output,/request-test/);
+});
+
+test("object-aware colour review is bound to the generated image and stores the reviewed palette",async t=>{
+  const {createDrawHandler}=await handler,{assignColours}=await colouring;
+  const crypto=require("node:crypto"),id="11111111-1111-4111-8111-111111111111",
+    generation="22222222-2222-4222-8222-222222222222",image="/9j/2Q==";
+  const input=grid(),original=assignColours(segment(input.data,input.width,input.height,4),4);original.image=image;
+  const suggested=["#ffaacc","#aabbcc","#33aa55","#aa8844"],palette=["#73b6e3","#4e8b52","#ba925a","#f5a7c0"];
+  const targets=original.regions.map((_,i)=>palette[i%4]);
+  t.mock.method(console,"error",()=>{});
+  for(const outcome of ["success","wrong-image","invalid-plan","already-claimed"]) {
+    const aiCalls=[],stores=[],clears=[];
+    const art=structuredClone(original);if(outcome==="wrong-image")art.image="/9j/AA==";
+    const handle=createDrawHandler({url:"https://example.test",serviceKey:"service",anonKey:"anon",openAIKey:"test",
+      fetchImpl:async(url,options={})=>{
+        if(url.endsWith("/auth/v1/user"))return Response.json({id});
+        if(url.endsWith("draw_begin_colour_review"))return outcome==="already-claimed"?
+          Response.json({message:"The colour review is already running or finished"},{status:400}):
+          Response.json({colour_count:4,concept:"A sunny garden with blue sky",audience:"children",
+            image_hash:crypto.createHash("sha256").update(image).digest("hex")});
+        if(url.endsWith("chat/completions")){
+          aiCalls.push(JSON.parse(options.body));
+          return Response.json({choices:[{message:{content:JSON.stringify({palette,
+            targets:outcome==="invalid-plan"?targets.slice(1):targets})}}]});
+        }
+        if(url.endsWith("draw_store_art")){stores.push(JSON.parse(options.body));return new Response(null,{status:204});}
+        assert.ok(url.endsWith("draw_fail_generation"));clears.push(JSON.parse(options.body));
+        return new Response(null,{status:204});
+      }});
+    const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
+      body:JSON.stringify({action:"store",sessionId:id,generation,title:"Garden",palette:suggested,art,reviewColours:true,players:["PrivateName"]})}));
+    assert.equal(response.status,outcome==="success"?200:outcome==="invalid-plan"?502:409);
+    assert.equal(aiCalls.length,outcome==="success"||outcome==="invalid-plan"?1:0);
+    assert.equal(clears.length,outcome==="wrong-image"||outcome==="invalid-plan"?1:0);
+    assert.equal(stores.length,outcome==="success"?1:0);
+    if(outcome==="success"){
+      const prompt=aiCalls[0].messages[1].content;
+      assert.equal(prompt[1].image_url.url,"data:image/jpeg;base64,"+image);
+      const metadata=JSON.parse(prompt[0].text);
+      assert.equal(metadata.areas.length,art.regions.length);
+      assert.deepEqual(metadata.areas[0],[1,...art.regions[0].label,...art.regions[0].bounds]);
+      assert.equal(JSON.stringify(aiCalls).includes("PrivateName"),false);
+      assert.deepEqual(stores[0].p_palette,palette);
+      assert.equal(palette[stores[0].p_art.regions[0].colour-1],"#73b6e3");
+      assert.equal(stores[0].p_art.image,image);
+    }
+  }
 });
 
 test("generation conflicts do not clear another job and failed cleanup stays visible",async t=>{
@@ -445,6 +492,26 @@ test("the target perimeter follows concave regions and holes without drawing int
   }
 });
 
+test("the glowing boundary is visible only to the active player and updates when turns change",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-board.js"),"utf8");
+  const region={id:1,colour:1,label:[10,10],runs:[[10,5,10]]},paths=[];
+  const context={image:{},art:{regions:[region]},state:{turn:0,phase:"colour",rolled:1,palette:["#112233"],
+    regions:[{filledBy:null}]},slot:0,focused:null,outlinedId:null,
+    context:{drawImage(){},fillRect(){},strokeText(){},fillText(){}},
+    outline:{classList:{toggle(name,hidden){assert.equal(name,"hidden");context.hidden=hidden;}}},
+    outer:{setAttribute(name,value){paths.push([name,value]);}},inner:{setAttribute(){}},
+    perimeter:()=>"M5 10h10",camera(){context.focused=context.target();}};
+  vm.runInNewContext(source.slice(source.indexOf("    function target()"),source.indexOf("    function perimeter("))+
+    source.slice(source.indexOf("    function paint()"),source.indexOf('    canvas.addEventListener("click"')),context);
+  context.paint();assert.equal(context.hidden,false);
+  context.slot=1;context.paint();assert.equal(context.hidden,true);
+  context.slot=null;context.paint();assert.equal(context.hidden,true);
+  context.slot=0;context.state.turn=1;context.paint();assert.equal(context.hidden,true);
+  context.slot=1;context.paint();assert.equal(context.hidden,false);
+  assert.equal(paths.length,1);
+  context.state.regions[0].filledBy=1;context.paint();assert.equal(context.hidden,true);
+});
+
 test("playing as the Draw host resumes only their matching Draw connection or prefills a grouped code",async()=>{
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),token="a".repeat(64);
   for(const saved of [{mode:"draw",token},{mode:"game",token},{mode:"draw",token:"b".repeat(64)},null]) {
@@ -651,6 +718,25 @@ test("neighbouring areas have different colours across thick outlines, including
   }
 });
 
+test("natural colour targets keep sky blue and plants green while choosing distinct neighbouring shades",async()=>{
+  const {assignColours,regionNeighbours}=await colouring,{validateArt}=await rules,input=grid();
+  const palette=["#f5a7c0","#73b6e3","#4e8b52","#ba925a"];
+  let art=segment(input.data,input.width,input.height,4);
+  assignColours(art,4,palette,art.regions.map((_,i)=>palette[(i+1)%4]));art.image="/9j/2Q==";
+  assert.equal(palette[art.regions[0].colour-1],"#73b6e3");
+  assert.equal(palette[art.regions[1].colour-1],"#4e8b52");
+  assert.equal(new Set(art.regions.map(region=>region.colour)).size,4);
+  assert.equal(validateArt(art,4).regions.length,30);
+  const shades=["#73b6e3","#93cef1","#568b54","#7fa772"];
+  art=segment(input.data,input.width,input.height,4);
+  assignColours(art,4,shades,art.regions.map((_,i)=>i<2?shades[0]:shades[2]));
+  assert.ok([1,2].includes(art.regions[0].colour));assert.ok([1,2].includes(art.regions[1].colour));
+  assert.notEqual(art.regions[0].colour,art.regions[1].colour);
+  const neighbours=regionNeighbours(art);
+  for(let i=0;i<art.regions.length;i++)for(const next of neighbours[i])assert.notEqual(art.regions[i].colour,art.regions[next].colour);
+  assert.throws(()=>assignColours(art,4,shades,["#73b6e3"]),/colour plan does not match/);
+});
+
 test("colour assignment covers five hundred areas within five seconds and fails explicitly for impossible boundaries",async()=>{
   const {assignColours,regionNeighbours}=await colouring;
   const width=801,height=1001,data=new Uint8ClampedArray(width*height*4).fill(255);
@@ -660,10 +746,14 @@ test("colour assignment covers five hundred areas within five seconds and fails 
   const art=segment(data,width,height,4),start=performance.now();
   assert.equal(art.regions.length,500);
   for(const count of [4,30]) {
-    assignColours(art,count);
-    assert.equal(new Set(art.regions.map(r=>r.colour)).size,count);
-    const neighbours=regionNeighbours(art);
-    for(let i=0;i<500;i++)for(const other of neighbours[i])assert.notEqual(art.regions[i].colour,art.regions[other].colour);
+    for(const reviewed of [false,true]) {
+      const palette=Array.from({length:count},(_,i)=>`#${(i*70000).toString(16).padStart(6,"0")}`);
+      if(reviewed)assignColours(art,count,palette,art.regions.map((_,i)=>palette[i%count]));
+      else assignColours(art,count);
+      assert.equal(new Set(art.regions.map(r=>r.colour)).size,count);
+      const neighbours=regionNeighbours(art);
+      for(let i=0;i<500;i++)for(const other of neighbours[i])assert.notEqual(art.regions[i].colour,art.regions[other].colour);
+    }
   }
   assert.ok(performance.now()-start<5000,"Colouring 500 areas should not stall the studio");
   const impossible={width:16,height:32,regions:Array.from({length:5},(_,i)=>({id:i+1,colour:i+1,runs:[]}))};

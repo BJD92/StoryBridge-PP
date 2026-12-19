@@ -16,8 +16,8 @@
   <script src="js/device-guard.js?v=3" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/draw-art.js?v=draw1" defer></script>
-  <script src="js/draw-board.js?v=completion1" defer></script>
-  <script src="js/draw-host.js?v=host-studio1" defer></script>
+  <script src="js/draw-board.js?v=active-outline1" defer></script>
+  <script src="js/draw-host.js?v=object-colours1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -84,7 +84,7 @@
           <div class="field">
             <label class="field-label" for="draw-concept">Picture idea</label>
             <textarea id="draw-concept" maxlength="400" rows="3" required placeholder="A dragon tending a magical garden"></textarea>
-            <p class="tiny-note">Avoid private details. The idea is sent to OpenAI to create a palette and one image, with safety checks. AI preparation may incur charges even if it fails; up to six attempts per fixed hour.</p>
+            <p class="tiny-note">Avoid private details. OpenAI creates and safety-checks the picture, then reviews its areas to choose object-appropriate colours. This extra colour review adds some time and AI cost. Preparation may incur charges even if it fails; up to six attempts per fixed hour.</p>
           </div>
           <h2 class="setup-step-heading">4. Create your drawing</h2>
           <p class="setup-step-note">Prepare the picture, review its palette and start before sharing private player codes. Creating a new drawing ends your other active Draw Mode session.</p>

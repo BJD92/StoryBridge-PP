@@ -43,7 +43,8 @@ Starting shuffles the original player slots. The active player rolls a numbered 
 remaining areas of that colour. Completed colours are excluded from subsequent rolls. The picture automatically
 focuses each matching area; players tap the actual space on touch devices or click it with a mouse, without a
 separate fill button or player view controls. A bright pink-and-white outline follows the target area's
-actual perimeter and gently pulses (steady with reduced motion). Ending a turn returns to the full picture.
+actual perimeter and gently pulses for the active player only (steady with reduced motion).
+Other players and the studio preview do not show the glowing boundary. Ending a turn returns to the full picture.
 These actions remain server-validated. All players see live progress. There is no individual winner or fixed timer.
 Finishing opens a floating completion dialog for each connected player, with Download drawing, Exit session,
 and View picture. Downloading is optional and repeatable; it does not disconnect anyone or close the dialog.
@@ -92,6 +93,14 @@ Only one active Draw session is allowed per host; different hosts remain isolate
    button, with no manual clear step. Cleanup failures remain visible; no automatic paid retries are made.
    Image request failures log provider error codes, parameter names and request IDs without logging ideas or images.
    Organisation-verification and billing failures show actionable messages rather than asking for repeated retries.
+   New frontend preparations request one additional AI visual colour review of the already safety-checked image
+   and its validated region coordinates. The image must match the generation's recorded hash before AI review.
+   A service-only, generation-specific claim prevents repeated or concurrent paid reviews of the same job.
+   Natural object colours are preferred unless the idea explicitly requests fantasy colours or a sunset.
+   Region assignment selects the nearest appropriate palette shade while retaining different neighbouring
+   numbers and full palette coverage, rather than forcing balanced arbitrary colours onto large areas.
+   AI recognition can still be imperfect, especially with very few colours or tiny areas. This adds time and
+   AI cost without automatic retries. Existing artwork and older clients keep their original assignments.
    The Prepare picture button stays disabled throughout generation, numbering and storage. Database calls that
    acknowledge image generation and storage return no JSON data; HTTP 204 is an expected success for these calls.
 3. Publish `draw-host.html`, `draw-player.html`, `draw-player-help.html`, `draw-mode.css`,

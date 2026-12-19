@@ -31,12 +31,28 @@ export function regionNeighbours(art) {
   return neighbours;
 }
 
-export function assignColours(art, count) {
+export function assignColours(art, count, palette, targets) {
   if (!Number.isInteger(count) || count < 4 || count > 30 || art.regions.length < count) {
     throw new Error("Choose 4 to 30 colours, with at least one enclosed area per colour.");
   }
   const neighbours = regionNeighbours(art), colours = new Int16Array(neighbours.length).fill(-1);
   const usage = new Uint16Array(count);
+  let scores = null, areas = null;
+  if (palette !== undefined || targets !== undefined) {
+    if (!Array.isArray(palette) || palette.length !== count || !Array.isArray(targets) ||
+        targets.length !== art.regions.length ||
+        [...palette, ...targets].some(value => typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value))) {
+      throw new Error("The AI colour plan does not match the picture.");
+    }
+    const rgb = hex => [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16));
+    const shades = palette.map(rgb);
+    scores = targets.map(target => {
+      const channels = rgb(target);
+      return shades.map(shade => 2 * (channels[0] - shade[0]) ** 2 +
+        4 * (channels[1] - shade[1]) ** 2 + 3 * (channels[2] - shade[2]) ** 2);
+    });
+    areas = art.regions.map(region => region.runs.reduce((sum, run) => sum + run[2], 0));
+  }
   let attempts = 0;
   function colourNext(remaining) {
     if (!remaining) return true;
@@ -52,7 +68,7 @@ export function assignColours(art, count) {
     }
     const forbidden = new Set([...neighbours[selected]].map(index => colours[index]));
     const available = Array.from({ length: count }, (_, colour) => colour).filter(colour => !forbidden.has(colour))
-      .sort((a, b) => usage[a] - usage[b] || a - b);
+      .sort((a, b) => (scores ? scores[selected][a] - scores[selected][b] : 0) || usage[a] - usage[b] || a - b);
     for (const colour of available) {
       colours[selected] = colour; usage[colour]++;
       if (colourNext(remaining - 1)) return true;
@@ -66,7 +82,15 @@ export function assignColours(art, count) {
   }
   for (let colour = 0; colour < count; colour++) {
     if (usage[colour]) continue;
-    const region = colours.findIndex(value => usage[value] > 1);
+    let region = colours.findIndex(value => usage[value] > 1);
+    if (scores) {
+      let best = Infinity;
+      for (let index = 0; index < colours.length; index++) {
+        if (usage[colours[index]] <= 1) continue;
+        const cost = (scores[index][colour] - scores[index][colours[index]]) * Math.sqrt(areas[index]);
+        if (cost < best) { best = cost; region = index; }
+      }
+    }
     usage[colours[region]]--; colours[region] = colour; usage[colour]++;
   }
   art.regions.forEach((region, index) => { region.colour = colours[index] + 1; });

@@ -63,7 +63,16 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
   await one("select public.draw_fail_generation($1,$2,$3)",[game.id,owner,failedGeneration]);
   await one("select public.draw_generation_context($1,$2,$3)",[game.id,owner,generation]);
   const image="/9j/2Q==";
+  await assert.rejects(one("select public.draw_begin_colour_review($1,$2,$3)",[game.id,owner,generation]),/not ready/);
   await one("select public.draw_generation_image($1,$2,$3,$4)",[game.id,owner,generation,image]);
+  const review=(await one("select public.draw_begin_colour_review($1,$2,$3) as v",[game.id,owner,generation])).v;
+  assert.equal(review.concept,"An enchanted garden");assert.equal(review.audience,"children");
+  assert.equal(review.image_hash,hash(image));
+  await assert.rejects(one("select public.draw_begin_colour_review($1,$2,$3)",[game.id,owner,generation]),/already running or finished/);
+  await assert.rejects(one("select public.draw_begin_colour_review($1,$2,$3)",[game.id,other,generation]),/expired or was closed/);
+  await identity("authenticated",owner);
+  await assert.rejects(one("select public.draw_begin_colour_review($1,$2,$3)",[game.id,owner,generation]),/permission denied/);
+  await identity("service_role");
   const palette=Array.from({length:30},(_,i)=>`#${(i*70000).toString(16).padStart(6,"0")}`);
   const art={width:600,height:30,image,regions:Array.from({length:30},(_,i)=>({id:i+1,colour:i+1,label:[i*20+5,5],
     bounds:[i*20,0,10,10],runs:Array.from({length:10},(_,y)=>[y,i*20,10])}))};

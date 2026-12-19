@@ -240,11 +240,12 @@
       context.drawImage(image, 0, 0, 1024, 1024);
       message("Finding enclosed areas and placing colour numbers...");
       var art = window.StoryBridgeDrawArt.segment(context.getImageData(0, 0, 1024, 1024).data, 1024, 1024, current.colour_count);
-      var colouring = await import("./draw-colours.mjs?v=neighbour-colours1");
+      var colouring = await import("./draw-colours.mjs?v=object-colours1");
       colouring.assignColours(art, current.colour_count);
       art.image = result.image;
-      message("Saving the picture and its numbered colours...");
-      await edge({ action: "store", sessionId: current.id, generation: result.generation, title: result.title, palette: result.palette, art: art });
+      message("AI is matching colours to the sky, plants and objects, then saving the picture...");
+      await edge({ action: "store", sessionId: current.id, generation: result.generation, title: result.title,
+        palette: result.palette, art: art, reviewColours: true });
       stored = true;
       await open(current.id); await list(); message(art.regions.length + " numbered areas prepared. Review the palette, then start.");
     } catch (value) {

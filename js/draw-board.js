@@ -67,7 +67,7 @@
         context.fillText(String(region.colour), region.label[0], region.label[1]);
       });
       camera();
-      outline.classList.toggle("hidden", !focused);
+      outline.classList.toggle("hidden", !focused || slot !== state.turn);
       if (focused && outlinedId !== focused.id) {
         var path = perimeter(focused); outer.setAttribute("d", path); inner.setAttribute("d", path);
       }

@@ -4,6 +4,7 @@
   var icons = { leaf: "🍃", shell: "🐚", gem: "💎", star: "⭐", gear: "⚙️", pebble: "🪨" };
   var palettes = ["forest", "ocean", "cosmic", "sunset", "royal"];
   var floatLayouts = new WeakMap();
+  var routeLayouts = new WeakMap();
   var appearances = { girl: "👧", boy: "👦", woman: "👩", man: "👨" };
   var pieces = ["🦊", "🐼", "🐸", "🐰", "🦁", "🦋", "🐙", "🦄", "🐢", "🐱"];
   var characterColours = ["#ffab70", "#6be9ff", "#ff79b8", "#a8ed71", "#ce9aff",
@@ -110,6 +111,7 @@
     stones.dataset.stone = state.theme.stone;
     stones.dataset.palette = state.theme.palette;
     stones.classList.toggle("game-stones-long", state.boardSize >= 100);
+    stones.classList.toggle("game-stones-extra-long", state.boardSize >= 200);
     stones.replaceChildren();
     var columns = state.boardSize >= 100 ? 20 : 10;
     stones.style.gridTemplateColumns = "repeat(" + columns + ", minmax(0, 1fr))";
@@ -122,7 +124,6 @@
     addPieces(start, atStart, state);
     var xOffsets = [-8, 10, -5, 8, -9, 6, 0, -6];
     var yOffsets = [5, -8, 7, -3, 8, -6, 4, -2];
-    var points = [];
     for (var stone = 1; stone <= state.boardSize; stone++) {
       var tile = document.createElement("li");
       var row = Math.floor((stone - 1) / columns);
@@ -132,7 +133,6 @@
       var y = 50 + yOffsets[(stone - 1) % yOffsets.length];
       tile.style.gridRow = String(row + 1);
       tile.style.gridColumn = String(column + 1);
-      points.push([column * 100 + x, row * 100 + y]);
       var marker = document.createElement("div");
       marker.className = "game-stone-marker";
       marker.style.left = x + "%";
@@ -163,11 +163,13 @@
       }
       var players = state.players.map(function (player, slot) { return { player: player, slot: slot }; })
         .filter(function (entry) { return entry.player.position === stone; });
+      var mainPlayers = players.filter(function (entry) { return !entry.player.trail || !entry.player.trail.step; });
       if (players.length) {
         marker.className += " has-player-colours";
-        marker.style.setProperty("--game-stone-colours", players.map(function (entry, index) {
-          return pieceColour(entry.slot, state) + " " + (index * 360 / players.length) + "deg " +
-            ((index + 1) * 360 / players.length) + "deg";
+        if (!mainPlayers.length) marker.className = marker.className.replace(" has-player-colours", "");
+        marker.style.setProperty("--game-stone-colours", mainPlayers.map(function (entry, index) {
+          return pieceColour(entry.slot, state) + " " + (index * 360 / mainPlayers.length) + "deg " +
+            ((index + 1) * 360 / mainPlayers.length) + "deg";
         }).join(", "));
         tile.className = "game-stone-occupied";
         var names = document.createElement("span");
@@ -179,6 +181,7 @@
         marker.appendChild(names);
       }
       tile.setAttribute("aria-label", "Stone " + stone + (stone === state.boardSize ? ", finish" : "") +
+        (state.routes && state.routes.some(function (route) { return route.junction === stone; }) ? ", route junction" : "") +
         (isCard ? ", card" : isChallenge ? ", challenge" : "") +
         (players.length ? ", " + players.map(function (entry) {
           return playerLabel(entry.player, entry.slot, state.theme, state.characterSlots, state.tokenSet, state.tokenSlots);
@@ -186,10 +189,6 @@
       tile.appendChild(marker);
       stones.appendChild(tile);
     }
-    trail.setAttribute("viewBox", "0 0 " + columns * 100 + " " + rows * 100);
-    trail.firstElementChild.setAttribute("d", points.map(function (point, index) {
-      return (index ? "L " : "M ") + point[0] + " " + point[1];
-    }).join(" "));
     positionTokens(stones, start, state);
     positionSymbols(stones);
   }
@@ -247,10 +246,11 @@
         if (!reachable[next]) { reachable[next] = 1; available.push(next); }
       });
     }
-    function nearest(target, occupied) {
+    function nearest(target, occupied, region) {
       var best = -1, distance = Infinity;
       available.forEach(function (index) {
         var candidate = point(index);
+        if (region && (candidate.y < region.top || candidate.y > region.bottom)) return;
         var score = Math.pow(candidate.x - target.x, 2) + Math.pow(candidate.y - target.y, 2);
         if (score >= distance || occupied.some(function (other) {
           return Math.abs(candidate.x - other.x) < size + 2 && Math.abs(candidate.y - other.y) < size + 2;
@@ -285,8 +285,9 @@
     if (!geometry) { floatLayouts.delete(stones); return; }
     var markers = Array.from(stones.querySelectorAll(".game-stone-marker"));
     var boxes = markers.map(geometry.bounds);
+    var routes = drawRoutes(stones, state, geometry, boxes);
     var size = state.boardSize >= 200 ? 20 : state.boardSize >= 100 ? 28 : 34;
-    var grid = createFloatGrid(geometry.board.right, geometry.board.bottom, size, boxes);
+    var grid = createFloatGrid(geometry.board.right, geometry.board.bottom, size, boxes.concat(routes.boxes));
     var occupied = [], positions = [];
     function anchor(position) {
       if (!position) return { x: 20, y: 20 };
@@ -295,7 +296,8 @@
       return { x: (box.left + box.right) / 2, y: above ? box.top - size / 2 - 8 : box.bottom + size / 2 + 8 };
     }
     state.players.forEach(function (player, slot) {
-      var point = grid.nearest(anchor(player.position), occupied);
+      var routePoint = player.trail && routes.points[player.trail.junction + ":" + player.trail.kind + ":" + player.trail.step];
+      var point = grid.nearest(routePoint || anchor(player.position), occupied);
       occupied.push(point); positions[slot] = point;
       var container = player.position ? markers[player.position - 1].querySelector(".game-stone-players") : start;
       var piece = container.querySelector('[data-game-slot="' + slot + '"]');
@@ -311,6 +313,71 @@
       piece.style.fontSize = Math.round(size * 0.68) + "px";
     });
     floatLayouts.set(stones, { grid: grid, positions: positions, size: size, anchor: anchor, artwork: geometry.artwork });
+  }
+
+  function drawRoutes(stones, state, geometry, boxes) {
+    var previous = routeLayouts.get(stones);
+    if (previous) previous.remove();
+    var result = { boxes: [], points: {} };
+    if (state.adventureVersion !== 1 || !Array.isArray(state.routes) || !state.routes.length) return result;
+    var layer = document.createElement("div");
+    layer.className = "game-route-layer";
+    layer.setAttribute("role", "group");
+    layer.setAttribute("aria-label", state.routes.some(function (route) { return route.safeSteps > 0; }) ?
+      "Branching safe and adventure trails" : "Adventure shortcuts between rows");
+    var grid = createFloatGrid(geometry.board.right, geometry.board.bottom, 20, boxes);
+    var occupied = [];
+    state.routes.forEach(function (route) {
+      var entry = boxes[route.junction - 1], exit = boxes[route.exit - 1];
+      if (!entry || !exit) throw new Error("The branching route is invalid.");
+      var first = { x: (entry.left + entry.right) / 2, y: (entry.top + entry.bottom) / 2 };
+      var last = { x: (exit.left + exit.right) / 2, y: (exit.top + exit.bottom) / 2 };
+      (route.safeSteps === 0 ? ["adventure"] : ["safe", "adventure"]).forEach(function (kind) {
+        var length = kind === "safe" ? route.safeSteps : route.adventureSteps;
+        var colour = kind === "safe" ? "#68e5bd" : "#ffbc6b";
+        for (var step = 1; step < length; step++) {
+          var fraction = route.safeSteps === 0 ? (step - 0.5) / (route.adventureSteps - 1) : step / length;
+          var region;
+          var y = first.y + (last.y - first.y) * fraction + (kind === "safe" ? 50 : -50);
+          if (route.safeSteps === 0) {
+            var columns = state.boardSize >= 100 ? 20 : 10;
+            var row = Math.floor((route.junction - 1) / columns) + step - 1;
+            region = {
+              top: Math.max.apply(null, boxes.slice(row * columns, (row + 1) * columns).map(function (box) { return box.bottom; })) + 14,
+              bottom: Math.min.apply(null, boxes.slice((row + 1) * columns, (row + 2) * columns).map(function (box) { return box.top; })) - 14,
+            };
+            y = (region.top + region.bottom) / 2;
+          }
+          var point = grid.nearest({ x: first.x + (last.x - first.x) * fraction,
+            y: y }, occupied, region);
+          occupied.push(point);
+          result.points[route.junction + ":" + kind + ":" + step] = point;
+          var marker = document.createElement("span");
+          marker.className = "game-route-stone";
+          marker.textContent = (kind === "safe" ? "S" : "A") + step;
+          marker.style.left = point.x + "px";
+          marker.style.top = point.y + "px";
+          marker.style.borderColor = colour;
+          marker.setAttribute("aria-label", kind + " trail at stone " + route.junction + ", step " + step);
+          var players = state.players.map(function (player, slot) { return { player: player, slot: slot }; })
+            .filter(function (entry) { return entry.player.trail && entry.player.trail.junction === route.junction &&
+              entry.player.trail.kind === kind && entry.player.trail.step === step; });
+          if (players.length) {
+            marker.className += " has-player-colours";
+            marker.style.setProperty("--route-player-colour", pieceColour(players[0].slot, state));
+            marker.style.background = "conic-gradient(" + players.map(function (entry, index) {
+              return pieceColour(entry.slot, state) + " " + index * 360 / players.length + "deg " +
+                (index + 1) * 360 / players.length + "deg";
+            }).join(",") + ")";
+          }
+          layer.appendChild(marker);
+          result.boxes.push({ left: point.x - 12, right: point.x + 12, top: point.y - 12, bottom: point.y + 12 });
+        }
+      });
+    });
+    geometry.artwork.appendChild(layer);
+    routeLayouts.set(stones, layer);
+    return result;
   }
 
   function positionSymbols(stones) {
@@ -499,7 +566,7 @@
         Number.isInteger(landed) && landed >= 0 && landed <= state.boardSize &&
         Number.isInteger(move.position) && move.position >= 0 && move.position <= state.boardSize &&
         state.players[move.slot].position === move.position &&
-        Math.abs(landed - from) <= 6 &&
+        (Math.abs(landed - from) <= 6 || move.travel === "trail") &&
         (Math.abs(move.position - landed) <= 8 || (move.kind === "card" && move.travel === "jump"));
       var path = [];
       function addPath(begin, end) {
@@ -513,6 +580,15 @@
         if (move.travel === "jump") { if (move.position !== landed) path.push(move.position); }
         else addPath(landed, move.position);
       }
+      var previousTrail = displayed && displayed.players[move && move.slot] && displayed.players[move.slot].trail;
+      var nextTrail = move && state.players[move.slot] && state.players[move.slot].trail;
+      if (valid && !nextTrail && move.travel === "trail" && (previousTrail || Number.isInteger(move.trailExit))) {
+        var exit = Number.isInteger(move.trailExit) ? move.trailExit :
+          state.routes.find(function (route) { return route.junction === previousTrail.junction; }).exit;
+        path = [exit];
+        addPath(exit, move.position);
+      }
+      if (valid && !path.length && JSON.stringify(previousTrail) !== JSON.stringify(nextTrail)) path.push(move.position);
       displayed = state;
       if (!path.length || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         draw(state);
@@ -525,7 +601,8 @@
       function drawPosition(position) {
         var animated = Object.assign({}, state, {
           players: state.players.map(function (player, slot) {
-            return slot === move.slot ? Object.assign({}, player, { position: position }) : player;
+            return slot === move.slot ? Object.assign({}, player, { position: position,
+              trail: position === from ? previousTrail : player.trail }) : player;
           }),
           lastMove: Object.assign({}, move, { position: position }),
         });
@@ -643,7 +720,7 @@
     };
   }
 
-  function createNotices(onAnswer, onNotice, onCompleteCard, ownsCard, onVisibility, isHostPreview) {
+  function createNotices(onAnswer, onNotice, onCompleteCard, ownsCard, onVisibility, isHostPreview, onBegin) {
     var dialog = document.getElementById("game-notice");
     var title = document.getElementById("game-notice-title");
     var text = document.getElementById("game-notice-text");
@@ -655,6 +732,8 @@
     var cardOwned = false;
     var closeButton = document.getElementById("game-notice-close");
     var currentKey = "";
+    var sequenceKey = "";
+    var sequence = [];
     closeButton.textContent = "Close";
 
     function close() {
@@ -717,15 +796,63 @@
           title.textContent = "Challenge";
           text.textContent = challenge.text;
           answers.replaceChildren();
+          var interaction = challenge.interaction;
+          if (sequenceKey !== currentKey) { sequenceKey = currentKey; sequence = []; }
+          if (interaction && interaction.mode === "memory" && !challenge.memoryHidden) {
+            var preview = document.createElement("p");
+            preview.textContent = (interaction.preview || (isHostPreview && interaction.solution ?
+              interaction.solution.map(function (index) { return challenge.answers[index]; }) : [])).join(" - ");
+            preview.className = "game-puzzle-preview";
+            answers.appendChild(preview);
+            var ready = document.createElement("button");
+            ready.type = "button";
+            ready.className = "button button-primary";
+            ready.textContent = canAnswer ? "Ready - hide the symbols" : "Waiting for the player to press Ready";
+            ready.disabled = !canAnswer || !onBegin;
+            ready.addEventListener("click", function () { onBegin(); });
+            answers.appendChild(ready);
+          } else {
+          var selected;
+          var submit;
+          if (interaction) {
+            selected = document.createElement("p");
+            selected.className = "game-puzzle-preview";
+            selected.textContent = sequence.map(function (index) { return challenge.answers[index]; }).join(" - ") || "Tap the symbols in order";
+            if (Number.isInteger(challenge.hint)) selected.textContent += ". First: " + challenge.answers[challenge.hint];
+            answers.appendChild(selected);
+          }
           challenge.answers.forEach(function (answer, index) {
             var button = document.createElement("button");
             button.type = "button";
             button.className = "button button-outline";
             button.textContent = answer;
-            button.disabled = !canAnswer;
-            if (onAnswer) button.addEventListener("click", function () { onAnswer(index); });
+            button.disabled = !canAnswer || (challenge.eliminated || []).indexOf(index) !== -1;
+            if (onAnswer) button.addEventListener("click", function () {
+              if (!interaction) { onAnswer(index); return; }
+              if (sequence.length >= interaction.length) return;
+              sequence.push(index);
+              selected.textContent = sequence.map(function (value) { return challenge.answers[value]; }).join(" - ");
+              submit.disabled = sequence.length !== interaction.length;
+            });
             answers.appendChild(button);
           });
+          if (interaction) {
+            var clear = document.createElement("button");
+            clear.type = "button";
+            clear.className = "button button-outline";
+            clear.textContent = "Clear";
+            clear.disabled = !canAnswer;
+            clear.addEventListener("click", function () { sequence = []; selected.textContent = "Tap the symbols in order"; submit.disabled = true; });
+            submit = document.createElement("button");
+            submit.type = "button";
+            submit.className = "button button-primary";
+            submit.textContent = "Submit answer";
+            submit.disabled = !canAnswer || sequence.length !== interaction.length;
+            submit.addEventListener("click", function () { onAnswer(sequence.slice()); });
+            answers.appendChild(clear);
+            answers.appendChild(submit);
+          }
+          }
           if (seen !== visibilityKey) {
             seen = visibilityKey;
             active = "challenge";
@@ -752,7 +879,7 @@
         }
       },
       close: close,
-      reset: function () { close(); seen = ""; reopen.classList.add("hidden"); },
+      reset: function () { close(); seen = ""; sequenceKey = ""; sequence = []; reopen.classList.add("hidden"); },
     };
   }
 

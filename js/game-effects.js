@@ -21,6 +21,9 @@
       var turnNumber = 0;
       var pendingTurn = "";
       var pendingWinner = "";
+      var seenItem = null;
+      var seenItemUse = null;
+      var itemAnnouncements = [];
       var Context = window.AudioContext || window.webkitAudioContext;
       var canSpeak = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
 
@@ -185,7 +188,9 @@
         window.setTimeout(function () {
           if (number === celebrationNumber) celebration.classList.add("hidden");
           if (number === celebrationNumber && kind === "winner" && onFinished) onFinished(text);
-          if (number === celebrationNumber && kind !== "winner" && pendingTurn) announceTurn(pendingTurn);
+          if (number === celebrationNumber && kind !== "winner" && itemAnnouncements.length) {
+            celebrate(itemAnnouncements.shift(), "card");
+          } else if (number === celebrationNumber && kind !== "winner" && pendingTurn) announceTurn(pendingTurn);
         }, kind === "winner" ? 4200 : 2400);
       }
 
@@ -199,6 +204,11 @@
         window.setTimeout(function () {
           if (number === turnNumber) $("game-turn-announcement").classList.add("hidden");
         }, 2000);
+      }
+
+      function announceItem(text) {
+        if (!celebration.classList.contains("hidden")) itemAnnouncements.push(text);
+        else celebrate(text, "card");
       }
 
       function incorrect(text) {
@@ -222,6 +232,9 @@
         soundEnabled = false;
         if (volume) volume.gain.value = 0;
         celebrationNumber++;
+        itemAnnouncements = [];
+        seenItem = null;
+        seenItemUse = null;
         celebration.classList.add("hidden");
         feedbackNumber++;
         $("game-feedback").classList.add("hidden");
@@ -261,7 +274,22 @@
           var move = state.lastMove;
           var moveNumber = move && move.number || 0;
           var answer = state.lastAnswer;
+          var item = state.lastItem;
+          var used = state.lastItemUse;
+          var itemText = "";
+          var useText = "";
+          if (seenItem === null) seenItem = item && item.number || 0;
+          else if (item && item.number > seenItem && state.players[item.slot]) {
+            seenItem = item.number;
+            itemText = state.players[item.slot].name + " found " + item.item.name + "!";
+          }
+          if (seenItemUse === null) seenItemUse = used && used.number || 0;
+          else if (used && used.number > seenItemUse && state.players[used.slot]) {
+            seenItemUse = used.number;
+            useText = state.players[used.slot].name + " used " + used.item.name + "!";
+          }
           if (state.phase === "finished" && (!previous || previous.phase !== "finished")) {
+            itemAnnouncements = [];
             pendingTurn = "";
             turnNumber++;
             $("game-turn-announcement").classList.add("hidden");
@@ -272,7 +300,8 @@
           if (previous && state.phase !== "finished") {
             if (answer && answer.number > previous.answerNumber && state.players[answer.slot]) {
               if (answer.correct) celebrate("Great answer, " + state.players[answer.slot].name + "! +2 points", "correct");
-              else incorrect("Not quite, " + state.players[answer.slot].name + ". Try the next challenge!");
+              else incorrect("Not quite, " + state.players[answer.slot].name + ". " +
+                (answer.explanation || "Try the next challenge!"));
             } else if (!answer && previous.phase === "challenge" && ["roll", "offer"].indexOf(state.phase) !== -1 &&
                 move && move.kind === "challenge" && moveNumber === previous.moveNumber &&
                 state.players[previous.turn].points === previous.points[previous.turn] + 2) {
@@ -284,6 +313,10 @@
           }
           if (state.phase === "roll" && (!previous || previous.turn !== state.turn)) {
             announceTurn(state.players[state.turn].name + "'s Turn");
+          }
+          if (state.phase !== "finished") {
+            if (itemText) announceItem(itemText);
+            if (useText) announceItem(useText);
           }
           previous = { phase: state.phase, turn: state.turn, moveNumber: moveNumber,
             points: state.players.map(function (player) { return player.points; }),

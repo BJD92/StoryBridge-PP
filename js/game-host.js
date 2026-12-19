@@ -35,7 +35,7 @@
   var notices = window.StoryBridgeBoard.createNotices(null, function (notice) {
     if (!notice) showGameOver();
   }, null, null, setNoticeVisibility, true);
-  var playback = window.StoryBridgeBoard.createPlayback($("host-board-stones"), $("host-board-path"), $("host-board-start"), camera,
+  var playback = window.StoryBridgeBoard.createPlayback($("host-board-stones"), null, $("host-board-start"), camera,
     function (state, isNew) {
       if (!current) return;
       var shownMove = state.lastMove && state.lastMove.number || 0;
@@ -430,7 +430,7 @@
     if (hostPlayer && hostPlayer.host) $("game-play-as-host").textContent = "Play as " + hostPlayer.name;
     $("game-skip").disabled = busy;
     $("game-end").disabled = busy;
-    $("game-save-close").classList.toggle("hidden", !state || !["roll", "challenge", "card", "offer"].includes(state.phase));
+    $("game-save-close").classList.toggle("hidden", !state || !["roll", "challenge", "card", "offer", "route"].includes(state.phase));
     $("game-save-close").disabled = busy;
   }
 

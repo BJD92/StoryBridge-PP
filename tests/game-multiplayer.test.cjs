@@ -178,9 +178,12 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
             await one("select public.game_claim_generation($1,$2,$3)", [args.p_session_id, args.p_parent_id, args.p_generation_id]);
             return new Response(null, { status: 204 });
           }
-          if (url.endsWith("/game_generation_board")) {
-            return Response.json((await one("select public.game_generation_board($1,$2,$3) as size",
-              [args.p_session_id, args.p_parent_id, args.p_generation_id])).size);
+          if (url.endsWith("/game_generation_layout")) {
+            return Response.json({
+              boardSize: (await one("select public.game_generation_board($1,$2,$3) as size",
+                [args.p_session_id, args.p_parent_id, args.p_generation_id])).size,
+              cardStones: [3,6,9],challengeStones: [],
+            });
           }
           if (url.endsWith("/game_stage_character_art")) {
             await one("select public.game_stage_character_art($1,$2,$3,$4,$5)",

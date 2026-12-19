@@ -30,8 +30,9 @@
   var notices = window.StoryBridgeBoard.createNotices(function (answer) { act({ type: "answer", answer: answer }); },
     effects.reveal, function () { act({ type: "complete_card" }); },
     function () { return current && connected && !busy && !blocked && current.state.lastMove &&
-      current.state.lastMove.slot === current.slot; }, setNoticeVisibility);
-  var playback = window.StoryBridgeBoard.createPlayback($("game-stones"), $("game-board-path"), $("game-board-start"), camera,
+      current.state.lastMove.slot === current.slot; }, setNoticeVisibility, false,
+    function () { act({ type: "begin_challenge" }); });
+  var playback = window.StoryBridgeBoard.createPlayback($("game-stones"), null, $("game-board-start"), camera,
     function (state, isNew) {
       if (!current || blocked) return;
       var shownMove = state.lastMove && state.lastMove.number || 0;
@@ -97,7 +98,32 @@
       Number.isInteger(value.slot) && value.slot >= 0 && value.slot < state.players.length &&
       Number.isInteger(state.turn) && state.turn >= 0 && state.turn < state.players.length &&
       window.StoryBridgeBoard.validTheme(state.theme) && window.StoryBridgeBoard.validCharacters(state) &&
-      ["roll", "challenge", "card", "offer", "finished"].indexOf(state.phase) !== -1 &&
+      ["roll", "challenge", "card", "offer", "route", "finished"].indexOf(state.phase) !== -1 &&
+      (state.adventureVersion === undefined || (state.adventureVersion === 1 && Array.isArray(state.routes) &&
+        state.routes.every(function (route) {
+          if (!Number.isInteger(route.junction) || !Number.isInteger(route.exit) ||
+              route.junction <= 0 || route.exit >= state.boardSize) return false;
+          if (route.safeSteps === 4) return route.exit === route.junction + 4 && route.adventureSteps === 2;
+          var columns = state.boardSize >= 100 ? 20 : 10;
+          var row = Math.floor((route.junction - 1) / columns), offset = (route.junction - 1) % columns;
+          var ahead = Math.floor((route.exit - 1) / columns) - row;
+          return route.safeSteps === 0 && (ahead === 1 || ahead === 2) && route.adventureSteps === ahead + 1 &&
+            route.exit > route.junction + 4 &&
+            route.exit === (row + ahead) * columns + (ahead === 2 ? offset : columns - 1 - offset) + 1;
+        }))) &&
+      state.players.every(function (player) { return player.trail === undefined ||
+        (player.trail && state.routes && state.routes.some(function (route) { return route.junction === player.trail.junction &&
+          player.position === route.junction && ["safe", "adventure"].indexOf(player.trail.kind) !== -1 &&
+          Number.isInteger(player.trail.step) && player.trail.step >= 0 &&
+          player.trail.step < (player.trail.kind === "safe" ? route.safeSteps : route.adventureSteps); })); }) &&
+      state.players.every(function (player) { return player.inventory === undefined ||
+        (Array.isArray(player.inventory) && player.inventory.length <= 3 && player.inventory.every(function (item) {
+          return item && ["charm", "shield", "compass", "hint"].indexOf(item.id) !== -1 &&
+            typeof item.name === "string" && typeof item.description === "string";
+        })); }) &&
+      (state.phase !== "route" || (state.routePending && Number.isInteger(state.routePending.junction) &&
+        state.routes && state.routes.some(function (route) { return route.junction === state.routePending.junction; }) &&
+        Number.isInteger(state.routePending.remaining) && state.routePending.remaining >= 0 && state.routePending.remaining <= 5)) &&
       (state.turnReadyAt === undefined || (Number.isSafeInteger(state.turnReadyAt) && state.turnReadyAt >= 0)) &&
       (state.phase !== "card" || state.cardRevealed === true || (Number.isInteger(state.pendingCard) && state.pendingCard >= 0)) &&
       (state.phase !== "finished" || (Number.isInteger(state.winner) && Boolean(state.players[state.winner]))) &&
@@ -133,6 +159,91 @@
     $("game-end-turn").disabled = busy || turnPaused || rollPresentation || playback.isPlaying() || !connected;
     placeCloud("game-card-cloud", "game-card-deck", pendingCard && ownTurn && !$("game-card-deck").disabled);
     placeCloud("game-boost-cloud", "game-boost", state.phase === "offer" && ownTurn && !$("game-boost").disabled);
+    updateAdventureControls(ownTurn && !busy && !turnPaused && !rollPresentation && !playback.isPlaying() && connected);
+  }
+
+  var inventoryKey = "";
+  var itemChoice = null;
+  function itemEligible(item) {
+    var state = current.state;
+    return item.id === "hint" ? state.phase === "challenge" &&
+      !(state.challenge.interaction && state.challenge.interaction.mode === "memory" && !state.challenge.memoryHidden) :
+      state.phase === "roll" || (item.id === "shield" && state.phase === "card" && !state.cardRevealed);
+  }
+
+  function updateAdventureControls(canAct) {
+    var state = current.state;
+    var inventory = $("game-inventory");
+    inventory.classList.toggle("hidden", state.adventureVersion !== 1);
+    var player = state.players[current.slot];
+    var items = player.inventory || [];
+    var key = JSON.stringify([items, canAct, state.phase, state.itemUsed, player.shield, state.cardRevealed, state.challenge]);
+    if (inventoryKey !== key) {
+      inventoryKey = key;
+      inventory.replaceChildren();
+      var heading = document.createElement("p");
+      heading.className = "game-inventory-label";
+      heading.textContent = "Your items (" + items.length + "/3)" + (player.shield ? " - Shield active" : "");
+      inventory.appendChild(heading);
+      var label = document.createElement("span");
+      label.className = "game-inventory-title";
+      label.textContent = "Items:";
+      inventory.appendChild(label);
+      items.forEach(function (item, index) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "button button-outline game-item-button";
+        button.title = item.name + ": " + item.description;
+        button.setAttribute("aria-label", item.name);
+        button.setAttribute("aria-haspopup", "dialog");
+        var picture = document.createElement("img");
+        picture.src = "images/game-item-" + item.id + ".svg";
+        picture.alt = "";
+        picture.width = 32;
+        picture.height = 32;
+        button.appendChild(picture);
+        button.disabled = !canAct || state.itemUsed || !itemEligible(item) || (item.id === "shield" && player.shield);
+        button.addEventListener("click", function () {
+          if (button.disabled || blocked || !connected) return;
+          itemChoice = { index: index, id: item.id, revision: current.revision };
+          $("game-item-title").textContent = "Use " + item.name + "?";
+          $("game-item-description").textContent = item.description + " This will use up the item.";
+          $("game-item-confirm").showModal();
+        });
+        inventory.appendChild(button);
+      });
+      for (var index = items.length; index < 3; index++) {
+        var empty = document.createElement("span");
+        empty.className = "game-item-slot";
+        empty.setAttribute("aria-hidden", "true");
+        inventory.appendChild(empty);
+      }
+    }
+    if (itemChoice && $("game-item-confirm").open && (!canAct || current.revision !== itemChoice.revision ||
+        state.itemUsed || !items[itemChoice.index] || items[itemChoice.index].id !== itemChoice.id ||
+        !itemEligible(items[itemChoice.index]))) {
+      $("game-item-confirm").close();
+      status("Item use is no longer available. Check your items and whose turn it is.");
+    }
+    var route = $("game-route-choice");
+    if (state.phase === "route") {
+      var pending = state.routes.find(function (value) { return value.junction === state.routePending.junction; });
+      $("game-route-player").textContent = state.players[state.turn].name + " is choosing a trail.";
+      $("game-route-safe").textContent = pending.safeSteps === 0 ?
+        "Safe route: keep following the main board" : "Safe trail: 4 steps, +2 points at the exit";
+      $("game-route-adventure").textContent = pending.safeSteps === 0 ?
+        "Adventure shortcut: solve a puzzle to jump ahead to stone " + pending.exit :
+        "Adventure trail: solve a harder puzzle for a 2-step shortcut";
+      $("game-route-description").textContent = pending.safeSteps === 0 ?
+        "The adventure stones run between rows and lead ahead on the main board. Your remaining dice movement carries onto the route." :
+        "Both trails have their own stepping stones and rejoin the numbered board. Your remaining dice movement carries onto the trail.";
+      $("game-route-failure").textContent = pending.safeSteps === 0 ?
+        "If the puzzle is incorrect, keep following the main board instead." :
+        "If the puzzle is incorrect, take the safe trail instead.";
+      $("game-route-safe").disabled = !canAct;
+      $("game-route-adventure").disabled = !canAct;
+      if (!route.open) route.showModal();
+    } else if (route.open) route.close();
   }
 
   function placeCloud(id, buttonId, visible) {
@@ -188,7 +299,8 @@
       name.title = name.textContent;
       var position = document.createElement("span");
       position.className = "game-score-position";
-      position.textContent = "Stone " + player.position;
+      position.textContent = player.trail ? (player.trail.kind === "safe" ? "Safe" : "Adventure") +
+        " trail, step " + player.trail.step : "Stone " + player.position;
       info.appendChild(name);
       info.appendChild(position);
       var points = document.createElement("div");
@@ -308,6 +420,7 @@
           notices.reset();
           effects.reset();
           if ($("game-advance-confirm").open) $("game-advance-confirm").close();
+          if ($("game-item-confirm").open) $("game-item-confirm").close();
           characterArt.reset();
           if (current) updateControls();
           $("game-retry").classList.remove("hidden");
@@ -322,6 +435,7 @@
           notices.reset();
           effects.reset();
           if ($("game-advance-confirm").open) $("game-advance-confirm").close();
+          if ($("game-item-confirm").open) $("game-item-confirm").close();
           characterArt.reset();
           $("game-content").classList.add("hidden");
           $("game-own-player").classList.add("hidden");
@@ -419,6 +533,25 @@
   }
 
   $("game-roll").addEventListener("click", function () { act({ type: "roll" }); });
+  $("game-item-confirm").addEventListener("close", function () { itemChoice = null; });
+  $("game-item-no").addEventListener("click", function () { $("game-item-confirm").close(); });
+  $("game-item-yes").addEventListener("click", function () {
+    var choice = itemChoice;
+    if (!$("game-item-confirm").open || !choice) return;
+    var item = current && (current.state.players[current.slot].inventory || [])[choice.index];
+    if (!current || blocked || !connected || busy || turnPaused || rollPresentation || playback.isPlaying() ||
+        current.revision !== choice.revision || current.state.turn !== current.slot || current.state.itemUsed ||
+        !item || item.id !== choice.id || !itemEligible(item)) {
+      $("game-item-confirm").close();
+      status("Item use is no longer available. Check your items and whose turn it is.");
+      return;
+    }
+    $("game-item-confirm").close();
+    act({ type: "use_item", index: choice.index });
+  });
+  $("game-route-choice").addEventListener("cancel", function (event) { event.preventDefault(); });
+  $("game-route-safe").addEventListener("click", function () { act({ type: "choose_route", route: "safe" }); });
+  $("game-route-adventure").addEventListener("click", function () { act({ type: "choose_route", route: "adventure" }); });
   $("game-boost").addEventListener("click", function () {
     if (!current || blocked || $("game-boost").disabled) return;
     advanceRevision = current.revision;

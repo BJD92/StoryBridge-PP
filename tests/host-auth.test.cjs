@@ -131,7 +131,7 @@ test("sign-up supports immediate sessions and reports provider errors", async ()
   assert.equal(failure.element("auth-switch").disabled, false);
 });
 
-test("sign-up does not check whether an optional mobile number is already in use", async () => {
+test("sign-up does not perform a public phone-availability lookup", async () => {
   let request;
   const mock = harness({signUp: async data => {
     request = data;
@@ -144,12 +144,94 @@ test("sign-up does not check whether an optional mobile number is already in use
   assert.match(mock.element("auth-message").textContent, /check your email/i);
 });
 
-test("phone migration removes the lookup and signup trigger without changing existing phone data", () => {
-  const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "signup-phone.sql"), "utf8");
-  assert.match(sql, /drop trigger if exists copy_signup_phone_to_auth_phone on auth\.users/i);
-  assert.match(sql, /drop function if exists public\.signup_phone_available\(text\)/i);
-  assert.doesNotMatch(sql, /\b(update|delete|insert)\s+(?:into\s+|from\s+)?auth\.users\b/i);
-  assert.doesNotMatch(sql, /\bcreate\s+(?:or replace\s+)?(?:function|trigger)\b/i);
+test("registration database failures explain optional phone retry without exposing account details", async () => {
+  const mock = harness({signUp: async () => ({
+    data: null, error: {message: "Database error saving new user"}
+  })});
+  mock.api.switchMode();
+  mock.element("mobile-number").value = "+44 7700 900123";
+  await submit(mock.api);
+  assert.match(mock.element("auth-message").textContent, /different number or leave it blank/i);
+  assert.match(mock.element("auth-message").textContent, /18 or older.*accepted the terms/i);
+  assert.doesNotMatch(mock.element("auth-message").textContent, /already registered|900123/i);
+  assert.equal(mock.element("mobile-number").value, "+44 7700 900123");
+  assert.equal(mock.element("sign-in").disabled, false);
+});
+
+const phoneSql = fs.readFileSync(path.join(__dirname, "..", "supabase", "signup-phone.sql"), "utf8");
+const phoneSqlOptions = {skip: !process.env.PGLITE_DIR && "Set PGLITE_DIR to a PGlite package directory"};
+
+async function phoneDatabase(t) {
+  const {PGlite} = require(path.join(process.env.PGLITE_DIR, "dist", "index.cjs"));
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(`
+    create schema auth;
+    create role anon; create role authenticated;
+    create table auth.users (
+      id serial primary key, email text, phone text unique,
+      raw_user_meta_data jsonb, phone_confirmed_at timestamptz,
+      email_confirmed_at timestamptz
+    );
+  `);
+  return db;
+}
+
+test("phone upgrade backfills and normalizes unique numbers without changing confirmation", phoneSqlOptions, async t => {
+  const db = await phoneDatabase(t);
+  await db.exec(`
+    insert into auth.users(email,phone,raw_user_meta_data,phone_confirmed_at,email_confirmed_at) values
+      ('existing@example.test','64211112222','{"phone":"123"}','2020-01-01','2020-01-02'),
+      ('pending@example.test',null,'{"phone":" +44 (7700) 900-123 ","first_name":"Ada"}',null,'2021-01-01');
+  `);
+  const before = (await db.query("select * from auth.users order by id")).rows;
+  await db.exec(phoneSql);
+  await db.exec(phoneSql);
+  const after = (await db.query("select * from auth.users order by id")).rows;
+  assert.deepEqual(after, [before[0], {...before[1], phone: "447700900123"}]);
+  await db.exec(`
+    insert into auth.users(email,phone,raw_user_meta_data) values
+      ('new@example.test',null,'{"phone":"0064 21 333 4444"}'),
+      ('optional@example.test','', '{}'),
+      ('another@example.test',null,'{"phone":"  "}'),
+      ('native@example.test','61412345678','{"phone":"invalid"}');
+  `);
+  const rows = (await db.query("select * from auth.users where id > 2 order by id")).rows;
+  assert.deepEqual(rows.map(row => row.phone), ["64213334444", null, null, "61412345678"]);
+  assert.ok(rows.every(row => row.phone_confirmed_at === null && row.email_confirmed_at === null));
+  await assert.rejects(db.exec(`
+    insert into auth.users(raw_user_meta_data) values ('{"phone":"0044 7700 900123"}');
+  `), {code: "23505"});
+  for (const value of ["123", "1234567890123456", {number: "64213334444"}]) {
+    await assert.rejects(db.query("insert into auth.users(raw_user_meta_data) values($1::jsonb)",
+      [JSON.stringify({phone: value})]), {code: "22023"});
+  }
+  assert.equal((await db.query("select count(*)::int as count from auth.users")).rows[0].count, 6);
+  await db.exec("set role anon");
+  await assert.rejects(db.query("select public.signup_phone_digits($1)", ["447700900123"]),
+    /permission denied for function signup_phone_digits/i);
+  await db.exec("reset role");
+});
+
+test("conflicting or invalid backfills roll back the entire phone upgrade", phoneSqlOptions, async t => {
+  for (const fixture of [
+    {name: "existing Auth Phone conflict", phones: ["447700900123", "0044 7700 900123"], existing: true, error: /conflicting phone numbers/i},
+    {name: "duplicate metadata", phones: ["+44 7700 900123", "0044 7700 900123"], error: /conflicting phone numbers/i},
+    {name: "invalid metadata", phones: ["+44 7700 900123", "123"], error: /7 to 15 digits/i}
+  ]) {
+    await t.test(fixture.name, async t => {
+      const db = await phoneDatabase(t);
+      for (let i = 0; i < fixture.phones.length; i++) {
+        await db.query("insert into auth.users(phone,raw_user_meta_data) values($1,$2::jsonb)",
+          [fixture.existing && i === 0 ? fixture.phones[i] : null, JSON.stringify({phone: fixture.phones[i]})]);
+      }
+      const before = (await db.query("select * from auth.users order by id")).rows;
+      await assert.rejects(db.exec(phoneSql), fixture.error);
+      await db.exec("rollback");
+      assert.deepEqual((await db.query("select * from auth.users order by id")).rows, before);
+      assert.equal((await db.query("select to_regprocedure('public.signup_phone_digits(text)') as helper")).rows[0].helper, null);
+    });
+  }
 });
 
 test("sign-up validates optional mobile numbers and does not disclose existing email accounts", async () => {

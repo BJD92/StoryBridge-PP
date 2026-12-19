@@ -33,7 +33,10 @@ async function setup(options = {}) {
       if (url.endsWith("/auth/v1/user")) return options.unauthorised ?
         Response.json({}, { status: 401 }) : Response.json({ id: userId });
       if (url.endsWith("/game_map_context")) return Response.json({ title: "Forest Quest", palette: "forest", landscape: "A woodland map" });
-      if (url.endsWith("/game_generation_board")) return Response.json(options.boardSize === undefined ? 100 : options.boardSize);
+      if (url.endsWith("/game_generation_layout")) return Response.json({
+        boardSize: options.boardSize === undefined ? 100 : options.boardSize,
+        cardStones: options.cardStones || [3], challengeStones: [6]
+      });
       if (url.includes("/rest/v1/rpc/")) return new Response(null, { status: 204 });
       if (url.endsWith("/moderations")) {
         moderationCount++;
@@ -74,6 +77,9 @@ test("game preparation creates themed cards and a map only after safety checks",
   const saved = JSON.parse(store.request.body);
   assert.equal(saved.p_parent_id, userId);
   assert.equal(saved.p_theme.characters, undefined);
+  assert.equal(saved.p_theme.adventureVersion, 1);
+  assert.equal(saved.p_theme.routes.length, 3);
+  assert.equal(saved.p_cards.filter(card => card.interaction).length, 4);
   assert.equal(saved.p_cards.length, 22);
   assert.deepEqual(saved.p_cards.slice(20).map(card => card.type), ["jump", "jump"]);
   assert.notEqual(saved.p_cards[20].stone, saved.p_cards[21].stone);
@@ -99,6 +105,23 @@ test("game preparation creates themed cards and a map only after safety checks",
   assert.equal(textRequest.response_format.json_schema.schema.properties.theme.properties.characters, undefined);
   assert.match(textRequest.messages[1].content, /include every clue needed/);
   assert.match(textRequest.messages[1].content, /story event descriptions/);
+});
+
+test("all supported boards get spaced trails and crowded boards fail before AI requests", async () => {
+  for (const boardSize of [20,30,40,50,100,150,200]) {
+    const {calls,call} = await setup({boardSize});
+    assert.equal((await call()).status, 200);
+    const routes = JSON.parse(calls.find(call => call.url.endsWith("/game_store_generated_tokens")).request.body).p_theme.routes;
+    assert.equal(routes.length, boardSize >= 100 ? 3 : 2);
+    assert.ok(routes.every((route,index) => route.exit < boardSize && ![3,6].includes(route.junction) &&
+      (!index || route.junction - routes[index-1].junction >= 5)));
+  }
+  const crowded = await setup({cardStones: Array.from({length: 99}, (_,index) => index+1)});
+  const response = await crowded.call();
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /leave space for separate trails/);
+  assert.equal(crowded.calls.some(call => call.url.includes("api.openai.com")), false);
+  assert.ok(crowded.calls.some(call => call.url.endsWith("/game_release_generation")));
 });
 
 test("missing and repeated scenes are rejected before generating images", async () => {

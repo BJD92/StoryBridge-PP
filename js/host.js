@@ -2181,7 +2181,7 @@
       );
       if (result.error && !existingEmail) {
         if (authMode === "sign-up" && /database error saving new user/i.test(result.error.message || "")) {
-          throw new Error("The account couldn't be created. Check that you are 18 or older and accepted the terms, then try again.");
+          throw new Error("The account couldn't be created. Check that you are 18 or older and accepted the terms. If you supplied a mobile number, use a different number or leave it blank, then try again.");
         }
         throw result.error;
       }

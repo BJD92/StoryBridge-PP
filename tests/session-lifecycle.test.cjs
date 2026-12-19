@@ -70,6 +70,9 @@ test("authoritative Story and Game session lifecycles", {
   const closeOrderUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-card-close-order-upgrade.sql"), "utf8");
   await db.exec(closeOrderUpgrade);
   await db.exec(closeOrderUpgrade);
+  const adventureUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-adventure-upgrade.sql"), "utf8");
+  await db.exec(adventureUpgrade);
+  await db.exec(adventureUpgrade);
   const owner = crypto.randomUUID(), other = crypto.randomUUID();
   await db.query("insert into auth.users(id) values($1),($2)", [owner, other]);
   const token = () => crypto.randomBytes(32).toString("hex");
@@ -109,6 +112,51 @@ test("authoritative Story and Game session lifecycles", {
     return (await one(`select public.${mode === "game" ? "game" : "parent"}_create_join_code($1,$2,$3,$4,$5,$6) as result`,
       [id, slot, hash(value), hash(code), "a".repeat(160), "b".repeat(24)])).result;
   }
+
+  await t.test("interactive memory snapshots hide solutions and saved routes retain inventory and progress", async () => {
+    const g = await game();
+    const connection = token();
+    const challenge = {type: "challenge",text: "Remember",answers: ["Sun","Moon","Star","Cloud"],correctIndex: 0,
+      interaction: {mode: "memory",solution: [2,0,1]}};
+    await one("update public.game_sessions set state=state||$2::jsonb where id=$1",
+      [g.id, JSON.stringify({phase: "challenge",challenge})]);
+    await identity("anon");
+    const preview = (await one("select public.game_player_snapshot($1,$2) as result", [g.tokens[0],connection])).result;
+    assert.deepEqual(preview.state.challenge.interaction.preview, ["Star","Sun","Moon"]);
+    assert.equal(preview.state.challenge.interaction.solution, undefined);
+    assert.equal(preview.state.challenge.correctIndex, undefined);
+    await db.exec("reset role");
+    challenge.memoryHidden = true;
+    await one("update public.game_sessions set state=jsonb_set(state,'{challenge}',$2::jsonb) where id=$1",
+      [g.id, JSON.stringify(challenge)]);
+    await identity("anon");
+    const hidden = (await one("select public.game_player_snapshot($1,$2) as result", [g.tokens[0],connection])).result;
+    assert.equal(hidden.state.challenge.interaction.preview, undefined);
+    assert.equal(hidden.state.challenge.interaction.length, 3);
+    await assert.rejects(() => one("select public.game_generation_layout($1,$2,$3)", [g.id,owner,crypto.randomUUID()]),
+      /permission denied/);
+    await db.exec("reset role");
+    const state = (await one("select state from public.game_sessions where id=$1", [g.id])).state;
+    state.phase = "route";
+    state.challenge = null;
+    state.adventureVersion = 1;
+    state.routes = [{junction: 6,exit: 10,safeSteps: 4,adventureSteps: 2}];
+    state.routePending = {junction: 6,remaining: 2};
+    state.players[0].inventory = [{id: "shield",name: "Shield",description: "Protect"}];
+    await one("update public.game_sessions set state=$2::jsonb where id=$1", [g.id,JSON.stringify(state)]);
+    await identity("authenticated",owner);
+    await one("select public.game_save_close($1)", [g.id]);
+    await one("select public.game_reactivate($1)", [g.id]);
+    const resumed = (await one("select state from public.game_sessions where id=$1", [g.id])).state;
+    assert.deepEqual(resumed.routePending, state.routePending);
+    assert.deepEqual(resumed.players[0].inventory, state.players[0].inventory);
+    await one("select public.game_host_skip_turn($1)", [g.id]);
+    await db.exec("reset role");
+    const skipped = (await one("select state from public.game_sessions where id=$1", [g.id])).state;
+    assert.equal(skipped.phase, "roll");
+    assert.equal(skipped.routePending, undefined);
+    assert.deepEqual(skipped.players[0].inventory, state.players[0].inventory);
+  });
 
   await t.test("only the card owner completes or closes cards, while everyone can close and reopen challenges", async () => {
     const g = await game(), connections = [token(), token()];
@@ -251,13 +299,21 @@ test("authoritative Story and Game session lifecycles", {
     await identity("service_role");
     await one("select public.game_claim_generation($1,$2,$3)", [g.id, owner, job]);
     assert.equal((await one("select public.game_generation_board($1,$2,$3) as size", [g.id, owner, job])).size, 20);
+    assert.deepEqual((await one("select public.game_generation_layout($1,$2,$3) as layout", [g.id, owner, job])).layout,
+      {boardSize: 20,cardStones: g.state.cardStones,challengeStones: g.state.challengeStones || []});
     await assert.rejects(() => one("select public.game_generation_board($1,$2,$3)", [g.id, other, job]), /expired/);
     const cards = Array.from({ length: 22 }, () => ({ type: "points", text: "A gift", amount: 2 }));
+    const routes = [{junction: 2,exit: 19,safeSteps: 0,adventureSteps: 2},
+      {junction: 7,exit: 14,safeSteps: 0,adventureSteps: 2}];
     await one("select public.game_store_generated_tokens($1,$2,$3,$4::jsonb,$5::jsonb,$6,$6)",
-      [g.id, owner, job, JSON.stringify({ ...g.state.theme, landscape: "A map" }), JSON.stringify(cards), "/9j/2Q=="]);
+      [g.id, owner, job, JSON.stringify({ ...g.state.theme, landscape: "A map",adventureVersion: 1,routes }), JSON.stringify(cards), "/9j/2Q=="]);
     await db.exec("reset role");
     assert.equal((await one("select jsonb_array_length(cards) as count from public.game_sessions where id=$1", [g.id])).count, 22);
-    assert.deepEqual((await one("select state from public.game_sessions where id=$1", [g.id])).state.turnOrder, g.state.turnOrder);
+    const generated = (await one("select state from public.game_sessions where id=$1", [g.id])).state;
+    assert.deepEqual(generated.turnOrder, g.state.turnOrder);
+    assert.equal(generated.adventureVersion, 1);
+    assert.deepEqual(generated.routes, routes);
+    assert.deepEqual(generated.players[0].inventory, []);
     await identity("service_role");
     await assert.rejects(() => one("select public.game_store_generated($1,$2,$3,$4::jsonb,$5::jsonb,$6,$6)",
       [g.id, owner, job, JSON.stringify(g.state.theme), JSON.stringify([...cards, cards[0]]), "/9j/2Q=="]), /Invalid generated cards/);

@@ -10,14 +10,14 @@
   <link rel="stylesheet" href="styles.css?v=private-images2">
   <link rel="stylesheet" href="device-guard.css?v=2">
   <script src="js/device-guard.js?v=3" defer></script>
-  <link rel="stylesheet" href="game-player.css?v=phone-portrait1">
+  <link rel="stylesheet" href="game-player.css?v=adventure3">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/common.js?v=session-lifecycle1" defer></script>
-  <script src="js/game-board.js?v=card-close-order1" defer></script>
-  <script src="js/game-effects.js?v=float-flow1" defer></script>
-  <script src="js/game-player.js?v=card-close-order1" defer></script>
+  <script src="js/game-board.js?v=adventure3" defer></script>
+  <script src="js/game-effects.js?v=adventure1" defer></script>
+  <script src="js/game-player.js?v=adventure3" defer></script>
 </head>
 <body class="dark-theme game-player-page">
   <header class="topbar">
@@ -29,7 +29,7 @@
           <button class="button button-outline" id="game-sound" type="button" aria-label="Sound" title="Turn sound on" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 4 6 8H3v8h3l5 4Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></button>
           <button class="button button-outline" id="game-narration" type="button" aria-label="Narration" title="Turn narration on" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 11a8 8 0 0 1-8 8H8l-5 3v-6a8 8 0 1 1 18-5Z"/><path d="M8 9v4m4-6v8m4-6v4"/></svg></button>
         </div>
-        <a class="button button-outline game-help-button" href="game-player-help.html?from=game-player&amp;v=card-close-order1" data-reference-title="How to Play: Game Mode">How to play</a>
+        <a class="button button-outline game-help-button" href="game-player-help.html?from=game-player&amp;v=adventure3" data-reference-title="How to Play: Game Mode">How to play</a>
         <a class="button button-outline" href="story.html?join=1">Join another adventure</a>
       </div>
     </div>
@@ -90,11 +90,11 @@
               <div id="game-board-viewport" class="game-board-viewport">
                 <div id="game-board" class="game-board-art">
                   <img id="game-map" alt="" aria-hidden="true">
-                  <svg id="game-board-path" class="game-board-path" aria-hidden="true" focusable="false" preserveAspectRatio="none"><path></path></svg>
                   <ol id="game-stones" class="game-stones" aria-label="Game board stepping stones"></ol>
                   <div id="game-board-start" class="game-board-start" role="group" aria-label="Players at the start"></div>
                 </div>
                 <div id="game-atmosphere" class="game-atmosphere" aria-hidden="true"></div>
+                <section id="game-inventory" class="game-inventory hidden" aria-label="Your adventure items"></section>
                 <div id="game-celebration" class="game-celebration hidden">
                   <p id="game-celebration-text" role="status" aria-live="polite"></p>
                   <div id="game-confetti" aria-hidden="true"></div>
@@ -125,6 +125,24 @@
       <button class="button button-primary" id="game-advance-yes" type="button">Yes</button>
       <button class="button button-outline" id="game-advance-no" type="button" autofocus>No</button>
     </div>
+  </dialog>
+  <dialog id="game-item-confirm" class="game-notice" aria-labelledby="game-item-title" aria-describedby="game-item-description">
+    <h2 id="game-item-title">Use this item?</h2>
+    <p id="game-item-description"></p>
+    <div class="game-controls">
+      <button id="game-item-yes" type="button" class="button button-primary">Yes</button>
+      <button id="game-item-no" type="button" class="button button-outline" autofocus>No</button>
+    </div>
+  </dialog>
+  <dialog id="game-route-choice" class="game-notice" aria-labelledby="game-route-title">
+    <h2 id="game-route-title">Choose your trail</h2>
+    <p id="game-route-player"></p>
+    <p id="game-route-description">The adventure shortcut leads ahead on the main board. Your remaining dice movement carries onto the route.</p>
+    <div class="game-controls">
+      <button id="game-route-safe" type="button" class="button button-primary">Safe trail: 4 steps, +2 points at the exit</button>
+      <button id="game-route-adventure" type="button" class="button button-outline">Adventure trail: solve a harder puzzle for a 2-step shortcut</button>
+    </div>
+    <p id="game-route-failure">If the puzzle is incorrect, keep following the main board instead.</p>
   </dialog>
   <dialog id="game-notice" class="game-notice" aria-labelledby="game-notice-title">
     <h2 id="game-notice-title"></h2>

@@ -109,6 +109,173 @@ function player(client, legacy = false, holdReveal = false, holdSteps = false, r
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
+test("memory Ready hides the preview and tapped sequences submit as one authoritative answer", async () => {
+  let state = snapshot();
+  state.state.phase = "challenge";
+  state.state.lastMove = {number: 1,slot: 0,from: 0,landed: 3,position: 3,roll: 3,kind: "challenge"};
+  state.state.players[0].position = 3;
+  state.state.challenge = {text: "Remember",answers: ["Sun","Moon","Star","Cloud"],
+    interaction: {mode: "memory",length: 3,preview: ["Star","Sun","Moon"]}};
+  const actions = [];
+  const app = player({
+    async rpc(name) { return {data: name === "game_player_art" ? "/9j/2Q==" : state,error: null}; },
+    functions: {async invoke(_name,request) {
+      actions.push(request.body.action);
+      state = structuredClone(state);
+      state.revision++;
+      if (request.body.action.type === "begin_challenge") {
+        state.state.challenge.memoryHidden = true;
+        delete state.state.challenge.interaction.preview;
+      } else { state.state.challenge = null; state.state.phase = "roll"; state.state.turn = 1; }
+      return {data: state,error: null};
+    }},
+  });
+  await tick();
+  assert.equal(app.element("game-notice-answers").children[0].textContent, "Star - Sun - Moon");
+  app.element("game-notice-answers").children[1].click();
+  await tick();
+  const answers = app.element("game-notice-answers").children;
+  answers[3].click(); answers[1].click(); answers[2].click();
+  assert.equal(answers[6].disabled, false);
+  answers[6].click();
+  await tick();
+  assert.deepEqual(JSON.parse(JSON.stringify(actions)), [{type: "begin_challenge"}, {type: "answer",answer: [2,0,1]}]);
+  assert.equal(app.element("game-notice").open, false);
+});
+
+test("route choices block rolling, are owner-only and close after a successful choice", async () => {
+  let state = snapshot();
+  state.state.adventureVersion = 1;
+  state.state.routes = [{junction: 6,exit: 10,safeSteps: 4,adventureSteps: 2}];
+  state.state.phase = "route";
+  state.state.routePending = {junction: 6,remaining: 1};
+  state.state.players[0].position = 6;
+  const observer = player({
+    async rpc(name) { return {data: name === "game_player_art" ? "/9j/2Q==" : {...state,slot: 1},error: null}; },
+    functions: {},
+  });
+  const app = player({
+    async rpc(name) { return {data: name === "game_player_art" ? "/9j/2Q==" : state,error: null}; },
+    functions: {async invoke(_name,request) {
+      assert.deepEqual(JSON.parse(JSON.stringify(request.body.action)), {type: "choose_route",route: "safe"});
+      state = structuredClone(state); state.revision++;
+      state.state.phase = "roll"; state.state.turn = 1; delete state.state.routePending;
+      state.state.players[0].trail = {junction: 6,kind: "safe",step: 1};
+      return {data: state,error: null};
+    }},
+  });
+  await tick();
+  assert.equal(app.element("game-roll").disabled, true);
+  assert.equal(app.element("game-route-choice").open, true);
+  assert.equal(observer.element("game-route-safe").disabled, true);
+  app.element("game-route-safe").click();
+  await tick();
+  assert.equal(app.element("game-route-choice").open, false);
+  assert.equal(state.state.players[0].trail.step, 1);
+});
+
+test("shortcut choices identify the main-board safe route and destination stone", async () => {
+  const state = snapshot();
+  state.state.adventureVersion = 1;
+  state.state.routes = [{junction: 2,exit: 19,safeSteps: 0,adventureSteps: 2}];
+  state.state.phase = "route"; state.state.routePending = {junction: 2,remaining: 1};
+  state.state.players[0].position = 2;
+  const app = player({
+    async rpc(name) { return {data: name === "game_player_art" ? "/9j/2Q==" : state,error: null}; },
+    functions: {},
+  });
+  await tick();
+  assert.equal(app.element("game-route-choice").open, true);
+  assert.match(app.element("game-route-safe").textContent, /main board/);
+  assert.match(app.element("game-route-adventure").textContent, /stone 19/);
+  assert.match(app.element("game-route-description").textContent, /between rows/);
+  assert.match(app.element("game-route-failure").textContent, /main board/);
+});
+
+test("inventory actions use an item once and shared pickups announce the receiving player", async () => {
+  let state = snapshot();
+  state.state.adventureVersion = 1; state.state.routes = [];
+  const charm = {id: "charm",name: "Lucky Charm",description: "Reroll"};
+  state.state.players[0].inventory = [charm];
+  let uses = 0;
+  const app = player({
+    async rpc(name) { return {data: name === "game_player_art" ? "/9j/2Q==" : state,error: null}; },
+    functions: {async invoke(_name,request) {
+      uses++;
+      assert.deepEqual(JSON.parse(JSON.stringify(request.body.action)), {type: "use_item",index: 0});
+      state = structuredClone(state); state.revision++;
+      state.state.itemUsed = true; state.state.players[0].inventory = [];
+      return {data: state,error: null};
+    }},
+  });
+  await tick();
+  assert.equal(app.element("game-inventory").children[1].textContent, "Items:");
+  assert.equal(app.element("game-inventory").children[2].disabled, false);
+  assert.equal(app.element("game-inventory").children[2].textContent, "");
+  assert.equal(app.element("game-inventory").children[2].children[0].src, "images/game-item-charm.svg");
+  app.element("game-inventory").children[2].click();
+  assert.equal(app.element("game-item-confirm").open, true);
+  assert.match(app.element("game-item-title").textContent, /Lucky Charm/);
+  assert.equal(uses, 0);
+  app.element("game-item-no").click();
+  assert.equal(app.element("game-item-confirm").open, false);
+  assert.equal(uses, 0);
+  app.element("game-inventory").children[2].click();
+  app.element("game-item-yes").click();
+  await tick();
+  assert.equal(uses, 1);
+  assert.equal(app.element("game-item-confirm").open, false);
+  assert.equal(app.element("game-inventory").children[0].textContent, "Your items (0/3)");
+  state = structuredClone(state); state.revision++;
+  state.state.lastItem = {number: 1,slot: 1,item: {id: "shield",name: "Shield",description: "Protect"}};
+  await app.window.poll();
+  assert.equal(app.element("game-celebration-text").textContent, "Pip found Shield!");
+  const timers = app.window.effectTimers.length;
+  await app.window.poll();
+  assert.equal(app.window.effectTimers.length, timers);
+});
+
+test("item confirmation cannot spend an item after a turn change or lost connection", async () => {
+  for (const disconnected of [false,true]) {
+    let state = snapshot();
+    state.state.adventureVersion = 1; state.state.routes = [];
+    state.state.players[0].inventory = [{id: "shield",name: "Shield",description: "Protect"}];
+    let uses = 0, offline = false;
+    const app = player({
+      async rpc(name) { return offline ? {error: {message: "Offline"}} :
+        {data: name === "game_player_art" ? "/9j/2Q==" : state,error: null}; },
+      functions: {async invoke() { uses++; throw new Error("Unexpected item use"); }},
+    });
+    await tick();
+    app.element("game-inventory").children[2].click();
+    assert.equal(app.element("game-item-confirm").open, true);
+    if (disconnected) offline = true;
+    else { state = structuredClone(state); state.revision++; state.state.turn = 1; }
+    await app.window.poll();
+    assert.equal(app.element("game-item-confirm").open, false);
+    app.element("game-item-yes").click();
+    assert.equal(uses, 0);
+  }
+});
+
+test("pickup announcements follow answer celebrations for both the owner and observers", async () => {
+  let state = snapshot();
+  const clients = [0,1].map(slot => player({
+    async rpc(name) { return {data: name === "game_player_art" ? "/9j/2Q==" : {...state,slot},error: null}; },
+    functions: {},
+  }));
+  await tick();
+  state = structuredClone(state);
+  state.revision++;
+  state.state.lastAnswer = {number: 1,slot: 0,correct: true};
+  state.state.lastItem = {number: 1,slot: 0,item: {id: "shield",name: "Shield",description: "Protect"}};
+  for (const app of clients) {
+    await app.window.poll();
+    assert.match(app.element("game-celebration-text").textContent, /Great answer, Ada/);
+    app.window.effectTimers[0]();
+    assert.equal(app.element("game-celebration-text").textContent, "Ada found Shield!");
+  }
+});
 test("floating routes and shared-stone token positions clear every stone outline", () => {
   const board = fs.readFileSync(path.join(__dirname, "..", "js", "game-board.js"), "utf8");
   const first = board.indexOf("  function createFloatGrid("), last = board.indexOf("  function positionTokens(", first);
@@ -762,7 +929,7 @@ test("the player board displays server turns and challenges", async () => {
   assert.equal(app.element("game-stones").children.length, 20);
   assert.equal(app.element("game-stones").children[2].children[0].children[2].children[0].textContent, "🦊");
   assert.match(app.element("game-stones").children[2]["aria-label"], /🦊 👦 Ada/);
-  assert.match(app.element("game-board-path").firstElementChild.d, /^M /);
+  assert.equal(app.element("game-board-path").firstElementChild.d, undefined);
 });
 
 test("a movement card follows each dice stone and then its backwards effect", async () => {

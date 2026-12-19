@@ -155,7 +155,7 @@ test("object-aware colour review is bound to the generated image and stores the 
   const suggested=["#ffaacc","#aabbcc","#33aa55","#aa8844"],palette=["#73b6e3","#4e8b52","#ba925a","#f5a7c0"];
   const targets=original.regions.map((_,i)=>palette[i%4]);
   t.mock.method(console,"error",()=>{});
-  for(const outcome of ["success","wrong-image","invalid-plan","already-claimed"]) {
+  for(const outcome of ["success","wrong-image","invalid-plan","duplicate-id","already-claimed"]) {
     const aiCalls=[],stores=[],clears=[];
     const art=structuredClone(original);if(outcome==="wrong-image")art.image="/9j/AA==";
     const handle=createDrawHandler({url:"https://example.test",serviceKey:"service",anonKey:"anon",openAIKey:"test",
@@ -167,8 +167,10 @@ test("object-aware colour review is bound to the generated image and stores the 
             image_hash:crypto.createHash("sha256").update(image).digest("hex")});
         if(url.endsWith("chat/completions")){
           aiCalls.push(JSON.parse(options.body));
+          const regions=targets.map((target,i)=>({id:i+1,target})).reverse();
+          if(outcome==="duplicate-id")regions[1].id=regions[0].id;
           return Response.json({choices:[{message:{content:JSON.stringify({palette,
-            targets:outcome==="invalid-plan"?targets.slice(1):targets})}}]});
+            regions:outcome==="invalid-plan"?regions.slice(1):regions})}}]});
         }
         if(url.endsWith("draw_store_art")){stores.push(JSON.parse(options.body));return new Response(null,{status:204});}
         assert.ok(url.endsWith("draw_fail_generation"));clears.push(JSON.parse(options.body));
@@ -176,13 +178,15 @@ test("object-aware colour review is bound to the generated image and stores the 
       }});
     const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
       body:JSON.stringify({action:"store",sessionId:id,generation,title:"Garden",palette:suggested,art,reviewColours:true,players:["PrivateName"]})}));
-    assert.equal(response.status,outcome==="success"?200:outcome==="invalid-plan"?502:409);
-    assert.equal(aiCalls.length,outcome==="success"||outcome==="invalid-plan"?1:0);
-    assert.equal(clears.length,outcome==="wrong-image"||outcome==="invalid-plan"?1:0);
+    assert.equal(response.status,outcome==="success"?200:["invalid-plan","duplicate-id"].includes(outcome)?502:409);
+    assert.equal(aiCalls.length,["success","invalid-plan","duplicate-id"].includes(outcome)?1:0);
+    assert.equal(clears.length,["wrong-image","invalid-plan","duplicate-id"].includes(outcome)?1:0);
     assert.equal(stores.length,outcome==="success"?1:0);
     if(outcome==="success"){
       const prompt=aiCalls[0].messages[1].content;
       assert.equal(prompt[1].image_url.url,"data:image/jpeg;base64,"+image);
+      assert.match(prompt[2].image_url.url,/^data:image\/png;base64,/);
+      assert.deepEqual([...Buffer.from(prompt[2].image_url.url.split(",")[1],"base64").subarray(0,8)],[137,80,78,71,13,10,26,10]);
       const metadata=JSON.parse(prompt[0].text);
       assert.equal(metadata.areas.length,art.regions.length);
       assert.deepEqual(metadata.areas[0],[1,...art.regions[0].label,...art.regions[0].bounds]);
@@ -190,8 +194,59 @@ test("object-aware colour review is bound to the generated image and stores the 
       assert.deepEqual(stores[0].p_palette,palette);
       assert.equal(palette[stores[0].p_art.regions[0].colour-1],"#73b6e3");
       assert.equal(stores[0].p_art.image,image);
+      assert.equal(stores[0].p_art.colourReview.version,2);
+      assert.deepEqual(stores[0].p_art.colourReview.targets[0],{id:1,target:palette[0]});
     }
   }
+});
+
+test("AI region IDs cannot be replaced by palette indices or shifted response positions",async()=>{
+  const {validateColourTargets}=await rules;
+  assert.deepEqual(validateColourTargets([{id:3,target:"#33AA55"},{id:1,target:"#ff88aa"},{id:2,target:"#88bbff"}],3),
+    ["#ff88aa","#88bbff","#33aa55"]);
+  for(const regions of [
+    [{id:1,target:"#ff88aa"},{id:1,target:"#88bbff"}],
+    [{id:0,target:"#ff88aa"},{id:2,target:"#88bbff"}],
+    [{id:1,target:"#ff88aa"},{id:3,target:"#88bbff"}],
+    [{id:1,target:"#ff88aa"}],
+    [{id:1,target:"pink"},{id:2,target:"#88bbff"}],
+    ["#ff88aa","#88bbff"],
+  ])assert.throws(()=>validateColourTargets(regions,2),/identify every area exactly once/);
+});
+
+test("explicit area targets select pink palette number 1 for the character and green number 10 for grass",async()=>{
+  const {validateColourTargets,validateArt}=await rules,{assignColours}=await colouring,input=grid();
+  const art=segment(input.data,input.width,input.height,30);
+  const palette=Array.from({length:30},(_,i)=>`#${(i*70000).toString(16).padStart(6,"0")}`);
+  palette[0]="#ff88aa";palette[9]="#62a542";
+  const targets=[palette[0],palette[9],...palette.filter((_,i)=>i!==0&&i!==9)];
+  const response=targets.map((target,i)=>({id:i+1,target})).reverse();
+  assignColours(art,30,palette,validateColourTargets(response,30));art.image="/9j/2Q==";
+  assert.equal(art.regions[0].colour,1);
+  assert.equal(art.regions[1].colour,10);
+  assert.equal(validateArt(art,30).regions.length,30);
+});
+
+test("the visual region map is a valid PNG with exact area outlines and blue numeric labels",async()=>{
+  const {regionMap}=await import("../supabase/functions/draw-ai/region-map.mjs"),zlib=require("node:zlib");
+  const art={width:40,height:24,regions:[{id:1,label:[10,10],labelSize:10,runs:[]},{id:2,label:[30,10],labelSize:10,runs:[]}]};
+  for(let y=3;y<21;y++){art.regions[0].runs.push([y,2,17]);art.regions[1].runs.push([y,22,16]);}
+  const png=Buffer.from(await regionMap(art),"base64"),data=[];
+  assert.deepEqual([...png.subarray(0,8)],[137,80,78,71,13,10,26,10]);
+  for(let offset=8;offset<png.length;){
+    const length=png.readUInt32BE(offset),type=png.toString("ascii",offset+4,offset+8);
+    assert.equal(zlib.crc32(png.subarray(offset+4,offset+8+length)),png.readUInt32BE(offset+8+length));
+    if(type==="IHDR"){assert.equal(png.readUInt32BE(offset+8),40);assert.equal(png.readUInt32BE(offset+12),24);}
+    if(type==="IDAT")data.push(png.subarray(offset+8,offset+8+length));
+    offset+=length+12;
+  }
+  const raw=zlib.inflateSync(Buffer.concat(data)),pixel=(x,y)=>[...raw.subarray(y*(40*4+1)+1+x*4,y*(40*4+1)+1+x*4+4)];
+  assert.equal(raw.length,(40*4+1)*24);
+  assert.deepEqual(pixel(2,3),[0,0,0,255]);
+  assert.deepEqual(pixel(0,0),[255,255,255,255]);
+  assert.deepEqual(pixel(20,10),[255,255,255,255]);
+  assert.deepEqual(pixel(10,7),[0,56,160,255]);
+  assert.deepEqual(pixel(29,7),[0,56,160,255]);
 });
 
 test("generation conflicts do not clear another job and failed cleanup stays visible",async t=>{
@@ -755,6 +810,8 @@ test("colour assignment covers five hundred areas within five seconds and fails 
       for(let i=0;i<500;i++)for(const other of neighbours[i])assert.notEqual(art.regions[i].colour,art.regions[other].colour);
     }
   }
+  const {regionMap}=await import("../supabase/functions/draw-ai/region-map.mjs");
+  assert.ok((await regionMap(art)).length>0);
   assert.ok(performance.now()-start<5000,"Colouring 500 areas should not stall the studio");
   const impossible={width:16,height:32,regions:Array.from({length:5},(_,i)=>({id:i+1,colour:i+1,runs:[]}))};
   let y=0;

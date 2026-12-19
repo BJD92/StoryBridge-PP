@@ -101,6 +101,10 @@ Only one active Draw session is allowed per host; different hosts remain isolate
    numbers and full palette coverage, rather than forcing balanced arbitrary colours onto large areas.
    AI recognition can still be imperfect, especially with very few colours or tiny areas. This adds time and
    AI cost without automatic retries. Existing artwork and older clients keep their original assignments.
+   The visual review receives both the original image and a server-rendered, blue-numbered region map.
+   These numbers are area IDs, not palette numbers. Responses must identify every area exactly once by ID;
+   missing, duplicated or invalid IDs are rejected rather than shifting the colour assignments.
+   Validated target colours and the review version are retained with new artwork for diagnosis.
    The Prepare picture button stays disabled throughout generation, numbering and storage. Database calls that
    acknowledge image generation and storage return no JSON data; HTTP 204 is an expected success for these calls.
 3. Publish `draw-host.html`, `draw-player.html`, `draw-player-help.html`, `draw-mode.css`,

@@ -59,8 +59,8 @@ function player(responses, initial = {}, options = {}) {
 const ok = mode => ({ data: { status: "ok", mode, encrypted_token: "cipher", token_iv: "iv" }, error: null });
 const submit = app => app.element("join-form").submit({ preventDefault() {} });
 
-test("the same code entry opens either mode and remembers the selected player view", async () => {
-  for (const [mode, page] of [["story", "story.html"], ["game", "game-player.html"]]) {
+test("the same code entry opens every mode and remembers the selected player view", async () => {
+  for (const [mode, page] of [["story", "story.html"], ["game", "game-player.html"], ["draw", "draw-player.html"]]) {
     const app = player([ok(mode)]);
     await submit(app);
     assert.equal(app.calls[0].name, "redeem_storybridge_join_code");

@@ -15,6 +15,50 @@ The Game Master can select English, Vietnamese, te reo Māori, French, Spanish o
 
 Device and cloud narration use a slightly slower pace; the result depends on the voice. New AI-generated chapter text, discussion prompts, choices and challenges whose English text matches the original are rechecked for missed translations, except number-only answers. Names and words shared between languages can legitimately remain unchanged. This check can make an additional AI request and is not a guarantee of accuracy; previously saved translations are not automatically corrected.
 
+## Draw Mode
+
+Draw Mode is a separate collaborative colour-by-numbers mode, reached from the authenticated mode chooser.
+The host chooses one picture idea, an audience, 2-10 players and 2-30 colours (default 30).
+AI generates a detailed black-and-white colouring page and suggests an editable palette. Browser segmentation
+finds closed areas, places numbers inside them and rejects insufficient or excessively fragmented artwork.
+The service validates disjoint area masks and verifies that the stored image is the AI-generated image.
+The host reviews the picture and colours before starting. Player names and joining credentials are not sent to AI.
+
+Starting shuffles the original player slots. The active player rolls a numbered colour die, then fills **all**
+remaining areas of that colour. Completed colours are excluded from subsequent rolls. The picture automatically
+focuses each matching area; the canvas and accessible Fill highlighted area button share the same server-validated
+action. All players see live progress. There is no individual winner or fixed timer; everyone can download the
+finished PNG. Session length depends on artwork complexity and the number of colours.
+
+The studio shows player check-in and a shared preview, and supports Skip turn, Save and Close, End,
+and playing as Player 1. Saved drawings retain artwork, edited palette, shuffled order and unfinished turns for
+eight days; reactivation rotates every token and code. Active drawings expire after five inactive hours.
+Polling does not renew activity. Host authentication uses the existing 15-minute inactivity sign-out.
+Only one active Draw session is allowed per host; different hosts remain isolated. Other modes are not changed.
+
+### Deploy Draw Mode
+
+1. Apply [`supabase/draw-mode.sql`](supabase/draw-mode.sql) **after** the existing Story/Game lifecycle upgrades.
+   It adds isolated Draw storage and wraps the existing shared code-redemption RPC without changing its Story/Game
+   behaviour. Reapply Draw Mode last if the lifecycle script is reapplied. The migration is idempotent; when pg_cron
+   is installed it schedules cleanup every 15 minutes.
+2. Deploy `draw-ai` with JWT verification disabled (`supabase functions deploy draw-ai --no-verify-jwt`).
+   The function verifies host JWTs itself; player actions require private tokens, active connections and an exact
+   revision. Use existing `OPENAI_API_KEY`, `OPENAI_MODEL` and `OPENAI_IMAGE_MODEL` secrets. AI image/text generation
+   and moderation can incur charges, including on failed preparations; six preparations are allowed per fixed hour.
+   A failed preparation can be explicitly cleared in the studio before retrying.
+3. Publish `draw-host.html`, `draw-player.html`, `draw-player-help.html`, `draw-mode.css`,
+   `js/draw-art.js`, `js/draw-board.js`, `js/draw-host.js`, `js/draw-player.js`, and the changed
+   `host.html`, `story.html`, `game-host.html`, `game-player.html`, `language-device-help.html`, `terms.html`, `js/common.js`, `js/story.js`
+   and `js/reference-page.js` together with their existing style, icon and device-guard dependencies.
+4. Test one real generated picture before use. AI outlines may contain gaps; preparation explicitly refuses pictures
+   with fewer usable areas than palette colours. Try a more detailed idea or fewer colours rather than accepting
+   an unusable image. No new secrets or service keys belong in frontend files.
+
+Run `node --test tests/draw-mode.test.cjs tests/draw-storage.test.cjs` with the existing `PGLITE_DIR` package setting
+for engine, mask and real PostgreSQL lifecycle validation. Backend source can be checked with
+`deno check supabase/functions/draw-ai/index.ts`.
+
 ## Service notices
 
 Every page has a **Service Status** button in its top ribbon. It opens a closable dialog with reports from the official Supabase, OpenAI and GitHub status pages, checked directly by the browser every five minutes while the page is visible. Green means all providers report no issues or scheduled maintenance; orange means at least one reports an incident, scheduled maintenance or non-normal status; red means all three report a `critical` outage. Grey means status is being checked or cannot be confirmed when no warning is known. A known warning remains orange even if another provider cannot be checked; the accessible button description and dialog include unavailable statuses. The light reflects provider reports, not a test of this StoryBridge installation or proof that all parts of a provider are down. Escape also closes the dialog; browsers without native dialog support use an expandable section instead. Provider reports may be delayed or cover unrelated products or regions. The Supabase project region is `ap-northeast-1`; other regions are also shown. Structured maintenance times are shown in the device's local time; if a provider only publishes times in its update text, that text retains the provider's stated time zone. Unannounced outages and account-specific problems may not appear.

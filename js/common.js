@@ -458,14 +458,14 @@
     var value = storage.getItem("storybridge.code-player");
     if (!value) return null;
     var player = JSON.parse(value);
-    if (!player || !["story", "game"].includes(player.mode) || !/^[a-f0-9]{64}$/i.test(player.token)) {
+    if (!player || !["story", "game", "draw"].includes(player.mode) || !/^[a-f0-9]{64}$/i.test(player.token)) {
       throw new Error("The saved player session is invalid. Ask your Game Master for a new code.");
     }
     return player;
   }
 
   function activateCodePlayer(player) {
-    if (!player || !["story", "game"].includes(player.mode) || !/^[a-f0-9]{64}$/i.test(player.token)) {
+    if (!player || !["story", "game", "draw"].includes(player.mode) || !/^[a-f0-9]{64}$/i.test(player.token)) {
       throw new Error("The player session is invalid.");
     }
     var value = JSON.stringify({ mode: player.mode, token: player.token });
@@ -586,14 +586,15 @@
   }
 
   async function activeModeSessions(client, mode, ownerId) {
-    if (!["story", "game"].includes(mode) || !ownerId) throw new Error("Cannot identify the active sessions.");
+    if (!["story", "game", "draw"].includes(mode) || !ownerId) throw new Error("Cannot identify the active sessions.");
     var rows = [];
     var pageSize = 50;
     for (var offset = 0; ; offset += pageSize) {
-      var query = client.from(mode === "story" ? "adventure_sessions" : "game_sessions")
+      var query = client.from(mode === "story" ? "adventure_sessions" : mode === "draw" ? "draw_sessions" : "game_sessions")
         .select(mode === "story" ? "id,generated_story" : "id")
         .eq("parent_id", ownerId).eq("ended", false);
       if (mode === "game") query = query.gt("expires_at", new Date().toISOString());
+      if (mode === "draw") query = query.is("saved_until", null).gt("expires_at", new Date().toISOString());
       var result = await query.order("id").range(offset, offset + pageSize - 1);
       if (result.error) throw result.error;
       if (!Array.isArray(result.data) || result.data.some(function (row) { return !row || typeof row.id !== "string"; })) {

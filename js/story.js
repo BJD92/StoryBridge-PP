@@ -1733,10 +1733,10 @@
       }
       if (result.data.status !== "ok") throw new Error("Invalid join response");
       var joinedMode = legacyJoin ? "story" : result.data.mode;
-      if (joinedMode !== "story" && joinedMode !== "game") throw new Error("Invalid join mode");
+      if (joinedMode !== "story" && joinedMode !== "game" && joinedMode !== "draw") throw new Error("Invalid join mode");
       var joinedToken = await window.StoryBridge.decryptJoinToken(code, result.data.encrypted_token, result.data.token_iv);
       window.StoryBridge.activateCodePlayer({ token: joinedToken, mode: joinedMode });
-      var joinedPage = joinedMode === "game" ? "game-player.html" : "story.html";
+      var joinedPage = joinedMode === "game" ? "game-player.html" : joinedMode === "draw" ? "draw-player.html" : "story.html";
       window.location.assign(new URL(joinedPage, window.location.href).href);
     } catch (error) {
       $("join-message").textContent = "Couldn't finish joining. Check your connection and browser storage; the code may have been used, so ask your Game Master for a new one if needed.";
@@ -1749,7 +1749,7 @@
       var saved = window.StoryBridge.readCodePlayer(false);
       if (!saved) throw new Error("No saved adventure");
       window.StoryBridge.activateCodePlayer(saved);
-      var savedPage = saved.mode === "game" ? "game-player.html" : "story.html";
+      var savedPage = saved.mode === "game" ? "game-player.html" : saved.mode === "draw" ? "draw-player.html" : "story.html";
       window.location.assign(new URL(savedPage, window.location.href).href);
     } catch (error) {
       $("join-message").textContent = "Couldn't open the saved adventure. Ask your Game Master for a new code.";

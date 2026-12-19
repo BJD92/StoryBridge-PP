@@ -56,6 +56,7 @@ test("active-session lookup uses only the requested mode and reads every page", 
         select(value) { calls.push(["select", value]); return this; },
         eq(key, value) { calls.push(["eq", key, value]); return this; },
         gt(key) { calls.push(["gt", key]); return this; },
+        is(key, value) { calls.push(["is", key, value]); return this; },
         order(key) { calls.push(["order", key]); return this; },
         async range(first, last) { calls.push(["range", first, last]); return { data: rows.slice(first, last + 1) }; },
       };
@@ -67,6 +68,10 @@ test("active-session lookup uses only the requested mode and reads every page", 
   assert.ok(calls.some(call => call[0] === "eq" && call[1] === "parent_id" && call[2] === "owner"));
   assert.ok(calls.some(call => call[0] === "gt" && call[1] === "expires_at"));
   assert.deepEqual(calls.filter(call => call[0] === "range"), [["range", 0, 49], ["range", 50, 99]]);
+  calls.length = 0;
+  assert.equal((await window.StoryBridge.activeModeSessions(client, "draw", "owner")).length, 51);
+  assert.deepEqual(calls.filter(call => call[0] === "table").map(call => call[1]), ["draw_sessions", "draw_sessions"]);
+  assert.ok(calls.some(call => call[0] === "is" && call[1] === "saved_until" && call[2] === null));
   await assert.rejects(() => window.StoryBridge.activeModeSessions(client, "other", "owner"), /identify/);
   const failing = { from: () => ({ select() { return this; }, eq() { return this; }, order() { return this; },
     async range() { return { error: new Error("Database unavailable") }; } }) };

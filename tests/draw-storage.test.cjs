@@ -1,0 +1,136 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
+
+test("Draw sessions preserve private codes, isolated hosts, authoritative turns and save/reactivate progress",{
+  skip:!process.env.PGLITE_DIR&&"Set PGLITE_DIR to a PGlite package directory",
+},async t=>{
+  const {PGlite}=require(path.join(process.env.PGLITE_DIR,"dist","index.cjs"));
+  const {pgcrypto}=require(path.join(process.env.PGLITE_DIR,"dist","contrib","pgcrypto.cjs"));
+  const db=new PGlite({extensions:{pgcrypto}});t.after(()=>db.close());
+  await db.exec(`
+    create schema extensions; create schema auth; create schema storage;
+    create role anon; create role authenticated; create role service_role;
+    create extension pgcrypto with schema extensions;
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    create function auth.role() returns text language sql stable as $$ select 'authenticated'::text $$;
+    create table auth.users(id uuid primary key default gen_random_uuid(),email text,raw_user_meta_data jsonb);
+    create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text);
+    alter table storage.objects enable row level security;
+    grant usage on schema public,extensions,auth to anon,authenticated,service_role;
+    create function public.host_is_banned(uuid) returns boolean language sql as $$ select false $$;
+  `);
+  for(const name of ["schema","ai","join-codes","finish-adventure","pacing","story-twists","teamwork-challenges",
+    "characters","cleanup-sessions","scheduled-cleanup","game-multiplayer","game-setup-upgrade","game-single-active-upgrade",
+    "game-long-board-upgrade","game-themed-pieces-upgrade","game-characters-upgrade","game-fixed-tokens-upgrade",
+    "game-card-reveal-upgrade","game-code-expiry-upgrade","session-lifecycle-upgrade","draw-mode","draw-mode"]) {
+    await db.exec(fs.readFileSync(path.join(__dirname,"..","supabase",name+".sql"),"utf8"));
+  }
+  const owner=crypto.randomUUID(),other=crypto.randomUUID();
+  await db.query("insert into auth.users(id) values($1),($2)",[owner,other]);
+  const token=()=>crypto.randomBytes(32).toString("hex"),hash=x=>crypto.createHash("sha256").update(x).digest("hex");
+  async function identity(role,user){await db.exec("reset role");await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user||""]);await db.exec(`set role ${role}`);}
+  async function one(sql,args=[]){return (await db.query(sql,args)).rows[0];}
+  async function create(user=owner){
+    const id=crypto.randomUUID(),tokens=[token(),token()];
+    await identity("authenticated",user);
+    const players=tokens.map((value,i)=>({name:`Player ${i+1}`,host:i===0,token_hash:hash(value)}));
+    await one("select public.draw_create($1,'An enchanted garden','children',30,$2::jsonb)",[id,JSON.stringify(players)]);
+    await one("select public.draw_create($1,'An enchanted garden','children',30,$2::jsonb)",[id,JSON.stringify(players)]);
+    return {id,tokens};
+  }
+  const game=await create(),otherGame=await create(other);
+  await identity("authenticated",other);
+  assert.equal((await db.query("select id from public.draw_sessions where id=$1",[game.id])).rows.length,0);
+  await assert.rejects(one("select public.draw_host_action($1,'end')",[game.id]),/not found/);
+  await identity("service_role");
+  const generation=(await one("select public.draw_begin_generation($1,$2) as v",[game.id,owner])).v.generation;
+  await assert.rejects(one("select public.draw_begin_generation($1,$2)",[game.id,owner]),/already running/);
+  const image="/9j/2Q==";
+  await one("select public.draw_generation_image($1,$2,$3,$4)",[game.id,owner,generation,image]);
+  const palette=Array.from({length:30},(_,i)=>`#${(i*70000).toString(16).padStart(6,"0")}`);
+  const art={width:600,height:30,image,regions:Array.from({length:30},(_,i)=>({id:i+1,colour:i+1,label:[i*20+5,5],
+    bounds:[i*20,0,10,10],runs:Array.from({length:10},(_,y)=>[y,i*20,10])}))};
+  await assert.rejects(one("select public.draw_store_art($1,$2,$3,'Garden',$4::jsonb,$5::jsonb)",
+    [game.id,owner,generation,JSON.stringify(palette),JSON.stringify({...art,image:"/9j/AA=="})]),/does not match/);
+  await one("select public.draw_store_art($1,$2,$3,'Garden',$4::jsonb,$5::jsonb)",
+    [game.id,owner,generation,JSON.stringify(palette),JSON.stringify(art)]);
+  await identity("authenticated",owner);
+  const duplicate=[...palette];duplicate[1]=duplicate[0];
+  await assert.rejects(one("select public.draw_set_palette($1,$2::jsonb)",[game.id,JSON.stringify(duplicate)]),/different/);
+  await one("select public.draw_set_palette($1,$2::jsonb)",[game.id,JSON.stringify(palette)]);
+  await one("select public.draw_host_action($1,'start')",[game.id]);
+  let state=(await one("select state from public.draw_sessions where id=$1",[game.id])).state;
+  assert.deepEqual([...state.turnOrder].sort(),[0,1]);
+  const code="ABCDEFGHJK";
+  await one("select public.draw_create_join_code($1,0,$2,$3,$4,$5)",[game.id,hash(game.tokens[0]),hash(code),"ab".repeat(80),"cd".repeat(12)]);
+  await identity("anon");
+  const joined=(await one("select public.redeem_storybridge_join_code($1) as v",[code])).v;
+  assert.equal(joined.mode,"draw");assert.equal(joined.status,"ok");
+  assert.equal((await one("select public.redeem_storybridge_join_code($1) as v",[code])).v.status,"invalid");
+  assert.equal((await one("select public.redeem_storybridge_join_code('bad') as v")).v.status,"invalid");
+  await db.exec("reset role");
+  const storyId=crypto.randomUUID(),storyToken=token();
+  await one(`insert into public.adventure_sessions(id,parent_id,child_token_hash,hero,concept,tone,generated_story)
+    values($1,$2,$3,'River','A forest','wonder','{"chapters":[{"title":"Forest","scene":"A path","choices":["Left","Right"]}]}')`,
+    [storyId,owner,hash(storyToken)]);
+  await one("insert into public.adventure_participants(session_id,slot,label,child_token_hash) values($1,0,'River',$2)",[storyId,hash(storyToken)]);
+  await identity("authenticated",owner);
+  await one("select public.parent_create_join_code($1,0,$2,$3,$4,$5)",[storyId,hash(storyToken),hash(code),"ab".repeat(80),"cd".repeat(12)]);
+  await identity("anon");
+  assert.equal((await one("select public.redeem_storybridge_join_code($1) as v",[code])).v.mode,"story");
+  await identity("authenticated",owner);
+  const gameTokens=[token(),token()];
+  const boardId=(await one("select public.game_create(20,$1::jsonb,array[3]) as v",
+    [JSON.stringify(gameTokens.map((value,i)=>({name:`Board ${i+1}`,token_hash:hash(value)})))])).v;
+  await db.exec("reset role");
+  await one("update public.game_sessions set state=state||'{\"phase\":\"roll\"}'::jsonb where id=$1",[boardId]);
+  await identity("authenticated",owner);
+  await one("select public.game_create_join_code($1,0,$2,$3,$4,$5)",[boardId,hash(gameTokens[0]),hash(code),"ab".repeat(80),"cd".repeat(12)]);
+  await identity("anon");
+  assert.equal((await one("select public.redeem_storybridge_join_code($1) as v",[code])).v.mode,"game");
+  await assert.rejects(one("select public.draw_turn_context($1,$2)",[game.tokens[0],token()]),/permission denied/);
+  const connections=[token(),token()];
+  const snapshots=[];
+  for(let slot=0;slot<2;slot++){
+    snapshots.push((await one("select public.draw_player_snapshot($1,$2) as v",[game.tokens[slot],connections[slot]])).v);
+  }
+  assert.equal(snapshots[0].slot,0);
+  await assert.rejects(one("select public.draw_player_snapshot($1,$2)",[game.tokens[0],token()]),/already in use/);
+  await assert.rejects(one("select public.draw_host_action($1,'skip')",[game.id]),/permission denied/);
+  await identity("service_role");
+  const context=(await one("select public.draw_turn_context($1,$2) as v",[game.tokens[state.turn],connections[state.turn]])).v;
+  const {playTurn}=await import("../supabase/functions/draw-ai/rules.mjs");
+  state=playTurn(context.state,context.slot,{type:"roll"},()=>0);
+  await one("select public.draw_commit_turn($1,$2,$3,$4,$5::jsonb)",[game.id,game.tokens[context.slot],connections[context.slot],context.revision,JSON.stringify(state)]);
+  await assert.rejects(one("select public.draw_commit_turn($1,$2,$3,$4,$5::jsonb)",
+    [game.id,game.tokens[context.slot],connections[context.slot],context.revision,JSON.stringify(state)]),/changed/);
+  await identity("authenticated",owner);
+  await one("select public.draw_host_action($1,'save')",[game.id]);
+  const saved=(await one("select state,saved_until from public.draw_sessions where id=$1",[game.id]));
+  assert.equal(saved.state.phase,"colour");assert.equal(saved.state.rolled,1);
+  assert.ok(Date.parse(saved.saved_until)>Date.now()+7*24*60*60*1000);
+  await identity("anon");
+  await assert.rejects(one("select public.draw_player_snapshot($1,$2)",[game.tokens[0],connections[0]]),/saved and closed/);
+  await identity("authenticated",owner);
+  const reactivated=(await one("select public.draw_host_action($1,'reactivate') as v",[game.id])).v;
+  assert.equal(reactivated.players.length,2);
+  assert.ok(reactivated.players.every((p,i)=>p.token!==game.tokens[i]));
+  const resumed=(await one("select state from public.draw_sessions where id=$1",[game.id])).state;
+  assert.deepEqual(resumed,saved.state);
+  await identity("anon");
+  await assert.rejects(one("select public.draw_player_snapshot($1,$2)",[game.tokens[0],connections[0]]),/not found/);
+  const fresh=token();
+  await one("select public.draw_player_snapshot($1,$2)",[reactivated.players[0].token,fresh]);
+  await one("select public.draw_release_connection($1,$2)",[reactivated.players[0].token,fresh]);
+  await assert.rejects(one("select public.draw_player_snapshot($1,$2)",[reactivated.players[0].token,fresh]),/released/);
+  await db.exec("reset role");
+  await one("update public.draw_sessions set expires_at=clock_timestamp()-interval '1 minute' where id=$1",[game.id]);
+  await identity("anon");
+  await assert.rejects(one("select public.draw_player_snapshot($1,$2)",[reactivated.players[0].token,token()]),/expired/);
+  await db.exec("reset role");
+  assert.equal((await one("select ended from public.draw_sessions where id=$1",[otherGame.id])).ended,false);
+  await one("select public.draw_cleanup()");
+  assert.equal((await db.query("select id from public.draw_sessions where id=$1",[game.id])).rows.length,0);
+});

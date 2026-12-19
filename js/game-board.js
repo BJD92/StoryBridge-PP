@@ -5,6 +5,10 @@
   var palettes = ["forest", "ocean", "cosmic", "sunset", "royal"];
   var appearances = { girl: "👧", boy: "👦", woman: "👩", man: "👨" };
   var pieces = ["🦊", "🐼", "🐸", "🐰", "🦁", "🦋", "🐙", "🦄", "🐢", "🐱"];
+  var characterColours = ["#ffab70", "#6be9ff", "#ff79b8", "#a8ed71", "#ce9aff",
+    "#ffe06b", "#789fff", "#ff716b", "#68e5bd", "#f0eaff"];
+  var adultColours = ["#f4bf56", "#b58bff", "#98c2e8", "#87a467", "#53bce5",
+    "#ed8d50", "#abdcff", "#e48da6", "#46b599", "#c7a574"];
   var tokenSets = {
     "children-v1": [
       { name: "Fox", symbol: "🦊" }, { name: "Whale", symbol: "🐋" },
@@ -24,7 +28,15 @@
 
   function tokensForAudience(audience) {
     var tokens = tokenSets[audience + "-v1"];
-    return tokens ? tokens.map(function (token) { return { name: token.name, symbol: token.symbol }; }) : [];
+    return tokens ? tokens.map(function (token, index) {
+      return { name: token.name, symbol: token.symbol, colour: (audience === "adult" ? adultColours : characterColours)[index] };
+    }) : [];
+  }
+
+  function pieceColour(slot, state) {
+    var index = state.tokenSet ? state.tokenSlots[slot] :
+      state.theme.characters ? state.characterSlots[slot] : slot;
+    return (state.tokenSet === "adult-v1" ? adultColours : characterColours)[index];
   }
 
   function playerLabel(player, slot, theme, characterSlots, tokenSet, tokenSlots) {
@@ -43,6 +55,7 @@
     var theme = state.theme;
     var piece = document.createElement("span");
     piece.className = "game-piece";
+    piece.style.setProperty("--game-piece-colour", pieceColour(slot, state));
     if (state.tokenSet) {
       piece.textContent = tokenSets[state.tokenSet][state.tokenSlots[slot]].symbol;
     } else if (theme.characters) {
@@ -149,6 +162,11 @@
       var players = state.players.map(function (player, slot) { return { player: player, slot: slot }; })
         .filter(function (entry) { return entry.player.position === stone; });
       if (players.length) {
+        marker.className += " has-player-colours";
+        marker.style.setProperty("--game-stone-colours", players.map(function (entry, index) {
+          return pieceColour(entry.slot, state) + " " + (index * 360 / players.length) + "deg " +
+            ((index + 1) * 360 / players.length) + "deg";
+        }).join(", "));
         tile.className = "game-stone-occupied";
         var names = document.createElement("span");
         names.className = "game-stone-players";
@@ -361,7 +379,8 @@
         Number.isInteger(landed) && landed >= 0 && landed <= state.boardSize &&
         Number.isInteger(move.position) && move.position >= 0 && move.position <= state.boardSize &&
         state.players[move.slot].position === move.position &&
-        Math.abs(landed - from) <= 6 && Math.abs(move.position - landed) <= 2;
+        Math.abs(landed - from) <= 6 &&
+        (Math.abs(move.position - landed) <= 8 || (move.kind === "card" && move.travel === "jump"));
       var path = [];
       function addPath(begin, end) {
         var direction = Math.sign(end - begin);
@@ -371,7 +390,8 @@
       }
       if (valid) {
         addPath(from, landed);
-        addPath(landed, move.position);
+        if (move.travel === "jump") { if (move.position !== landed) path.push(move.position); }
+        else addPath(landed, move.position);
       }
       displayed = state;
       if (!path.length || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -423,7 +443,7 @@
     };
   }
 
-  function createNotices(onAnswer, onNotice) {
+  function createNotices(onAnswer, onNotice, onCompleteCard, ownsCard, onVisibility) {
     var dialog = document.getElementById("game-notice");
     var title = document.getElementById("game-notice-title");
     var text = document.getElementById("game-notice-text");
@@ -431,12 +451,31 @@
     var reopen = document.getElementById("game-challenge-reopen");
     var seen = "";
     var active = "";
+    var completeCard = false;
+    var canComplete = false;
+    var closeButton = document.getElementById("game-notice-close");
+    var completeButton = document.getElementById("game-card-complete");
+    var currentKey = "";
+    closeButton.textContent = "Close";
+    if (completeButton) completeButton.textContent = "Complete card";
 
     function close() {
       if (dialog.open) dialog.close();
       active = "";
     }
-    document.getElementById("game-notice-close").addEventListener("click", close);
+    closeButton.addEventListener("click", function () {
+      if (onVisibility && currentKey) onVisibility(currentKey, false);
+      else close();
+    });
+    if (completeButton) completeButton.addEventListener("click", function () {
+      if (canComplete) onCompleteCard();
+    });
+    dialog.addEventListener("cancel", function (event) {
+      if (onVisibility && currentKey) {
+        event.preventDefault();
+        onVisibility(currentKey, false);
+      }
+    });
     dialog.addEventListener("close", function () {
       if (!dialog.open) {
         active = "";
@@ -444,6 +483,7 @@
       }
     });
     reopen.addEventListener("click", function () {
+      if (onVisibility && currentKey) { onVisibility(currentKey, true); return; }
       if (!dialog.open) dialog.showModal();
       active = "challenge";
       if (onNotice) onNotice({ text: text.textContent + " Choices: " +
@@ -451,11 +491,29 @@
     });
     return {
       update: function (state, isNew, canAnswer) {
+        var wasComplete = completeCard;
+        completeCard = Boolean(onCompleteCard && state.phase === "card" && state.cardRevealed && ownsCard());
+        if (wasComplete && !completeCard && active === "card") close();
+        canComplete = completeCard && canAnswer;
+        closeButton.disabled = false;
+        if (completeButton) {
+          completeButton.classList.toggle("hidden", !completeCard);
+          completeButton.disabled = !canComplete;
+        }
         var challenge = state.phase === "challenge" && state.challenge;
-        reopen.classList.toggle("hidden", !challenge);
+        var move = state.lastMove;
+        var card = move && move.kind === "card" && typeof move.event === "string";
+        currentKey = challenge ? "challenge:" + (move && move.number || challenge.text) :
+          card ? "card:" + move.number : "";
+        reopen.textContent = challenge ? "View challenge" : "View card";
+        reopen.classList.toggle("hidden", !challenge && !(card && state.phase === "card"));
+        var visibility = state.noticeVisibility;
+        var matching = visibility && visibility.key === currentKey;
+        var hidden = matching && visibility.open === false;
+        var visibilityKey = currentKey + ":" + (matching ? visibility.version : 0);
+        if (hidden) { seen = visibilityKey; close(); return; }
         if (challenge) {
           dialog.classList.remove("is-adventure-card");
-          var key = "challenge:" + (state.lastMove && state.lastMove.number || challenge.text);
           if (active && active !== "challenge") close();
           title.textContent = "Challenge";
           text.textContent = challenge.text;
@@ -469,19 +527,17 @@
             if (onAnswer) button.addEventListener("click", function () { onAnswer(index); });
             answers.appendChild(button);
           });
-          if (seen !== key) {
-            seen = key;
+          if (seen !== visibilityKey) {
+            seen = visibilityKey;
             active = "challenge";
             if (!dialog.open) dialog.showModal();
             if (onNotice) onNotice({ text: challenge.text + " Choices: " + challenge.answers.join(". ") });
           }
         } else {
           if (active === "challenge") close();
-          var move = state.lastMove;
-          var cardKey = move && "card:" + move.number;
-          if (move && move.kind === "card" && typeof move.event === "string" && seen !== cardKey &&
+          if (card && seen !== visibilityKey &&
               (isNew || (typeof state.lastEvent === "string" && state.lastEvent.indexOf(move.event) !== -1))) {
-            seen = cardKey;
+            seen = visibilityKey;
             dialog.classList.add("is-adventure-card");
             title.textContent = "Adventure card";
             text.textContent = move.event;
@@ -489,7 +545,9 @@
             active = "card";
             if (!dialog.open) dialog.showModal();
             if (onNotice) onNotice({ text: move.event });
-          } else if (active === "card" && move && seen !== "card:" + move.number) {
+          } else if (active === "card" && move && seen !== visibilityKey) {
+            close();
+          } else if (active === "card" && state.phase === "offer") {
             close();
           }
         }
@@ -500,6 +558,6 @@
   }
 
   window.StoryBridgeBoard = { validTheme: validTheme, validCharacters: validCharacters, createCharacterArt: createCharacterArt,
-    render: render, playerLabel: playerLabel, createPiece: createPiece, tokensForAudience: tokensForAudience,
+    render: render, playerLabel: playerLabel, createPiece: createPiece, tokensForAudience: tokensForAudience, pieceColour: pieceColour,
     createCamera: createCamera, createPlayback: createPlayback, createNotices: createNotices };
 }());

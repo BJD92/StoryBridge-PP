@@ -2,7 +2,7 @@
   "use strict";
 
   window.StoryBridgeGameEffects = {
-    create: function () {
+    create: function (onFinished) {
       var $ = function (id) { return document.getElementById(id); };
       var sound = $("game-sound");
       var narration = $("game-narration");
@@ -17,6 +17,7 @@
       var noticeText = "";
       var previous = null;
       var celebrationNumber = 0;
+      var feedbackNumber = 0;
       var pendingWinner = "";
       var Context = window.AudioContext || window.webkitAudioContext;
       var canSpeak = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
@@ -85,7 +86,7 @@
         try {
           var notes = {
             roll: [220, 330, 260], card: [523, 659, 784],
-            correct: [659, 784, 1047], winner: [523, 659, 784, 1047],
+            correct: [659, 784, 1047], wrong: [330, 220], winner: [523, 659, 784, 1047],
           }[kind];
           notes.forEach(function (frequency, index) {
             var oscillator = audio.createOscillator();
@@ -166,8 +167,9 @@
         if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
           for (var index = 0; index < 18; index++) {
             var piece = document.createElement("span");
-            piece.style.left = (5 + index * 37 % 90) + "%";
-            piece.style.setProperty("--drift", (index % 2 ? 60 : -60) + "px");
+            var angle = index * Math.PI * 2 / 18;
+            piece.style.setProperty("--burst-x", Math.round(Math.cos(angle) * 240) + "px");
+            piece.style.setProperty("--burst-y", Math.round(Math.sin(angle) * 240) + "px");
             piece.style.setProperty("--delay", (index % 5 * 0.06) + "s");
             piece.style.background = ["#ffe28a", "#8dffb4", "#d8b4ff", "#75e9ff"][index % 4];
             confetti.appendChild(piece);
@@ -177,7 +179,18 @@
         chime(kind);
         window.setTimeout(function () {
           if (number === celebrationNumber) celebration.classList.add("hidden");
+          if (number === celebrationNumber && kind === "winner" && onFinished) onFinished(text);
         }, kind === "winner" ? 4200 : 2400);
+      }
+
+      function incorrect(text) {
+        var number = ++feedbackNumber;
+        $("game-feedback-text").textContent = text;
+        $("game-feedback").classList.remove("hidden");
+        chime("wrong");
+        window.setTimeout(function () {
+          if (number === feedbackNumber) $("game-feedback").classList.add("hidden");
+        }, 4200);
       }
 
       function reset() {
@@ -189,6 +202,8 @@
         if (volume) volume.gain.value = 0;
         celebrationNumber++;
         celebration.classList.add("hidden");
+        feedbackNumber++;
+        $("game-feedback").classList.add("hidden");
         controls();
       }
       document.addEventListener("visibilitychange", function () {
@@ -219,20 +234,28 @@
           atmosphere.dataset.palette = state.theme.palette;
           var move = state.lastMove;
           var moveNumber = move && move.number || 0;
-          if (previous) {
-            if (state.phase === "finished" && previous.phase !== "finished") {
-              var winnerText = state.players[state.winner].name + " wins the adventure!";
-              if (move && move.kind === "card" && move.event) pendingWinner = winnerText;
-              else celebrate(winnerText, "winner");
-            } else if (previous.phase === "challenge" && state.phase === "roll" &&
+          var answer = state.lastAnswer;
+          if (state.phase === "finished" && (!previous || previous.phase !== "finished")) {
+            var winnerText = state.players[state.winner].name + " wins the adventure!";
+            if (move && move.kind === "card" && move.event) pendingWinner = winnerText;
+            else celebrate(winnerText, "winner");
+          }
+          if (previous && state.phase !== "finished") {
+            if (answer && answer.number > previous.answerNumber && state.players[answer.slot]) {
+              if (answer.correct) celebrate("Great answer, " + state.players[answer.slot].name + "! +2 points", "correct");
+              else incorrect("Not quite, " + state.players[answer.slot].name + ". Try the next challenge!");
+            } else if (!answer && previous.phase === "challenge" && ["roll", "offer"].indexOf(state.phase) !== -1 &&
                 move && move.kind === "challenge" && moveNumber === previous.moveNumber &&
                 state.players[previous.turn].points === previous.points[previous.turn] + 2) {
               celebrate("Great answer, " + state.players[previous.turn].name + "! +2 points", "correct");
+            } else if (!answer && previous.phase === "challenge" && ["roll", "offer"].indexOf(state.phase) !== -1 &&
+                move && move.kind === "challenge" && moveNumber === previous.moveNumber) {
+              incorrect("Not quite, " + state.players[previous.turn].name + ". Try the next challenge!");
             }
-            if (moveNumber > previous.moveNumber && move.roll && move.slot !== slot) chime("roll");
           }
           previous = { phase: state.phase, turn: state.turn, moveNumber: moveNumber,
-            points: state.players.map(function (player) { return player.points; }) };
+            points: state.players.map(function (player) { return player.points; }),
+            answerNumber: answer && answer.number || 0 };
         },
         reset: reset,
       };

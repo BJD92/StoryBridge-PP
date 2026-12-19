@@ -28,9 +28,11 @@ function player(client, legacy = false, holdReveal = false, holdSteps = false, r
   const values = new Map([["storybridge.game-connection." + token, connection], ["storybridge.code-player", playerValue]]);
   const sessionValues = new Map([["storybridge.code-player", playerValue]]);
   function makeElement(id = "") {
-    const classes = new Set(["game-content", "game-retry", "game-join", "game-challenge-reopen"].includes(id) ? ["hidden"] : []);
+    const classes = new Set(["game-content", "game-retry", "game-join", "game-challenge-reopen",
+      "game-celebration", "game-feedback", "game-card-complete"].includes(id) ? ["hidden"] : []);
     return {
       children: [], textContent: "", disabled: false, dataset: {},
+      getBoundingClientRect() { return { top: 0, left: 0, right: 100, height: 60 }; },
       firstElementChild: { setAttribute(key, value) { this[key] = value; } },
       style: { setProperty(key, value) { this[key] = value; }, removeProperty(key) { delete this[key]; } },
       classList: {
@@ -70,6 +72,7 @@ function player(client, legacy = false, holdReveal = false, holdSteps = false, r
       observe(target) { window.resizeTarget = target; }
     },
     addEventListener() {},
+    requestAnimationFrame(fn) { fn(); },
     setInterval(fn, delay) { if (delay === 3000) window.poll = fn; else window.turnTick = fn; },
     steps: [],
     effectTimers: [],
@@ -81,10 +84,22 @@ function player(client, legacy = false, holdReveal = false, holdSteps = false, r
     },
   };
   Object.assign(window, media);
-  const document = { hidden: false, getElementById: element, createElement: () => makeElement(), addEventListener() {} };
+  const document = { hidden: false, getElementById: element, querySelector: element,
+    createElement: () => makeElement(), addEventListener() {} };
   const context = { window, document, URLSearchParams, console, Date: class extends Date { static now() { return clock.now; } } };
   vm.runInNewContext(common, context);
-  Object.assign(window.StoryBridge, { getClient: () => client, makeToken: () => "ef".repeat(32),
+  let noticeVersion = 0;
+  const fixtureClient = Object.assign({}, client, { async rpc(name, args) {
+    const result = await client.rpc(name, args);
+    if (name === "game_player_notice" && !result.error && result.data && result.data.state &&
+        (!result.data.state.noticeVisibility || result.data.state.noticeVisibility.key !== args.p_key ||
+          result.data.state.noticeVisibility.open !== args.p_open)) {
+      return { data: { ...result.data, revision: result.data.revision + 1,
+        state: { ...result.data.state, noticeVisibility: { key: args.p_key, open: args.p_open, version: ++noticeVersion } } } };
+    }
+    return result;
+  } });
+  Object.assign(window.StoryBridge, { getClient: () => fixtureClient, makeToken: () => "ef".repeat(32),
     edgeErrorMessage: async () => "Action failed" });
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "game-board.js"), "utf8"), context);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "game-effects.js"), "utf8"), context);
@@ -218,6 +233,7 @@ test("narration reads revealed cards once, can replay, and stops when the dialog
   app.element("game-read-aloud").click();
   assert.equal(spoken.length, 3);
   app.element("game-notice-close").click();
+  await tick();
   assert.ok(cancellations >= 3);
   assert.equal(app.element("game-read-aloud").disabled, true);
   app.element("game-narration").click();
@@ -310,7 +326,9 @@ test("a card that wins celebrates after the card closes, while incorrect answers
   state.state.phase = "roll";
   state.state.challenge = null;
   await app.window.poll();
-  assert.equal(app.window.effectTimers.length, 0);
+  assert.equal(app.window.effectTimers.length, 1);
+  assert.equal(app.element("game-feedback").classList.contains("hidden"), false);
+  assert.equal(app.element("game-celebration").classList.contains("hidden"), true);
   state = structuredClone(state);
   state.revision++;
   state.state.phase = "finished";
@@ -318,11 +336,89 @@ test("a card that wins celebrates after the card closes, while incorrect answers
   state.state.lastMove = { number: 2, slot: 0, position: 20, kind: "card", event: "A magical shortcut!" };
   await app.window.poll();
   assert.equal(app.element("game-notice").open, true);
-  assert.equal(app.window.effectTimers.length, 0);
+  assert.equal(app.window.effectTimers.length, 1);
   app.element("game-notice-close").click();
+  await tick();
   assert.equal(app.element("game-celebration-text").textContent, "Ada wins the adventure!");
 });
 
+test("wrong answers notify all observers once, and the winner gets a game-over dialog after fireworks", async () => {
+  let state = snapshot();
+  const app = player({ async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; } });
+  await tick();
+  state = structuredClone(state);
+  state.revision++;
+  state.state.lastAnswer = { number: 1, slot: 1, correct: false };
+  state.state.lastMove = { number: 1, slot: 1, position: 3, kind: "challenge" };
+  state.state.players[1].position = 3;
+  await app.window.poll();
+  assert.match(app.element("game-feedback-text").textContent, /Not quite, Pip/);
+  assert.equal(app.element("game-feedback").classList.contains("hidden"), false);
+  assert.equal(app.element("game-celebration").classList.contains("hidden"), true);
+  await app.window.poll();
+  assert.equal(app.window.effectTimers.length, 1);
+  state = structuredClone(state);
+  state.revision++;
+  state.state.phase = "finished";
+  state.state.winner = 0;
+  state.state.lastMove = { number: 2, slot: 0, position: 20 };
+  state.state.players[0].position = 20;
+  await app.window.poll();
+  assert.equal(app.element("game-confetti").children.length, 18);
+  assert.equal(app.element("game-over").open, undefined);
+  app.window.effectTimers.shift()();
+  assert.equal(app.element("game-celebration").classList.contains("hidden"), false);
+  app.window.effectTimers.shift()();
+  assert.equal(app.element("game-over").open, true);
+  assert.equal(app.element("game-over-text").textContent, "Ada wins the adventure!");
+  app.element("game-over-return").click();
+  assert.equal(app.window.location.href, "story.html?join=1");
+  assert.equal(app.values.has("storybridge.code-player"), false);
+  assert.equal(app.sessionValues.has("storybridge.code-player"), false);
+  assert.equal(app.values.has("storybridge.game-connection." + token), false);
+});
+
+test("a failed shared close keeps the challenge available and reports the error until retry succeeds", async () => {
+  const state = snapshot();
+  state.state.phase = "challenge";
+  state.state.challenge = { text: "What is 3 + 4?", answers: ["7", "6"] };
+  state.state.lastMove = { number: 1, slot: 0, position: 3, kind: "challenge" };
+  let fail = true;
+  const app = player({ async rpc(name) {
+    if (name === "game_player_notice" && fail) return { error: { message: "Offline" } };
+    return { data: name === "game_player_art" ? "/9j/2Q==" : state };
+  } });
+  await tick();
+  app.element("game-notice-close").click();
+  await tick();
+  assert.equal(app.element("game-notice").open, true);
+  assert.match(app.element("game-status").textContent, /Couldn't close the dialog for everyone/);
+  fail = false;
+  app.element("game-notice-close").click();
+  await tick();
+  assert.equal(app.element("game-notice").open, false);
+  assert.equal(app.element("game-status").textContent, "");
+});
+
+test("character rings match all the colours on a shared stone and update when someone moves away", async () => {
+  let state = snapshot();
+  state.state.tokenSet = "children-v1";
+  state.state.tokenSlots = [3, 7];
+  state.state.players.forEach(person => { person.position = 3; });
+  const app = player({ async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; } });
+  await tick();
+  const colours = [0, 1].map(slot => app.window.StoryBridgeBoard.pieceColour(slot, state.state));
+  assert.notEqual(colours[0], colours[1]);
+  const marker = app.element("game-stones").children[2].children[0];
+  assert.match(marker.className, /has-player-colours/);
+  assert.equal(marker.style["--game-stone-colours"], `${colours[0]} 0deg 180deg, ${colours[1]} 180deg 360deg`);
+  assert.equal(app.element("game-own-player-token").children[0].style["--game-piece-colour"], colours[0]);
+  state = structuredClone(state);
+  state.revision++;
+  state.state.players[1].position = 4;
+  await app.window.poll();
+  assert.equal(app.element("game-stones").children[2].children[0].style["--game-stone-colours"], `${colours[0]} 0deg 360deg`);
+});
 test("fixed tokens stay consistent on the board and scoreboard without loading character art", async () => {
   for (const [set, expected] of [["children-v1", ["🪁", "🐵"]], ["adult-v1", ["🗝️", "🐺"]]]) {
     const state = snapshot();
@@ -701,8 +797,10 @@ test("observers can close and reopen a challenge but cannot answer it", async ()
   assert.equal(app.element("game-notice").open, true);
   assert.ok(app.element("game-notice-answers").children.every(button => button.disabled));
   app.element("game-notice-close").click();
+  await tick();
   assert.equal(app.element("game-notice").open, false);
   app.element("game-challenge-reopen").click();
+  await tick();
   assert.equal(app.element("game-notice").open, true);
 });
 
@@ -744,6 +842,111 @@ test("only the landing player can draw a pending card and all players see its re
   assert.equal(observer.element("game-notice-text").textContent, revealed.state.lastMove.event);
 });
 
+test("the card cloud, owner completion and advance offer keep the next player's controls locked", async () => {
+  let state = snapshot();
+  state.state.phase = "card";
+  state.state.pendingCard = 0;
+  state.state.players[0].points = 4;
+  state.state.lastMove = { number: 1, slot: 0, position: 3, kind: "card", event: null };
+  const actions = [];
+  async function rpcFor(slot, name, args) {
+    if (name === "game_player_art") return { data: "/9j/2Q==" };
+    if (name === "game_player_notice") {
+      state = structuredClone(state);
+      state.revision++;
+      state.state.noticeVisibility = { key: args.p_key, open: args.p_open, version: state.revision };
+    }
+    return { data: { ...state, slot } };
+  }
+  const owner = player({
+    async rpc(name, args) { return rpcFor(0, name, args); },
+    functions: { async invoke(_name, args) {
+      actions.push(args.body.action.type);
+      state = structuredClone(state);
+      state.revision++;
+      if (args.body.action.type === "draw_card") {
+        delete state.state.pendingCard;
+        state.state.cardRevealed = true;
+        state.state.players[0].points = 6;
+        state.state.lastMove = { number: 2, slot: 0, position: 3, kind: "card", event: "A gift! Gain 2 points." };
+        state.state.lastEvent = state.state.lastMove.event;
+      } else if (args.body.action.type === "complete_card") {
+        delete state.state.cardRevealed;
+        state.state.phase = "offer";
+        state.state.noticeVisibility = { key: "card:2", open: false, version: state.revision };
+      } else {
+        assert.equal(args.body.action.type, "end_turn");
+        state.state.phase = "roll";
+        state.state.turn = 1;
+      }
+      return { data: state };
+    } },
+  });
+  const observer = player({
+    async rpc(name, args) { return rpcFor(1, name, args); },
+  });
+  await tick();
+  assert.equal(owner.element("game-card-cloud").classList.contains("hidden"), false);
+  assert.equal(observer.element("game-card-cloud").classList.contains("hidden"), true);
+  owner.element("game-card-deck").click();
+  await tick();
+  await observer.window.poll();
+  assert.equal(owner.element("game-card-cloud").classList.contains("hidden"), true);
+  assert.equal(owner.element("game-card-complete").textContent, "Complete card");
+  assert.equal(owner.element("game-card-complete").classList.contains("hidden"), false);
+  assert.equal(observer.element("game-notice-close").textContent, "Close");
+  observer.element("game-notice-close").click();
+  await tick();
+  await owner.window.poll();
+  assert.equal(owner.element("game-notice").open, false);
+  assert.equal(state.state.turn, 0);
+  assert.equal(observer.element("game-roll").disabled, true);
+  owner.element("game-challenge-reopen").click();
+  await tick();
+  await observer.window.poll();
+  assert.equal(observer.element("game-notice").open, true);
+  owner.element("game-card-complete").click();
+  await tick();
+  assert.equal(owner.element("game-notice").open, false);
+  assert.equal(owner.element("game-boost-cloud").classList.contains("hidden"), false);
+  assert.equal(owner.element("game-boost").disabled, false);
+  assert.equal(owner.element("game-roll").disabled, true);
+  assert.equal(owner.element("game-end-turn").classList.contains("hidden"), false);
+  owner.element("game-end-turn").click();
+  await tick();
+  assert.deepEqual(actions, ["draw_card", "complete_card", "end_turn"]);
+  assert.equal(state.state.turn, 1);
+  assert.equal(state.state.players[0].points, 6);
+  assert.equal(owner.element("game-boost-cloud").classList.contains("hidden"), true);
+});
+
+test("an observer sees the named dice roll before movement, even if a card has already been drawn", async () => {
+  let state = snapshot();
+  state.slot = 1;
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  }, false, true);
+  await tick();
+  state = structuredClone(state);
+  state.revision = 2;
+  state.state.phase = "card";
+  state.state.cardRevealed = true;
+  state.state.players[0].position = 3;
+  state.state.lastRoll = { number: 1, slot: 0, roll: 3 };
+  state.state.lastMove = { number: 2, slot: 0, from: 0, landed: 3, position: 3,
+    roll: null, kind: "card", event: "A gift!" };
+  state.state.lastEvent = "A gift!";
+  await app.window.poll();
+  assert.equal(app.element("game-dice-overlay").classList.contains("hidden"), false);
+  assert.equal(app.element("game-dice-text").textContent, "Ada rolled a 3!");
+  assert.equal(app.element("game-notice").open, undefined);
+  app.window.finishReveal();
+  await tick();
+  assert.equal(app.element("game-dice-overlay").classList.contains("hidden"), true);
+  assert.equal(app.element("game-notice-text").textContent, "A gift!");
+  await app.window.poll();
+  assert.equal(app.element("game-dice-overlay").classList.contains("hidden"), true);
+});
 test("a failed card draw keeps the deck available to retry without opening a card", async () => {
   const pending = snapshot();
   pending.state.phase = "card";
@@ -971,9 +1174,14 @@ test("only the saved host player receives a return-to-studio control", () => {
   assert.ok(start >= 0 && end > start);
   function run(host, savedToken) {
     const values = new Map([["storybridge.host-player", "session"]]);
-    const back = { hidden: true, classList: { remove() { back.hidden = false; } }, addEventListener(_name, fn) { back.click = fn; } };
+    function link() {
+      const item = { hidden: true, classList: { remove() { item.hidden = false; } },
+        addEventListener(_name, fn) { item.click = fn; } };
+      return item;
+    }
+    const back = link(), finishedBack = link();
     const context = {
-      token, $: () => back, document: { addEventListener() {} }, console,
+      token, $: id => id === "game-over-host" ? finishedBack : back, document: { addEventListener() {} }, console,
       window: {
         sessionStorage: { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) },
         localStorage: { getItem: () => JSON.stringify([{ host, token: savedToken }]), setItem() {} },
@@ -981,14 +1189,17 @@ test("only the saved host player receives a return-to-studio control", () => {
     };
     vm.runInNewContext(source.slice(start, end) + "\nthis.enableHostReturn = enableHostReturn;", context);
     context.enableHostReturn();
-    return { back, values };
+    return { back, finishedBack, values };
   }
   assert.equal(run(false, token).back.hidden, true);
   assert.equal(run(true, "ff".repeat(32)).back.hidden, true);
+  assert.equal(run(false, token).finishedBack.hidden, true);
   const host = run(true, token);
   assert.equal(host.back.hidden, false);
   assert.equal(host.back.href, "game-host.html?session=session");
-  host.back.click({});
+  assert.equal(host.finishedBack.href, host.back.href);
+  assert.equal(host.finishedBack.hidden, false);
+  host.finishedBack.click({});
   assert.equal(host.values.get("storybridge.host-return"), "session");
   assert.equal(host.values.has("storybridge.host-player"), false);
 });

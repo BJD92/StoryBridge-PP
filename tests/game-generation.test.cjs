@@ -12,12 +12,14 @@ function content(stone = "leaf", palette = "forest") {
       scene: `At gate ${index + 1}, the blue key opens the lock.`,
       question: `Which key opens gate ${index + 1}?`, answers: ["Gold", "Blue", "Green"], correctIndex: 1,
     })),
-    effects: ["A breeze helps you.", "A root crosses the path.", "A friend shares a gift.", "A gust scatters a token."],
+    effects: ["A breeze helps you.", "A root crosses the path.", "A friend shares a gift.", "A gust scatters a token.",
+      "A secret trail leads to a landmark.", "A friendly guide shows a hidden route."],
   };
 }
 
 async function setup(options = {}) {
   const { createGenerationHandler } = await import("../supabase/functions/game-ai/generation-handler.mjs");
+  const { createChallengePuzzles } = await import("../supabase/functions/game-ai/challenge-puzzles.mjs");
   const calls = [];
   let moderationCount = 0;
   let imageCount = 0;
@@ -25,11 +27,13 @@ async function setup(options = {}) {
   const handler = createGenerationHandler({
     url: "https://example.test", anonKey: "public", serviceKey: "private",
     openAIKey: "test-key",
+    createPuzzles: (audience, difficulty) => createChallengePuzzles(audience, difficulty, () => 0),
     fetchImpl: async (url, request) => {
       calls.push({ url, request });
       if (url.endsWith("/auth/v1/user")) return options.unauthorised ?
         Response.json({}, { status: 401 }) : Response.json({ id: userId });
       if (url.endsWith("/game_map_context")) return Response.json({ title: "Forest Quest", palette: "forest", landscape: "A woodland map" });
+      if (url.endsWith("/game_generation_board")) return Response.json(options.boardSize === undefined ? 100 : options.boardSize);
       if (url.includes("/rest/v1/rpc/")) return new Response(null, { status: 204 });
       if (url.endsWith("/moderations")) {
         moderationCount++;
@@ -70,9 +74,14 @@ test("game preparation creates themed cards and a map only after safety checks",
   const saved = JSON.parse(store.request.body);
   assert.equal(saved.p_parent_id, userId);
   assert.equal(saved.p_theme.characters, undefined);
-  assert.equal(saved.p_cards.length, 20);
-  assert.equal(saved.p_cards[0].correctIndex, 1);
-  assert.equal(saved.p_cards[0].text, "At gate 1, the blue key opens the lock.\n\nWhich key opens gate 1?");
+  assert.equal(saved.p_cards.length, 22);
+  assert.deepEqual(saved.p_cards.slice(20).map(card => card.type), ["jump", "jump"]);
+  assert.notEqual(saved.p_cards[20].stone, saved.p_cards[21].stone);
+  assert.ok(saved.p_cards.slice(20).every(card => card.stone > 0 && card.stone < 100));
+  assert.equal(saved.p_cards[0].correctIndex, 0);
+  assert.equal(saved.p_cards[0].answers[0], "6");
+  assert.match(saved.p_cards[0].text, /There are 8 lanterns. 2 go out/);
+  assert.doesNotMatch(saved.p_cards[0].text, /Which key opens/);
   assert.match(saved.p_cards[16].text, /Move forward 2 stones/);
   assert.equal(saved.p_map_base64, "/9j/2Q==");
   assert.equal(saved.p_stone_base64, "/9j/2Q==");
@@ -85,18 +94,18 @@ test("game preparation creates themed cards and a map only after safety checks",
   const textRequest = JSON.parse(calls.find(call => call.url.endsWith("/chat/completions")).request.body);
   assert.equal(textRequest.response_format.type, "json_schema");
   assert.equal(textRequest.response_format.json_schema.strict, true);
-  assert.equal(textRequest.response_format.json_schema.schema.properties.effects.minItems, 4);
+  assert.equal(textRequest.response_format.json_schema.schema.properties.effects.minItems, 6);
   assert.equal(textRequest.response_format.json_schema.schema.properties.challenges.minItems, 16);
   assert.equal(textRequest.response_format.json_schema.schema.properties.theme.properties.characters, undefined);
   assert.match(textRequest.messages[1].content, /include every clue needed/);
   assert.match(textRequest.messages[1].content, /story event descriptions/);
 });
 
-test("missing scenes and repeated questions are rejected before generating images", async () => {
+test("missing and repeated scenes are rejected before generating images", async () => {
   const missing = content();
   missing.challenges[0].scene = " ";
   const duplicate = content();
-  duplicate.challenges[1].question = "  WHICH KEY OPENS GATE 1?  ";
+  duplicate.challenges[1].scene = "  AT GATE 1, THE BLUE KEY OPENS THE LOCK.  ";
   for (const invalid of [missing, duplicate]) {
     const { calls, call } = await setup({ content: invalid });
     assert.equal((await call()).status, 502);
@@ -105,15 +114,14 @@ test("missing scenes and repeated questions are rejected before generating image
   }
 });
 
-test("the scene and question fit the existing 400-character card limit", async () => {
+test("the scene and checked puzzle fit the existing 400-character card limit", async () => {
   const valid = content();
   valid.challenges[0].scene = "a".repeat(240);
-  valid.challenges[0].question = "b".repeat(158);
   const prepared = await setup({ content: valid });
   assert.equal((await prepared.call()).status, 200);
   const saved = JSON.parse(prepared.calls.find(item => item.url.endsWith("/game_store_generated_tokens")).request.body);
-  assert.equal(saved.p_cards[0].text.length, 400);
-  valid.challenges[0].question += "b";
+  assert.ok(saved.p_cards.every(card => card.text.length <= 400));
+  valid.challenges[0].scene += "b";
   const invalid = await setup({ content: valid });
   assert.equal((await invalid.call()).status, 502);
   assert.equal(invalid.calls.some(item => item.url.endsWith("/images/generations")), false);
@@ -121,7 +129,7 @@ test("the scene and question fit the existing 400-character card limit", async (
 
 test("invalid AI response shapes are retried before any images are generated", async () => {
   const invalid = content();
-  invalid.effects = [{ text: "A breeze helps you." }, "A root", "A gift", "A gust"];
+  invalid.effects[0] = { text: "A breeze helps you." };
   const { calls, call } = await setup({ contents: [invalid, content()] });
   assert.equal((await call()).status, 200);
   assert.equal(calls.filter(item => item.url.endsWith("/chat/completions")).length, 2);
@@ -161,9 +169,9 @@ test("unsafe or unavailable safety checks stop generation and release the lock",
   }
 });
 
-test("invalid AI challenges and unauthorised hosts cannot create a map", async () => {
+test("invalid AI scenes and unauthorised hosts cannot create a map", async () => {
   const bad = content();
-  bad.challenges[0].answers = ["Same", "same", "Other"];
+  bad.challenges[0].scene = 7;
   for (const options of [{ content: bad }, { unauthorised: true }]) {
     const { calls, call } = await setup(options);
     const response = await call();

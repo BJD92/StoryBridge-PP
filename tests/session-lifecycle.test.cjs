@@ -61,6 +61,12 @@ test("authoritative Story and Game session lifecycles", {
   const upgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "session-lifecycle-upgrade.sql"), "utf8");
   await db.exec(upgrade);
   await db.exec(upgrade);
+  const turnUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-turn-flow-upgrade.sql"), "utf8");
+  await db.exec(turnUpgrade);
+  await db.exec(turnUpgrade);
+  const feedbackUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-feedback-upgrade.sql"), "utf8");
+  await db.exec(feedbackUpgrade);
+  await db.exec(feedbackUpgrade);
   const owner = crypto.randomUUID(), other = crypto.randomUUID();
   await db.query("insert into auth.users(id) values($1),($2)", [owner, other]);
   const token = () => crypto.randomBytes(32).toString("hex");
@@ -71,9 +77,9 @@ test("authoritative Story and Game session lifecycles", {
     await db.exec(`set role ${role}`);
   }
   async function one(sql, args = []) { return (await db.query(sql, args)).rows[0]; }
-  async function game() {
+  async function game(user = owner) {
     const tokens = [token(), token()];
-    await identity("authenticated", owner);
+    await identity("authenticated", user);
     const id = (await one("select public.game_create(20,$1::jsonb,array[3,6]) as id",
       [JSON.stringify(tokens.map((value, slot) => ({ name: `Player ${slot + 1}`, token_hash: hash(value) })))] )).id;
     await db.exec("reset role");
@@ -86,12 +92,12 @@ test("authoritative Story and Game session lifecycles", {
     await one("insert into public.game_assets(session_id,map_image,stone_image) values($1,decode('ffd8aabbffd9','hex'),decode('ffd8ccddffd9','hex'))", [id]);
     return { id, tokens, state };
   }
-  async function story() {
+  async function story(user = owner) {
     await db.exec("reset role");
     const id = crypto.randomUUID(), value = token();
     await one(`insert into public.adventure_sessions(id,parent_id,child_token_hash,hero,concept,tone,generated_story)
       values($1,$2,$3,'River','A forest','wonder',$4::jsonb)`,
-    [id, owner, hash(value), JSON.stringify({ chapters: [{ title: "Forest", scene: "A path", choices: ["Left", "Right"] }] })]);
+    [id, user, hash(value), JSON.stringify({ chapters: [{ title: "Forest", scene: "A path", choices: ["Left", "Right"] }] })]);
     await one("insert into public.adventure_participants(session_id,slot,label,child_token_hash) values($1,0,'River',$2)", [id, hash(value)]);
     return { id, token: value };
   }
@@ -101,6 +107,131 @@ test("authoritative Story and Game session lifecycles", {
       [id, slot, hash(value), hash(code), "a".repeat(160), "b".repeat(24)])).result;
   }
 
+  await t.test("any connected player can close and reopen shared dialogs without completing the active turn", async () => {
+    const g = await game(), connections = [token(), token()];
+    delete g.state.pendingCard;
+    delete g.state.turnReadyAt;
+    g.state.cardRevealed = true;
+    g.state.lastMove = { number: 1, slot: 0, position: 3, kind: "card", event: "A gift" };
+    await one("update public.game_sessions set state=$2::jsonb where id=$1", [g.id, JSON.stringify(g.state)]);
+    await identity("anon");
+    const closed = (await one("select public.game_player_notice($1,$2,'card:1',false) as result",
+      [g.tokens[1], connections[1]])).result;
+    assert.equal(closed.state.noticeVisibility.open, false);
+    assert.equal(closed.state.cardRevealed, true);
+    assert.equal(closed.state.turn, 0);
+    assert.deepEqual(closed.state.players, g.state.players);
+    const ownerView = (await one("select public.game_player_snapshot($1,$2) as result", [g.tokens[0], connections[0]])).result;
+    assert.deepEqual(ownerView.state.noticeVisibility, closed.state.noticeVisibility);
+    const reopened = (await one("select public.game_player_notice($1,$2,'card:1',true) as result",
+      [g.tokens[1], connections[1]])).result;
+    assert.equal(reopened.revision, closed.revision + 1);
+    assert.equal(reopened.state.noticeVisibility.open, true);
+    await assert.rejects(() => one("select public.game_player_notice($1,$2,'card:0',false)", [g.tokens[1], connections[1]]), /no longer current/);
+    await assert.rejects(() => one("select public.game_player_notice($1,$2,'card:1',false)", [token(), connections[1]]), /link not found/);
+    await assert.rejects(() => one("select public.game_change_notice($1,'card:1',false)", [g.id]), /permission denied/);
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.game_host_notice($1,'card:1',false)", [g.id]), /unavailable/);
+    await identity("authenticated", owner);
+    const hostClosed = (await one("select public.game_host_notice($1,'card:1',false) as result", [g.id])).result;
+    assert.equal(hostClosed.noticeVisibility.open, false);
+    await db.exec("reset role");
+    g.state.phase = "challenge";
+    delete g.state.cardRevealed;
+    g.state.lastMove = { number: 2, slot: 0, position: 3, kind: "challenge" };
+    g.state.challenge = { text: "What is 4 + 3?", answers: ["7", "6", "8"], correctIndex: 0 };
+    await one("update public.game_sessions set state=$2::jsonb where id=$1", [g.id, JSON.stringify(g.state)]);
+    await identity("anon");
+    const questionClosed = (await one("select public.game_player_notice($1,$2,'challenge:2',false) as result",
+      [g.tokens[1], connections[1]])).result;
+    assert.equal(questionClosed.state.phase, "challenge");
+    assert.equal(questionClosed.state.challenge.correctIndex, undefined);
+    assert.equal(questionClosed.state.turn, 0);
+  });
+
+  await t.test("generation uses the verified owner's board and saves 22 cards without widening public access", async () => {
+    const g = await game(), job = crypto.randomUUID();
+    await one("update public.game_sessions set state=jsonb_set(state,'{phase}','\"setup\"'::jsonb) where id=$1", [g.id]);
+    await identity("service_role");
+    await one("select public.game_claim_generation($1,$2,$3)", [g.id, owner, job]);
+    assert.equal((await one("select public.game_generation_board($1,$2,$3) as size", [g.id, owner, job])).size, 20);
+    await assert.rejects(() => one("select public.game_generation_board($1,$2,$3)", [g.id, other, job]), /expired/);
+    const cards = Array.from({ length: 22 }, () => ({ type: "points", text: "A gift", amount: 2 }));
+    await one("select public.game_store_generated_tokens($1,$2,$3,$4::jsonb,$5::jsonb,$6,$6)",
+      [g.id, owner, job, JSON.stringify({ ...g.state.theme, landscape: "A map" }), JSON.stringify(cards), "/9j/2Q=="]);
+    await db.exec("reset role");
+    assert.equal((await one("select jsonb_array_length(cards) as count from public.game_sessions where id=$1", [g.id])).count, 22);
+    await identity("service_role");
+    await assert.rejects(() => one("select public.game_store_generated($1,$2,$3,$4::jsonb,$5::jsonb,$6,$6)",
+      [g.id, owner, job, JSON.stringify(g.state.theme), JSON.stringify([...cards, cards[0]]), "/9j/2Q=="]), /Invalid generated cards/);
+    await identity("anon");
+    await assert.rejects(() => one("select public.game_generation_board($1,$2,$3)", [g.id, owner, job]), /permission denied/);
+  });
+
+  await t.test("creating games replaces only this host's unsaved games and rejects duplicate characters before replacement", async () => {
+    const ownSave = await game();
+    await identity("authenticated", owner);
+    await one("select public.game_save_close($1)", [ownSave.id]);
+    const ownActive = await game(), otherSave = await game(other);
+    await identity("authenticated", other);
+    await one("select public.game_save_close($1)", [otherSave.id]);
+    const otherActive = await game(other), ownStory = await story(), otherStory = await story(other);
+    await db.exec("reset role");
+    const protectedIds = [ownSave.id, otherSave.id, otherActive.id];
+    const before = (await db.query("select id,state,cards,saved_until,ended,revision from public.game_sessions where id=any($1::uuid[]) order by id",
+      [protectedIds])).rows;
+    const people = [0, 1].map(slot => ({ name: "Player " + slot, token_hash: hash(token()), token_index: slot }));
+    await identity("authenticated", owner);
+    await assert.rejects(() => one("select public.game_create_token_configured(100,$1::jsonb,array[1,4,7,10,13,16],array[2,5,8,11,14,17],$2,'children','medium')",
+      [JSON.stringify(people.map(player => ({ ...player, token_index: 0 }))), crypto.randomUUID()]), /different token/);
+    assert.equal((await one("select ended from public.game_sessions where id=$1", [ownActive.id])).ended, false);
+    await one("select public.game_create(20,$1::jsonb,array[3,6])", [JSON.stringify(people)]);
+    assert.equal((await one("select ended from public.game_sessions where id=$1", [ownActive.id])).ended, true);
+    await one("select public.game_create_token_configured(100,$1::jsonb,array[1,4,7,10,13,16],array[2,5,8,11,14,17],$2,'children','medium')",
+      [JSON.stringify(people), crypto.randomUUID()]);
+    await db.exec("reset role");
+    assert.deepEqual((await db.query("select id,state,cards,saved_until,ended,revision from public.game_sessions where id=any($1::uuid[]) order by id",
+      [protectedIds])).rows, before);
+    assert.equal((await one("select count(*)::int as count from public.adventure_sessions where id=any($1::uuid[]) and not ended",
+      [[ownStory.id, otherStory.id]])).count, 2);
+  });
+  await t.test("starting chooses across player slots once and refuses to restart an active game", async () => {
+    const g = await game(), selected = new Set();
+    for (const seed of Array.from({ length: 21 }, (_, index) => (index - 10) / 10)) {
+      await db.exec("reset role");
+      await one("update public.game_sessions set state=jsonb_set(state,'{phase}','\"setup\"'::jsonb),cards=$2::jsonb where id=$1",
+        [g.id, JSON.stringify(Array.from({ length: 6 }, () => ({ type: "points", text: "Gift", amount: 2 })))]);
+      await one("select setseed($1)", [seed]);
+      await identity("authenticated", owner);
+      await one("select public.game_start($1)", [g.id]);
+      const after = (await one("select state,revision from public.game_sessions where id=$1", [g.id]));
+      assert.equal(after.state.phase, "roll");
+      assert.match(after.state.lastEvent, new RegExp(after.state.players[after.state.turn].name));
+      selected.add(after.state.turn);
+      await assert.rejects(() => one("select public.game_start($1)", [g.id]), /before starting/);
+      assert.deepEqual((await one("select state,revision from public.game_sessions where id=$1", [g.id])), after);
+      if (selected.size === 2) break;
+    }
+    assert.deepEqual([...selected].sort(), [0, 1]);
+  });
+
+  await t.test("advance offers survive Save and Close and reactivation and can be skipped by the owner", async () => {
+    const g = await game();
+    g.state.phase = "offer";
+    delete g.state.pendingCard;
+    await db.exec("reset role");
+    await one("update public.game_sessions set state=$2::jsonb where id=$1", [g.id, JSON.stringify(g.state)]);
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.game_save_close($1)", [g.id]), /active, started/);
+    await identity("authenticated", owner);
+    await one("select public.game_save_close($1)", [g.id]);
+    await one("select public.game_reactivate($1)", [g.id]);
+    const resumed = (await one("select state from public.game_sessions where id=$1", [g.id])).state;
+    assert.equal(resumed.phase, "offer");
+    assert.deepEqual(resumed.players, g.state.players);
+    await one("select public.game_host_skip_turn($1)", [g.id]);
+    assert.equal((await one("select state from public.game_sessions where id=$1", [g.id])).state.turn, 1);
+  });
   await t.test("Story codes outlive 30 minutes while real activity, not polling, renews the session", async () => {
     const s = await story();
     const expiry = await issue("story", s.id, s.token);

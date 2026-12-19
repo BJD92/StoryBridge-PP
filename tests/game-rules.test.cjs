@@ -22,8 +22,9 @@ test("separate challenge and card stones draw only their own kind of card", asyn
   const game = newGame(100, ["A", "B"], [1, 4, 7, 10, 13, 16], [2, 5, 8, 11, 14, 17]);
   const cards = [challenge, points(2)];
   const event = playTurn(game, 0, { type: "roll" }, cards, random(0, 0));
-  assert.equal(event.phase, "roll");
-  assert.equal(event.players[0].points, 2);
+  assert.equal(event.phase, "card");
+  assert.equal(event.players[0].points, 0);
+  assert.equal(playTurn(event, 0, { type: "draw_card" }, cards).players[0].points, 2);
   const question = playTurn(game, 0, { type: "roll" }, cards, random(1, 0));
   assert.equal(question.phase, "challenge");
   assert.equal(question.challenge.text, challenge.text);
@@ -44,6 +45,7 @@ test("challenge draws do not repeat until exhausted, including across players an
     assert.deepEqual(game, before);
     seen.push(pending.challenge.text);
     game = playTurn(pending, player, { type: "answer", answer: 1 });
+    if (game.phase === "offer") game = playTurn(game, player, { type: "end_turn" });
   }
   assert.deepEqual(seen, ["One", "Two", "Three", "One", "Two", "Three", "One"]);
   game.players[game.turn].position = 0;
@@ -61,7 +63,9 @@ test("legacy mixed decks preserve events and avoid repeated challenges, includin
   assert.equal(game.challenge.text, "First");
   game = playTurn(game, 0, { type: "answer", answer: 1 });
   game = playTurn(game, 1, { type: "roll" }, cards, random(0, 1));
+  game = playTurn(game, 1, { type: "draw_card" }, cards);
   assert.equal(game.players[1].points, 2);
+  game = playTurn(game, 1, { type: "complete_card" }, cards);
   game.players[0].position = 0;
   game = playTurn(game, 0, { type: "roll" }, cards, random(0, 0, 0));
   assert.equal(game.challenge.text, "Second");
@@ -97,9 +101,9 @@ test("points cards cannot make a balance negative and boosts cost six points", a
   const { newGame, playTurn } = await rules;
   const initial = makeGame(newGame);
   const loss = playTurn(initial, 0, { type: "roll" }, [points(-2)], random(0, 0));
-  assert.equal(loss.players[0].points, 0);
+  assert.equal(playTurn(loss, 0, { type: "draw_card" }, [points(-2)]).players[0].points, 0);
   const gain = playTurn(initial, 0, { type: "roll" }, [points(2)], random(0, 0));
-  assert.equal(gain.players[0].points, 2);
+  assert.equal(playTurn(gain, 0, { type: "draw_card" }, [points(2)]).players[0].points, 2);
   initial.players[0].points = 5;
   assert.throws(() => playTurn(initial, 0, { type: "boost" }), /need 6 points/);
   initial.players[0].points = 6;
@@ -123,9 +127,10 @@ test("dice need an exact finish while a card or boost can pass the finish", asyn
   game.players[0].points = 6;
   assert.equal(playTurn(game, 0, { type: "boost" }).winner, 0);
   game.players[0].position = 17;
-  const cardWin = playTurn(game, 0, { type: "roll" }, [move(2)], random(1, 0));
+  const pendingWin = playTurn(game, 0, { type: "roll" }, [move(2)], random(1, 0));
+  const cardWin = playTurn(pendingWin, 0, { type: "draw_card" }, [move(2)]);
   assert.equal(cardWin.winner, 0);
-  assert.deepEqual(cardWin.lastMove, { number: 1, slot: 0, position: 20, roll: 2, from: 17, landed: 19, kind: "card", event: "Movement card" });
+  assert.deepEqual(cardWin.lastMove, { number: 2, slot: 0, position: 20, roll: null, from: 19, landed: 19, kind: "card", event: "Movement card" });
 });
 
 test("invalid actions and cards cannot change the input state", async () => {
@@ -147,11 +152,13 @@ test("ordinary stones end the turn without drawing a card", async () => {
   assert.deepEqual(next.lastMove, { number: 2, slot: 1, position: 2, roll: 2, from: 0, landed: 2, kind: null, event: null });
 });
 
-test("tapping the deck applies a pending card once and releases the turn", async () => {
+test("drawing a card applies it once and holds the turn until the owner completes it", async () => {
   const { newGame, playTurn, playerView } = await rules;
   const game = makeGame(newGame);
   const cards = [move(2)];
   const pending = playTurn(game, 0, { type: "roll", revealCard: true }, cards, random(0, 0));
+  assert.deepEqual(playTurn(game, 0, { type: "roll", revealCard: false }, cards, random(0, 0)), pending);
+  assert.deepEqual(playTurn(game, 0, { type: "roll" }, cards, random(0, 0)), pending);
   assert.equal(pending.phase, "card");
   assert.equal(pending.turn, 0);
   assert.equal(pending.players[0].position, 1);
@@ -164,15 +171,62 @@ test("tapping the deck applies a pending card once and releases the turn", async
   assert.throws(() => playTurn(pending, 0, { type: "boost" }, cards), /not available/);
   const drawn = playTurn(pending, 0, { type: "draw_card" }, cards);
   assert.equal(drawn.players[0].position, 3);
-  assert.equal(drawn.turn, 1);
-  assert.equal(drawn.phase, "roll");
+  assert.equal(drawn.turn, 0);
+  assert.equal(drawn.phase, "card");
+  assert.equal(drawn.cardRevealed, true);
   assert.equal(drawn.pendingCard, undefined);
   assert.equal(drawn.lastMove.event, "Movement card");
   assert.equal(drawn.lastMove.number, pending.lastMove.number + 1);
-  assert.throws(() => playTurn(drawn, 1, { type: "draw_card" }, cards), /no card/);
+  assert.throws(() => playTurn(drawn, 1, { type: "roll" }, cards), /not your turn/);
+  assert.throws(() => playTurn(drawn, 1, { type: "complete_card" }, cards), /not your turn/);
+  assert.throws(() => playTurn(drawn, 0, { type: "draw_card" }, cards), /no card/);
+  const completed = playTurn(drawn, 0, { type: "complete_card" }, cards);
+  assert.equal(completed.turn, 1);
+  assert.equal(completed.phase, "roll");
+  assert.equal(completed.players[0].position, 3);
+  assert.throws(() => playTurn(completed, 1, { type: "complete_card" }, cards), /no card to complete/);
   assert.equal(pending.players[0].position, 1);
 });
 
+test("the advance offer holds the turn, costs six points once, and can be declined", async () => {
+  const { newGame, playTurn } = await rules;
+  const game = makeGame(newGame);
+  game.players[0].points = 6;
+  const offer = playTurn(game, 0, { type: "roll" }, [], random(1));
+  assert.equal(offer.phase, "offer");
+  assert.equal(offer.turn, 0);
+  assert.equal(offer.players[0].points, 6);
+  assert.throws(() => playTurn(offer, 1, { type: "roll" }, []), /not your turn/);
+  assert.throws(() => playTurn(offer, 0, { type: "roll" }, []), /cannot roll/);
+  const boosted = playTurn(offer, 0, { type: "boost" });
+  assert.equal(boosted.players[0].points, 0);
+  assert.equal(boosted.players[0].position, 4);
+  assert.equal(boosted.turn, 1);
+  const declined = playTurn(offer, 0, { type: "end_turn" });
+  assert.equal(declined.players[0].points, 6);
+  assert.equal(declined.players[0].position, 2);
+  assert.equal(declined.turn, 1);
+  game.players[0].points = 5;
+  assert.equal(playTurn(game, 0, { type: "roll" }, [], random(1)).turn, 1);
+  game.players[0].points = 12;
+  const earlyBoost = playTurn(game, 0, { type: "boost" });
+  assert.equal(playTurn(earlyBoost, 0, { type: "roll" }, [], random(1)).turn, 1);
+});
+
+test("card completion and challenge answers offer an advance only after resolution", async () => {
+  const { newGame, playTurn } = await rules;
+  const game = makeGame(newGame);
+  game.players[0].points = 4;
+  const pending = playTurn(game, 0, { type: "roll", revealCard: true }, [points(2)], random(0, 0));
+  const drawn = playTurn(pending, 0, { type: "draw_card" }, [points(2)]);
+  assert.equal(drawn.phase, "card");
+  assert.throws(() => playTurn(drawn, 0, { type: "boost" }), /not available/);
+  assert.equal(playTurn(drawn, 0, { type: "complete_card" }).phase, "offer");
+  assert.deepEqual(drawn.lastRoll, { number: 1, slot: 0, roll: 1 });
+  const question = playTurn(game, 0, { type: "roll" }, [challenge], random(0, 0));
+  assert.equal(playTurn(question, 0, { type: "answer", answer: 1 }).phase, "offer");
+  assert.equal(playTurn(question, 0, { type: "answer", answer: 0 }).turn, 1);
+});
 test("pending cards can finish the game while challenges still open immediately", async () => {
   const { newGame, playTurn } = await rules;
   const game = makeGame(newGame);
@@ -194,6 +248,32 @@ test("challenge views never include unexpected answer metadata", async () => {
   const pending = playTurn(game, 0, { type: "roll" }, [card], random(0, 0));
   assert.deepEqual(playerView(pending).challenge, {
     type: "challenge", text: challenge.text, answers: challenge.answers,
+  });
+
+  test("destination cards travel both ways without drawing another stone's card, and reject invalid destinations", async () => {
+    const { newGame, playTurn } = await rules;
+    const game = newGame(100, ["Ada", "Pip"], [30, 43]);
+    game.players[0].position = 29;
+    for (const stone of [43, 17, 100]) {
+      const card = { type: "jump", stone, text: "Follow the secret route." };
+      const pending = playTurn(game, 0, { type: "roll" }, [card], random(0, 0));
+      const drawn = playTurn(pending, 0, { type: "draw_card" }, [card]);
+      assert.equal(drawn.players[0].position, stone);
+      assert.equal(drawn.lastMove.travel, "jump");
+      assert.equal(drawn.pendingCard, undefined);
+      assert.equal(drawn.turn, 0);
+      assert.equal(drawn.phase, stone === 100 ? "finished" : "card");
+      if (stone !== 100) assert.equal(playTurn(drawn, 0, { type: "complete_card" }).turn, 1);
+    }
+    for (const stone of [0, 101, 1.5, null]) {
+      assert.throws(() => playTurn(game, 0, { type: "roll" }, [{ type: "jump", stone, text: "Route" }], random(0, 0)), /Invalid card effect/);
+    }
+    for (const amount of [8, -8]) {
+      const card = { type: "move", amount, text: "Follow the path." };
+      const pending = playTurn(game, 0, { type: "roll" }, [card], random(0, 0));
+      assert.equal(playTurn(pending, 0, { type: "draw_card" }, [card]).players[0].position, 30 + amount);
+    }
+    assert.equal(game.players[0].position, 29);
   });
   assert.throws(() => playTurn(game, 0, { type: "roll" }, [{
     ...challenge, answers: ["Gold", " gold "],

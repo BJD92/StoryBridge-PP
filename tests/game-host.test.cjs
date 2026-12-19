@@ -12,6 +12,45 @@ function extract(start, end) {
   return source.slice(first, last);
 }
 
+test("the host winner dialog waits for the card and opens only once for the current finished game", () => {
+  const fields = { "game-notice": { open: true }, "game-over-text": {},
+    "game-over": { opens: 0, showModal() { this.opens++; } } };
+  const context = { current: { id: "game", state: { phase: "finished", winner: 1,
+    players: [{ name: "River" }, { name: "Sky" }] } }, finishedShown: "", $: id => fields[id] };
+  vm.runInNewContext(extract("  function showGameOver()", "  async function setNoticeVisibility") +
+    "\nthis.showGameOver = showGameOver;", context);
+  context.showGameOver();
+  assert.equal(fields["game-over"].opens, 0);
+  fields["game-notice"].open = false;
+  context.showGameOver();
+  context.showGameOver();
+  assert.equal(fields["game-over"].opens, 1);
+  assert.equal(fields["game-over-text"].textContent, "Sky wins the adventure!");
+});
+
+test("the host game-over action ends the current finished game and reports failure without false success", async () => {
+  const button = { addEventListener(_name, listener) { this.click = listener; } }, calls = [];
+  const context = { busy: false, current: { id: "game", state: { phase: "finished" } },
+    $: () => button, setBusy(value) { context.busy = value; },
+    finishGame: async id => { calls.push(["finish", id]); return true; },
+    loadList: async () => { calls.push(["list"]); },
+    message(text) { context.notice = text; }, showError(error) { context.error = error.message; } };
+  vm.runInNewContext(extract('  $("game-over-end").addEventListener', '  $("game-save-close").addEventListener'), context);
+  await button.click();
+  assert.deepEqual(calls, [["finish", "game"], ["list"]]);
+  assert.equal(context.notice, "Adventure ended for everyone.");
+  context.notice = "";
+  context.finishGame = async () => { throw new Error("End failed"); };
+  await button.click();
+  assert.equal(context.notice, "");
+  assert.equal(context.error, "End failed");
+  assert.equal(context.busy, false);
+  context.current.state.phase = "roll";
+  context.error = "";
+  await button.click();
+  assert.equal(context.error, "");
+});
+
 function lifecycleApp(failStorage = false) {
   const stored = new Map();
   const calls = [];

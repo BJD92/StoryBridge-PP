@@ -11,6 +11,7 @@
   var loading = null;
   var busy = false;
   var rollPresentation = false;
+  var seenRoll = null;
   var mapLoading = false;
   var mapLoaded = false;
   var mapFailed = false;
@@ -21,9 +22,14 @@
   var turnPaused = false;
   var camera = window.StoryBridgeBoard.createCamera($("game-board-viewport"), $("game-board"), $("game-stones"),
     $("game-map-overview"), $("game-map-follow"), { fillFocus: true });
-  var effects = window.StoryBridgeGameEffects.create();
+  var effects = window.StoryBridgeGameEffects.create(function (text) {
+    if (blocked || !current || current.state.phase !== "finished") return;
+    $("game-over-text").textContent = text;
+    if (!$("game-over").open) $("game-over").showModal();
+  });
   var notices = window.StoryBridgeBoard.createNotices(function (answer) { act({ type: "answer", answer: answer }); },
-    effects.reveal);
+    effects.reveal, function () { act({ type: "complete_card" }); },
+    function () { return current && current.state.turn === current.slot; }, setNoticeVisibility);
   var playback = window.StoryBridgeBoard.createPlayback($("game-stones"), $("game-board-path"), $("game-board-start"), camera,
     function (state, isNew) {
       if (!current || blocked) return;
@@ -52,6 +58,27 @@
 
   function status(message) { $("game-status").textContent = message; }
 
+  async function setNoticeVisibility(key, open) {
+    if (busy || blocked || !connected || !current) return;
+    var sessionId = current.id;
+    busy = true;
+    updateControls();
+    try {
+      var result = await client.rpc("game_player_notice", {
+        p_token: token, p_connection: connection, p_key: key, p_open: open,
+      });
+      if (result.error) throw result.error;
+      if (!validSnapshot(result.data) || result.data.id !== sessionId || result.data.slot !== current.slot) {
+        throw new Error("The shared dialog update was invalid.");
+      }
+      if (result.data.revision >= current.revision) current = result.data;
+      render();
+      status("");
+    } catch (error) {
+      console.error("Could not update shared dialog", error);
+      status("Couldn't " + (open ? "reopen" : "close") + " the dialog for everyone. Check your connection and retry.");
+    } finally { busy = false; if (current && !blocked) render(); }
+  }
   function newConnection() {
     connection = window.StoryBridge.makeToken();
     window.localStorage.setItem("storybridge.game-connection." + token, connection);
@@ -69,9 +96,9 @@
       Number.isInteger(value.slot) && value.slot >= 0 && value.slot < state.players.length &&
       Number.isInteger(state.turn) && state.turn >= 0 && state.turn < state.players.length &&
       window.StoryBridgeBoard.validTheme(state.theme) && window.StoryBridgeBoard.validCharacters(state) &&
-      ["roll", "challenge", "card", "finished"].indexOf(state.phase) !== -1 &&
+      ["roll", "challenge", "card", "offer", "finished"].indexOf(state.phase) !== -1 &&
       (state.turnReadyAt === undefined || (Number.isSafeInteger(state.turnReadyAt) && state.turnReadyAt >= 0)) &&
-      (state.phase !== "card" || (Number.isInteger(state.pendingCard) && state.pendingCard >= 0)) &&
+      (state.phase !== "card" || state.cardRevealed === true || (Number.isInteger(state.pendingCard) && state.pendingCard >= 0)) &&
       (state.phase !== "finished" || (Number.isInteger(state.winner) && Boolean(state.players[state.winner]))) &&
       (state.phase !== "challenge" ||
         (state.challenge && typeof state.challenge.text === "string" &&
@@ -89,20 +116,44 @@
       "Next turn in " + Math.ceil(remaining / 1000) + "…") : "";
     if ($("game-turn-countdown").textContent !== countdown) $("game-turn-countdown").textContent = countdown;
     $("game-turn-countdown").classList.toggle("hidden", !turnPaused);
-    $("game-roll").disabled = busy || turnPaused || playback.isPlaying() || !connected || !ownTurn || state.phase !== "roll";
-    $("game-boost").disabled = busy || turnPaused || playback.isPlaying() || !connected || !ownTurn || state.phase !== "roll" ||
+    $("game-roll").disabled = busy || turnPaused || rollPresentation || playback.isPlaying() || !connected ||
+      !ownTurn || state.phase !== "roll";
+    $("game-boost").disabled = busy || turnPaused || rollPresentation || playback.isPlaying() || !connected || !ownTurn ||
+      ["roll", "offer"].indexOf(state.phase) === -1 ||
       state.boostUsed || state.players[current.slot].points < 6;
     if ($("game-advance-confirm").open && ($("game-boost").disabled || current.revision !== advanceRevision)) {
       $("game-advance-confirm").close();
     }
-    var pendingCard = state.phase === "card";
-    $("game-card-deck").disabled = busy || turnPaused || playback.isPlaying() || !connected || !ownTurn || !pendingCard;
-    $("game-card-deck").classList.toggle("is-ready", pendingCard && ownTurn && connected && !busy && !turnPaused && !playback.isPlaying());
+    var pendingCard = state.phase === "card" && !state.cardRevealed;
+    $("game-card-deck").disabled = busy || turnPaused || rollPresentation || playback.isPlaying() || !connected || !ownTurn || !pendingCard;
+    $("game-card-deck").classList.toggle("is-ready", !$("game-card-deck").disabled);
     $("game-card-deck-label").textContent = pendingCard ? (ownTurn ? "Pick a card!" : "Waiting for a card") : "Adventure cards";
+    $("game-end-turn").classList.toggle("hidden", !ownTurn || state.phase !== "offer");
+    $("game-end-turn").disabled = busy || turnPaused || rollPresentation || playback.isPlaying() || !connected;
+    placeCloud("game-card-cloud", "game-card-deck", pendingCard && ownTurn && !$("game-card-deck").disabled);
+    placeCloud("game-boost-cloud", "game-boost", state.phase === "offer" && ownTurn && !$("game-boost").disabled);
+  }
+
+  function placeCloud(id, buttonId, visible) {
+    var cloud = $(id);
+    cloud.classList.toggle("hidden", !visible);
+    if (!visible) return;
+    var button = $(buttonId).getBoundingClientRect();
+    var layout = document.querySelector(".game-play-layout").getBoundingClientRect();
+    cloud.style.setProperty("--cloud-top", Math.max(0, button.top - layout.top + button.height / 4) + "px");
+    cloud.style.setProperty("--cloud-left", (button.right - layout.left + 12) + "px");
   }
 
   function render() {
     var state = current.state;
+    var roll = state.lastRoll || state.lastMove;
+    var validRoll = roll && Number.isSafeInteger(roll.number) && Number.isInteger(roll.slot) &&
+      state.players[roll.slot] && Number.isInteger(roll.roll) && roll.roll >= 1 && roll.roll <= 6;
+    if (seenRoll === null) seenRoll = validRoll ? roll.number : 0;
+    if (validRoll && roll.number > seenRoll && !rollPresentation) {
+      seenRoll = roll.number;
+      presentSharedDice(roll);
+    }
     var readyAt = state.turnReadyAt || 0;
     if (turnPauseKey !== readyAt) {
       waitForTurnPlayback = turnPauseKey !== null && readyAt > 0 && state.phase !== "finished";
@@ -179,12 +230,13 @@
     updateControls();
   }
 
-  function showDice() {
+  function showDice(slot) {
+    notices.close();
     effects.roll();
     $("game-dice-face").classList.remove("landed");
     $("game-dice-face").classList.add("rolling");
     $("game-dice-face").textContent = "🎲";
-    $("game-dice-text").textContent = "Rolling the dice…";
+    $("game-dice-text").textContent = current.state.players[slot].name + " is rolling the dice…";
     $("game-dice-overlay").classList.remove("hidden");
   }
 
@@ -194,8 +246,21 @@
     $("game-dice-face").classList.remove("rolling");
     $("game-dice-face").classList.add("landed");
     $("game-dice-face").textContent = String(move.roll);
-    $("game-dice-text").textContent = "You rolled a " + move.roll + "!";
+    seenRoll = Math.max(seenRoll || 0, move.number);
+    $("game-dice-text").textContent = current.state.players[move.slot].name + " rolled a " + move.roll + "!";
     await new Promise(function (resolve) { window.setTimeout(resolve, 3800); });
+  }
+
+  async function presentSharedDice(move) {
+    rollPresentation = true;
+    try {
+      showDice(move.slot);
+      await revealDice(move);
+    } finally {
+      hideDice();
+      rollPresentation = false;
+      if (current && !blocked) render();
+    }
   }
 
   async function loadMap() {
@@ -297,7 +362,7 @@
   }
 
   async function act(action) {
-    if (busy || turnPaused || playback.isPlaying() || !current || blocked || !connected) return;
+    if (busy || turnPaused || rollPresentation || playback.isPlaying() || !current || blocked || !connected) return;
     busy = true;
     rollPresentation = action.type === "roll";
     render();
@@ -310,7 +375,7 @@
     var previousMove = current.state.lastMove && current.state.lastMove.number || 0;
     var rollDelay = action.type === "roll" ?
       new Promise(function (resolve) { window.setTimeout(resolve, 600); }) : Promise.resolve();
-    if (action.type === "roll") showDice();
+    if (action.type === "roll") showDice(sentSlot);
     try {
       var result = await client.functions.invoke("game-ai", {
         body: { token: token, connection: connection, revision: sentRevision, action: action }
@@ -352,7 +417,7 @@
     }
   }
 
-  $("game-roll").addEventListener("click", function () { act({ type: "roll", revealCard: true }); });
+  $("game-roll").addEventListener("click", function () { act({ type: "roll" }); });
   $("game-boost").addEventListener("click", function () {
     if (!current || blocked || $("game-boost").disabled) return;
     advanceRevision = current.revision;
@@ -369,6 +434,18 @@
     act({ type: "boost" });
   });
   $("game-card-deck").addEventListener("click", function () { act({ type: "draw_card" }); });
+  $("game-end-turn").addEventListener("click", function () { act({ type: "end_turn" }); });
+  $("game-over").addEventListener("cancel", function (event) { event.preventDefault(); });
+  $("game-over-return").addEventListener("click", function () {
+    try {
+      window.StoryBridge.clearCodePlayer(token);
+      window.localStorage.removeItem("storybridge.game-connection." + token);
+      window.location.href = "story.html?join=1";
+    } catch (error) {
+      console.error("Could not clear finished player connection", error);
+      $("game-over-text").textContent = "Couldn't clear your finished connection. Allow browser storage and retry.";
+    }
+  });
   $("game-map-retry").addEventListener("click", function () { mapFailed = false; loadMap(); });
   $("game-character-retry").addEventListener("click", function () {
     if (!current || !connected || !current.state.theme.characters) return;
@@ -399,15 +476,20 @@
     var back = $("game-return-host");
     back.href = "game-host.html?session=" + encodeURIComponent(sessionId);
     back.classList.remove("hidden");
-    back.addEventListener("click", function (event) {
-      try {
-        window.sessionStorage.setItem("storybridge.host-return", sessionId);
-        window.sessionStorage.removeItem("storybridge.host-player");
-      } catch (error) {
-        event.preventDefault();
-        console.error("Could not save host return", error);
-        status("Couldn't return to the studio. Allow browser storage and try again.");
-      }
+    var finishedBack = $("game-over-host");
+    finishedBack.href = back.href;
+    finishedBack.classList.remove("hidden");
+    [back, finishedBack].forEach(function (link) {
+      link.addEventListener("click", function (event) {
+        try {
+          window.sessionStorage.setItem("storybridge.host-return", sessionId);
+          window.sessionStorage.removeItem("storybridge.host-player");
+        } catch (error) {
+          event.preventDefault();
+          console.error("Could not save host return", error);
+          status("Couldn't return to the studio. Allow browser storage and try again.");
+        }
+      });
     });
     var lastActivityWrite = 0;
     ["pointerdown", "keydown", "touchstart"].forEach(function (name) {
@@ -422,9 +504,19 @@
     });
   }
   document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
-  window.addEventListener("resize", function () { if (current) playback.redraw(); });
+  window.addEventListener("resize", function () {
+    if (current) {
+      playback.redraw();
+      window.requestAnimationFrame(function () { if (current && !blocked) updateControls(); });
+    }
+  });
+  document.querySelector(".game-play-info").addEventListener("scroll", function () {
+    if (current) updateControls();
+  }, { passive: true });
   if ("ResizeObserver" in window) {
-    new window.ResizeObserver(function () { if (current) playback.redraw(); }).observe($("game-board-viewport"));
+    new window.ResizeObserver(function () {
+      if (current) { playback.redraw(); updateControls(); }
+    }).observe($("game-board-viewport"));
   }
 
   try {

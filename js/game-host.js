@@ -28,21 +28,41 @@
   var statusLoading = "";
   var statusesKnown = false;
   var gameActivity = [];
+  var finishedShown = "";
   var allCharacters = Array.from({ length: 10 }, function (_value, index) { return index; });
   var camera = window.StoryBridgeBoard.createCamera($("host-board-viewport"), $("host-board"), $("host-board-stones"),
     $("host-map-overview"), $("host-map-follow"));
-  var notices = window.StoryBridgeBoard.createNotices(null);
+  var notices = window.StoryBridgeBoard.createNotices(null, function (notice) {
+    if (!notice) showGameOver();
+  }, null, null, setNoticeVisibility);
   var playback = window.StoryBridgeBoard.createPlayback($("host-board-stones"), $("host-board-path"), $("host-board-start"), camera,
     function (state, isNew) {
       if (!current) return;
       var shownMove = state.lastMove && state.lastMove.number || 0;
       var latestMove = current.state.lastMove && current.state.lastMove.number || 0;
-      if (shownMove === latestMove) notices.update(current.state, isNew, false);
+      if (shownMove === latestMove) { notices.update(current.state, isNew, false); showGameOver(); }
     });
   var characterArt = window.StoryBridgeBoard.createCharacterArt($("host-board"), function (index, sessionId) {
     return client.rpc("game_host_character_art", { p_session_id: sessionId, p_slot: index });
   }, updateCharacterPictures);
 
+  function showGameOver() {
+    if (!current || current.state.phase !== "finished" || finishedShown === current.id || $("game-notice").open) return;
+    finishedShown = current.id;
+    $("game-over-text").textContent = current.state.players[current.state.winner].name + " wins the adventure!";
+    $("game-over").showModal();
+  }
+
+  async function setNoticeVisibility(key, open) {
+    if (busy || !current) return;
+    var id = current.id;
+    setBusy(true);
+    try {
+      var result = await client.rpc("game_host_notice", { p_session_id: id, p_key: key, p_open: open });
+      if (result.error) throw result.error;
+      if (current && current.id === id) await openGame(id);
+    } catch (error) { showError(error); } finally { setBusy(false); }
+  }
   function confirmGame(title, text, action) {
     var dialog = $("game-confirm");
     if (typeof dialog.showModal !== "function") return Promise.resolve(window.confirm(text));
@@ -410,7 +430,7 @@
     if (hostPlayer && hostPlayer.host) $("game-play-as-host").textContent = "Play as " + hostPlayer.name;
     $("game-skip").disabled = busy;
     $("game-end").disabled = busy;
-    $("game-save-close").classList.toggle("hidden", !state || !["roll", "challenge", "card"].includes(state.phase));
+    $("game-save-close").classList.toggle("hidden", !state || !["roll", "challenge", "card", "offer"].includes(state.phase));
     $("game-save-close").disabled = busy;
   }
 
@@ -951,6 +971,7 @@
     openVersion++;
     if (current && current.id === id) {
       current = null;
+      if ($("game-over").open) $("game-over").close();
       playback.reset();
       notices.reset();
       characterArt.reset();
@@ -1080,6 +1101,17 @@
     } finally { setBusy(false); }
   }
   $("game-end").addEventListener("click", function () { if (current) endGame(current.id); });
+  $("game-over").addEventListener("cancel", function (event) { event.preventDefault(); });
+  $("game-over-end").addEventListener("click", async function () {
+    if (busy || !current || current.state.phase !== "finished") return;
+    var id = current.id;
+    setBusy(true);
+    try {
+      var cleared = await finishGame(id);
+      await loadList();
+      message(cleared ? "Adventure ended for everyone." : "Adventure ended, but its old browser credentials couldn't be cleared.");
+    } catch (error) { showError(error); } finally { setBusy(false); }
+  });
   $("game-save-close").addEventListener("click", saveAndClose);
   $("game-recover").addEventListener("click", async function () {
     if (busy) return;

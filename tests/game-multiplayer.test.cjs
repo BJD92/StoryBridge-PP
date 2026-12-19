@@ -88,6 +88,10 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
   const codeExpiryUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-code-expiry-upgrade.sql"), "utf8");
   await db.exec(codeExpiryUpgrade);
   await db.exec(codeExpiryUpgrade);
+  await db.exec("alter table public.game_sessions add column saved_until timestamptz");
+  const feedbackUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-feedback-upgrade.sql"), "utf8");
+  await db.exec(feedbackUpgrade);
+  await db.exec(feedbackUpgrade);
   await identity("authenticated", owner);
 
   await t.test("configured games save player appearances and difficulty without changing old games", async () => {
@@ -174,6 +178,10 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
             await one("select public.game_claim_generation($1,$2,$3)", [args.p_session_id, args.p_parent_id, args.p_generation_id]);
             return new Response(null, { status: 204 });
           }
+          if (url.endsWith("/game_generation_board")) {
+            return Response.json((await one("select public.game_generation_board($1,$2,$3) as size",
+              [args.p_session_id, args.p_parent_id, args.p_generation_id])).size);
+          }
           if (url.endsWith("/game_stage_character_art")) {
             await one("select public.game_stage_character_art($1,$2,$3,$4,$5)",
               [args.p_session_id, args.p_parent_id, args.p_generation_id, args.p_slot, args.p_image_base64]);
@@ -197,7 +205,8 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
               scene: `The blue key opens gate ${index + 1}.`, question: `Which key opens gate ${index + 1}?`,
               answers: ["Gold", "Blue", "Green"], correctIndex: 1,
             })),
-            effects: ["A breeze helps.", "A root blocks the path.", "A friend shares a gift.", "A gust scatters a token."],
+            effects: ["A breeze helps.", "A root blocks the path.", "A friend shares a gift.", "A gust scatters a token.",
+              "A secret path leads onward.", "A friendly guide shows a route."],
           }) } }] });
           if (url.endsWith("/images/generations")) return Response.json({ data: [{ b64_json: image }] });
           throw new Error("Unexpected request");
@@ -212,7 +221,7 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     }));
     assert.equal(prepared.status, 200);
     await db.exec("reset role");
-    assert.equal((await one("select jsonb_array_length(cards)::int as count from public.game_sessions where id=$1", [id])).count, 20);
+    assert.equal((await one("select jsonb_array_length(cards)::int as count from public.game_sessions where id=$1", [id])).count, 22);
     assert.equal((await one("select count(*)::int as count from public.game_character_assets where session_id=$1", [id])).count, 0);
     await identity("service_role");
     const legacyJob = crypto.randomUUID();
@@ -501,7 +510,16 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     const drawn = await drawnResponse.json();
     assert.equal(drawn.state.lastMove.event, "A forest gift");
     assert.equal(drawn.state.players[0].points, 4);
-    assert.equal(drawn.state.turnReadyAt, clock + 3000);
+    assert.equal(drawn.state.phase, "card");
+    assert.equal(drawn.state.turn, 0);
+    assert.equal(drawn.state.cardRevealed, true);
+    assert.equal((await call(tokenB, connectionB, drawn.revision, { type: "roll" })).status, 409);
+    assert.equal((await call(tokenA, connectionA, drawn.revision, { type: "draw_card" })).status, 409);
+    const completedResponse = await call(tokenA, connectionA, drawn.revision, { type: "complete_card" });
+    assert.equal(completedResponse.status, 200);
+    const completed = await completedResponse.json();
+    assert.equal(completed.state.turn, 1);
+    assert.equal(completed.state.turnReadyAt, clock + 3000);
     assert.equal((await call(tokenA, connectionA, pending.revision, { type: "draw_card" })).status, 409);
     await db.exec("reset role");
     await db.query("update public.game_sessions set state = state || '{\"phase\":\"card\",\"pendingCard\":0}'::jsonb where id=$1", [id]);

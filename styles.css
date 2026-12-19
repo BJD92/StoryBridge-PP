@@ -752,3 +752,12 @@ body.text-xlarge .activity-card p, body.text-xlarge .recap-panel li { font-size:
 
 .english-translation{display:block;font-size:.88em;font-weight:400;line-height:1.45;opacity:.8;margin-top:.2em}
 .bilingual-sentence{display:block;margin-bottom:.75em}
+.game-character-catalogue { width: min(650px, 92vw); max-height: 85vh; overflow: auto; margin: auto; padding: 20px; border: 2px solid #8277b7; border-radius: 18px; background: #211d46; color: #fff; text-align: left; }
+.game-character-catalogue::backdrop { background: #100b26cc; }
+.game-character-catalogue h2 { font-size: 20px; }
+.game-character-catalogue p { font-size: 14px; }
+.game-character-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.game-character-columns h3 { font-size: 18px; }
+.game-character-columns ul { padding: 0; margin: 0; list-style: none; }
+.game-character-columns li { display: flex; align-items: center; gap: 7px; min-width: 0; margin: 6px 0; font-size: 14px; overflow-wrap: anywhere; }
+.game-catalogue-token { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 34px; width: 34px; height: 34px; border: 3px solid var(--game-piece-colour); border-radius: 50%; background: #312654; font-size: 22px; }

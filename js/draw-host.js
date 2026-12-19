@@ -115,7 +115,8 @@
     var result = await client.from("draw_sessions").select("id,state,revision,concept,colour_count,audience,ended,saved_until,expires_at").eq("id", id).single();
     if (result.error) throw result.error;
     if (result.data.ended || result.data.saved_until || Date.parse(result.data.expires_at) <= Date.now()) {
-      current = null; $("draw-management").classList.add("hidden"); $("draw-settings").open = true; await list(); return;
+      current = null; $("draw-management").classList.add("hidden"); $("draw-settings").open = true; await list();
+      message("This drawing is no longer active. Choose another drawing or create a new one."); return;
     }
     var changed = !current || current.id !== id;
     if (changed) $("draw-action-message").textContent = "";

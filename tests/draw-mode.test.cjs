@@ -264,10 +264,10 @@ test("floating dice reveal the rolled colour once, with readable text and a fres
     assert.ok(!["draw-palette","draw-fill"].includes(id),"The player screen has no palette or separate fill button");
     if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);
   };
-  const state={phase:"roll",turn:0,rolled:null,title:"Garden",palette:["#ffffff","#000000","#ff0000"],
+  const state={phase:"roll",turn:0,rolled:null,title:"Garden",artVersion:"art",palette:["#ffffff","#000000","#ff0000"],
     players:[{name:"River",filled:0},{name:"Sky",filled:0}]};
   let closeDice;
-  const context={$,current:{id:"drawing",slot:0,state},connected:true,busy:false,shownRoll:"",diceTimer:null,
+  const context={$,current:{id:"drawing",slot:0,state},connected:true,busy:false,shownRoll:"",diceTimer:null,artVersion:"art",completedSession:"",
     window:{clearTimeout(){},setTimeout(fn,delay){assert.equal(delay,3800);closeDice=fn;return 1;}},
     board:{render(){},target:()=>({id:1})},document:{createElement:node}};
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-player.js"),"utf8");
@@ -293,6 +293,9 @@ test("floating dice reveal the rolled colour once, with readable text and a fres
   state.phase="colour";state.rolled=3;context.render();assert.equal($("draw-dice-overlay").shows,shows+1);
   state.phase="finished";context.render();
   assert.equal($("draw-dice-overlay").open,false);assert.equal($("draw-rolled").textContent,"Picture complete!");
+  assert.equal($("draw-completion").open,true);assert.equal($("draw-completion-download").disabled,false);
+  context.render();assert.equal($("draw-completion").shows,1);
+  $("draw-completion").close();context.render();assert.equal($("draw-completion").open,false);
   state.phase="roll";state.turn=0;state.rolled=null;
   const errors=[];
   Object.assign(context,{loading:false,token:"a".repeat(64),connection:"b".repeat(64),
@@ -392,6 +395,58 @@ test("returning to Draw studio restores the requested active session without sta
     await assert.rejects(context.restoreDrawing(),/Access denied/);
     context.window.location.search="";await context.restoreDrawing();
   }
+});
+
+test("completion downloads are optional and repeatable, and exit releases only that player's connection",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-player.js"),"utf8");
+  for(const failure of [null,"Offline","Drawing connection not found"]) {
+    const nodes=new Map(),calls=[],removed=[],cleared=[],logs=[];
+    const context={busy:false,loading:false,token:"a".repeat(64),connection:"b".repeat(64),current:{state:{phase:"finished"}},
+      $:id=>{if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);},render(){},downloads:0,
+      board:{download(){context.downloads++;}},status:text=>{context.notice=text;},
+      client:{rpc:async(name,args)=>{calls.push({name,args});return failure?{error:{message:failure}}:{data:null};}},
+      console:{error:(...values)=>logs.push(values),info:(...values)=>logs.push(values)},
+      window:{confirm(){throw new Error("Finished players should not need another confirmation");},
+        StoryBridge:{clearCodePlayer:token=>cleared.push(token)},localStorage:{removeItem:key=>removed.push(key)},
+        location:{assign:destination=>{context.destination=destination;}}}};
+    vm.runInNewContext(source.slice(source.indexOf("  function showCompletion("),source.indexOf("  function render(")),context);
+    if(!failure){context.downloadDrawing();context.downloadDrawing();assert.equal(context.downloads,2);assert.match(context.$("draw-completion-message").textContent,/Download requested/);}
+    await context.leaveDrawing();
+    assert.equal(calls[0].name,"draw_release_connection");assert.equal(calls[0].args.p_token,context.token);
+    assert.equal(calls[0].args.p_connection,context.connection);assert.equal(context.busy,false);
+    if(failure==="Offline") {
+      assert.equal(context.destination,undefined);assert.equal(cleared.length,0);
+      assert.match(context.$("draw-completion-message").textContent,/Could not confirm your exit.*Offline/);
+    } else {
+      assert.equal(context.destination,"story.html?join=1");assert.deepEqual(cleared,[context.token]);
+      assert.deepEqual(removed,["storybridge.draw-connection."+context.token]);
+    }
+    assert.equal(logs.length,failure?1:0);
+  }
+});
+
+test("downloaded PNGs preserve the picture and add a small bottom-right AI and non-resale footer",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-board.js"),"utf8"),exports=[],links=[];
+  const canvas={width:1024,height:1024,toDataURL(){throw new Error("Do not export the uncaptioned display canvas");}};
+  const context={art:{width:1024,height:1024},state:{phase:"finished"},canvas,paint(){},
+    document:{createElement(tag){
+      if(tag==="a"){const link={click(){},remove(){this.removed=true;}};links.push(link);return link;}
+      assert.equal(tag,"canvas");const exported={texts:[],getContext(){return {
+        fillRect(){},drawImage(input,x,y){exported.picture={input,x,y};},
+        fillText(text,x,y){exported.texts.push({text,x,y,font:this.font,align:this.textAlign});}}},
+        toDataURL(type){assert.equal(type,"image/png");return "data:image/png;base64,captioned";}};
+      exports.push(exported);return exported;
+    },body:{appendChild(){}}}};
+  const body=source.slice(source.indexOf("      download: function () {")+"      download: ".length,source.lastIndexOf("    };"));
+  vm.runInNewContext("var download = "+body,context);context.download();
+  assert.equal(exports[0].width,1024);assert.equal(exports[0].height,1088);
+  assert.equal(exports[0].picture.input,canvas);assert.equal(exports[0].picture.x,0);assert.equal(exports[0].picture.y,0);
+  assert.equal(canvas.height,1024);assert.equal(exports[0].texts.length,2);
+  assert.match(exports[0].texts[0].text,/This image is generated by StoryBridge's AI Engine/);
+  assert.match(exports[0].texts[1].text,/personal use only.*not reuse for resale/);
+  for(const text of exports[0].texts){assert.equal(text.align,"right");assert.equal(text.font,"12px sans-serif");assert.equal(text.x,1008);assert.ok(text.y>1024&&text.y<1088);}
+  assert.equal(links[0].href,"data:image/png;base64,captioned");assert.equal(links[0].download,"storybridge-colouring.png");assert.equal(links[0].removed,true);
+  context.state.phase="roll";assert.throws(context.download,/Finish the picture/);
 });
 
 test("neighbouring areas have different colours across thick outlines, including four and thirty colour pictures",async()=>{

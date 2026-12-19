@@ -128,6 +128,7 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
   await one("select public.draw_release_connection($1,$2)",[reactivated.players[0].token,fresh]);
   await assert.rejects(one("select public.draw_player_snapshot($1,$2)",[reactivated.players[0].token,fresh]),/released/);
   await db.exec("reset role");
+  assert.equal((await one("select ended from public.draw_sessions where id=$1",[game.id])).ended,false);
   await one("update public.draw_sessions set expires_at=clock_timestamp()-interval '1 minute' where id=$1",[game.id]);
   await identity("anon");
   await assert.rejects(one("select public.draw_player_snapshot($1,$2)",[reactivated.players[0].token,token()]),/expired/);
@@ -135,4 +136,48 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
   assert.equal((await one("select ended from public.draw_sessions where id=$1",[otherGame.id])).ended,false);
   await one("select public.draw_cleanup()");
   assert.equal((await db.query("select id from public.draw_sessions where id=$1",[game.id])).rows.length,0);
+
+  async function finish(drawing){
+    await db.exec("reset role");
+    const complete=structuredClone(resumed);complete.phase="finished";complete.rolled=null;
+    complete.regions.forEach((region,i)=>{region.filledBy=i%2;});
+    complete.players.forEach(player=>{player.filled=15;});
+    await one("update public.draw_sessions set state=$2::jsonb,art=$3::jsonb where id=$1",
+      [drawing.id,JSON.stringify(complete),JSON.stringify(art)]);
+  }
+  const complete=await create();await finish(complete);
+  const joinedConnections=[token(),token()];
+  await identity("anon");
+  for(let slot=0;slot<2;slot++)await one("select public.draw_player_snapshot($1,$2)",[complete.tokens[slot],joinedConnections[slot]]);
+  await assert.rejects(one("select public.draw_release_connection($1,$2)",[complete.tokens[0],token()]),/not found/);
+  await one("select public.draw_release_connection($1,$2)",[complete.tokens[0],joinedConnections[0]]);
+  await db.exec("reset role");
+  assert.equal((await one("select ended from public.draw_sessions where id=$1",[complete.id])).ended,false);
+  await one("select public.draw_cleanup()");
+  assert.equal((await db.query("select id from public.draw_sessions where id=$1",[complete.id])).rows.length,1);
+  await identity("anon");
+  assert.equal((await one("select public.draw_player_art($1,$2) as v",[complete.tokens[1],joinedConnections[1]])).v.width,600);
+  await one("select public.draw_release_connection($1,$2)",[complete.tokens[1],joinedConnections[1]]);
+  await assert.rejects(one("select public.draw_player_snapshot($1,$2)",[complete.tokens[0],joinedConnections[0]]),/ended/);
+  await db.exec("reset role");
+  assert.equal((await one("select ended from public.draw_sessions where id=$1",[complete.id])).ended,true);
+  await one("select public.draw_cleanup()");
+
+  const abandoned=await create();await finish(abandoned);
+  const leases=[token(),token()];
+  await identity("anon");
+  for(let slot=0;slot<2;slot++)await one("select public.draw_player_snapshot($1,$2)",[abandoned.tokens[slot],leases[slot]]);
+  await db.exec("reset role");
+  await one("update public.draw_players set connection_expires_at=clock_timestamp()-interval '1 minute' where session_id=$1 and slot=0",[abandoned.id]);
+  await one("select public.draw_cleanup()");
+  assert.equal((await db.query("select id from public.draw_sessions where id=$1",[abandoned.id])).rows.length,1);
+  await one("update public.draw_players set connection_expires_at=clock_timestamp()-interval '1 minute' where session_id=$1",[abandoned.id]);
+  await one("select public.draw_cleanup()");
+  assert.equal((await db.query("select id from public.draw_sessions where id=$1",[abandoned.id])).rows.length,0);
+
+  const legacySave=await create();await finish(legacySave);
+  await one("update public.draw_sessions set saved_until=clock_timestamp()+interval '8 days' where id=$1",[legacySave.id]);
+  const unfinished=await create();
+  await db.exec("reset role");await one("select public.draw_cleanup()");
+  for(const id of [legacySave.id,unfinished.id,otherGame.id])assert.equal((await db.query("select id from public.draw_sessions where id=$1",[id])).rows.length,1);
 });

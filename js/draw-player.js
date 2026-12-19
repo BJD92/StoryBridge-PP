@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var client, token, connection, current = null, busy = false, loading = false, connected = false, artVersion = "";
-  var shownRoll = "", diceTimer = null;
+  var shownRoll = "", diceTimer = null, completedSession = "";
   function status(text) { $("draw-status").textContent = text; }
   var board = window.StoryBridgeDrawBoard($("draw-viewport"), $("draw-canvas"), $("draw-stage-art"),
     function (id) { act({ type: "fill", region: id }); }, status);
@@ -50,6 +50,38 @@
     if (!dialog.open) dialog.showModal();
     if (rolled) diceTimer = window.setTimeout(hideDice, 3800);
   }
+  function showCompletion() {
+    hideDice();
+    var dialog = $("draw-completion");
+    if (!dialog.open) dialog.showModal();
+  }
+  function downloadDrawing() {
+    try {
+      board.download();
+      $("draw-completion-message").textContent = "Download requested. Check your browser's downloads. You can download another copy or exit when ready.";
+    } catch (error) {
+      console.error("Could not download drawing", error);
+      $("draw-completion-message").textContent = error.message; status(error.message);
+    }
+  }
+  async function leaveDrawing() {
+    if (busy || loading || !token) return;
+    var finished = current && current.state.phase === "finished";
+    if (!finished && !window.confirm("Leave this drawing? You will need a new code to join again.")) return;
+    busy = true; render();
+    try {
+      var result = await client.rpc("draw_release_connection", { p_token: token, p_connection: connection });
+      if (result.error) {
+        if (!finished || result.error.message !== "Drawing connection not found") throw result.error;
+        console.info("Finished drawing connection was already closed");
+      }
+      window.StoryBridge.clearCodePlayer(token); window.localStorage.removeItem("storybridge.draw-connection." + token);
+      window.location.assign("story.html?join=1");
+    } catch (error) {
+      console.error("Could not leave drawing", error); status(error.message);
+      $("draw-completion-message").textContent = "Could not confirm your exit. Try again. " + error.message;
+    } finally { busy = false; render(); }
+  }
   function render() {
     if (!current) return;
     var state = current.state, own = current.slot === state.turn;
@@ -79,6 +111,15 @@
       var rollKey = current.id + ":" + state.turn + ":" + rolled;
       if (shownRoll !== rollKey) { shownRoll = rollKey; showDice(rolled); }
     } else if (shownRoll) { shownRoll = ""; hideDice(); }
+    var finishedReady = state.phase === "finished" && artVersion === state.artVersion;
+    $("draw-download").disabled = $("draw-completion-download").disabled = busy || !finishedReady;
+    $("draw-completion-exit").disabled = busy;
+    if (finishedReady && connected && completedSession !== current.id) {
+      completedSession = current.id; showCompletion();
+    } else if (state.phase !== "finished") {
+      completedSession = "";
+      if ($("draw-completion").open) $("draw-completion").close();
+    }
   }
   async function refresh() {
     if (loading || busy || !token) return;
@@ -126,7 +167,10 @@
   $("draw-roll").addEventListener("click", function () { act({ type: "roll" }); });
   $("draw-dice-close").addEventListener("click", hideDice);
   $("draw-dice-overlay").addEventListener("cancel", function (event) { event.preventDefault(); hideDice(); });
-  $("draw-download").addEventListener("click", function () { try { board.download(); } catch (error) { status(error.message); } });
+  $("draw-download").addEventListener("click", downloadDrawing);
+  $("draw-completion-download").addEventListener("click", downloadDrawing);
+  $("draw-completion-exit").addEventListener("click", leaveDrawing);
+  $("draw-completion-close").addEventListener("click", function () { $("draw-completion").close(); });
   $("draw-reconnect").addEventListener("click", function () {
     try {
       connection = window.localStorage.getItem("storybridge.draw-connection." + token) || window.StoryBridge.makeToken();
@@ -134,17 +178,7 @@
       refresh();
     } catch (error) { status("Allow browser storage to reconnect. " + error.message); }
   });
-  $("draw-leave").addEventListener("click", async function () {
-    if (busy || loading || !token || !window.confirm("Leave this drawing? You will need a new code to join again.")) return;
-    busy = true; render();
-    try {
-      var result = await client.rpc("draw_release_connection", { p_token: token, p_connection: connection });
-      if (result.error) throw result.error;
-      window.StoryBridge.clearCodePlayer(token); window.localStorage.removeItem("storybridge.draw-connection." + token);
-      window.location.assign("story.html?join=1");
-    } catch (error) { console.error("Could not leave drawing", error); status(error.message); }
-    finally { busy = false; render(); }
-  });
+  $("draw-leave").addEventListener("click", leaveDrawing);
   async function init() {
     client = window.StoryBridge.getClient();
     if (window.StoryBridge.rejectPrivatePlayerLink()) { status("Join with a private code, not a token link."); return; }

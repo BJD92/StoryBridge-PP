@@ -695,6 +695,71 @@ test("embedded Draw studio navigation stays at the player-page level",()=>{
   }
 });
 
+test("host-ended Draw sessions return every player to code entry without treating temporary failures as closure",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-player.js"),"utf8");
+  function setup({slot=0,phase="roll",message,initial=false,artFailure=false,storageFailure=false}={}) {
+    const nodes=new Map(),calls=[],cleared=[],removed=[],logs=[];
+    const snapshot={id:"drawing",slot,revision:1,state:{phase,artVersion:"art",lastEvent:"Picture complete!"}};
+    const $=id=>{
+      if(!nodes.has(id))nodes.set(id,{open:id==="draw-completion"&&phase==="finished",closes:0,
+        close(){this.open=false;this.closes++;},classList:{remove:name=>calls.push(["show",id,name]),add(){}}});
+      return nodes.get(id);
+    };
+    const context={$,token:"a".repeat(64),connection:"b".repeat(64),current:initial?null:snapshot,
+      loading:false,busy:false,connected:true,artVersion:artFailure?"old":"art",
+      valid:value=>Boolean(value&&value.state),render:()=>calls.push(["render"]),
+      hideDice:()=>calls.push(["hideDice"]),resetHostStudio:()=>calls.push(["resetStudio"]),
+      updateHostStudio:async()=>calls.push(["studio"]),status:text=>{context.notice=text;},
+      console:{info:(...args)=>logs.push(["info",...args]),error:(...args)=>logs.push(["error",...args])},
+      board:{load:async()=>{throw new Error("Closed drawings must not load artwork");}},
+      client:{rpc:async(name,args)=>{
+        calls.push([name,args]);
+        return artFailure&&name==="draw_player_snapshot"?{data:snapshot}:
+          message?{error:{message}}:{data:snapshot};
+      }},
+      window:{StoryBridge:{friendlyError:text=>text,clearCodePlayer:value=>{
+        if(storageFailure)throw new Error("Storage blocked");
+        cleared.push(value);
+      }},localStorage:{removeItem:key=>removed.push(key)},location:{assign:page=>{context.destination=page;}}}};
+    vm.runInNewContext(source.slice(source.indexOf("  function handleClosedDrawing("),source.indexOf("  async function act(")),context);
+    return {context,$,calls,cleared,removed,logs,snapshot};
+  }
+  for(const slot of [0,1,2])for(const phase of ["roll","finished"]) {
+    const app=setup({slot,phase,message:"Drawing has ended or expired"});
+    await app.context.refresh();
+    assert.equal(app.context.destination,"story.html?join=1");
+    assert.deepEqual(app.cleared,["a".repeat(64)]);
+    assert.deepEqual(app.removed,["storybridge.draw-connection."+"a".repeat(64)]);
+    assert.equal(app.context.connected,false);assert.equal(app.context.current,null);
+    assert.equal(app.context.token,"");assert.equal(app.context.loading,false);
+    assert.ok(app.calls.some(([name])=>name==="resetStudio"));
+    assert.ok(app.calls.some(([name])=>name==="hideDice"));
+    assert.equal(app.$("draw-completion").open,false);
+    assert.ok(!app.calls.some(([name])=>name==="show"||name==="draw_release_connection"));
+    const count=app.calls.length;await app.context.refresh();assert.equal(app.calls.length,count);
+  }
+  for(const options of [
+    {message:"Drawing has ended or expired",initial:true},
+    {message:"Drawing link not found"},{message:"Drawing is saved and closed"},
+    {message:"Drawing has ended or expired",artFailure:true},
+    {message:"Drawing has ended or expired",storageFailure:true},
+  ]) {
+    const app=setup(options);await app.context.refresh();
+    assert.equal(app.context.destination,"story.html?join=1");
+    if(options.storageFailure)assert.ok(app.logs.some(([level,text])=>level==="error"&&/Could not clear/.test(text)));
+  }
+  for(const message of ["Offline","Drawing link already in use","Drawing connection released","Invalid drawing connection","Drawing is not ready"]) {
+    const app=setup({message});await app.context.refresh();
+    assert.equal(app.context.destination,undefined);assert.equal(app.context.current,app.snapshot);
+    assert.equal(app.context.token,"a".repeat(64));assert.equal(app.cleared.length,0);
+    assert.match(app.context.notice,/Use Reconnect/);
+    assert.ok(app.calls.some(([name,id])=>name==="show"&&id==="draw-reconnect"));
+  }
+  const completed=setup({phase:"finished"});await completed.context.refresh();
+  assert.equal(completed.context.destination,undefined);assert.equal(completed.cleared.length,0);
+  assert.equal(completed.context.connected,true);
+});
+
 test("completion downloads are optional and repeatable, and exit releases only that player's connection",async()=>{
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-player.js"),"utf8");
   for(const failure of [null,"Offline","Drawing connection not found"]) {

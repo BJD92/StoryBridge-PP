@@ -54,6 +54,9 @@ Session length depends on artwork complexity and the number of colours.
 
 The studio shows player check-in and a shared preview, and supports Skip turn, End, and playing as the named host.
 There is no Save and Close control for drawings; download the finished PNG before ending.
+When the host ends a drawing, every player returns to the shared code-entry screen on the next
+three-second update, or when their backgrounded page becomes visible again. Closed-session player
+credentials are cleared; temporary connection failures still offer Reconnect.
 Private codes use the shared join-code font and `ABCDE-FGHJK` format; the creating browser stores and restores
 displayed codes without changing the normalized hashes or encryption. Legacy saved drawings and their
 backend recovery remain supported to preserve existing progress. Active drawings expire after five inactive hours.

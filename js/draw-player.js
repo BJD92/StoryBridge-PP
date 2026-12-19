@@ -158,6 +158,21 @@
   function handleStudioAuth(_event, session) {
     if (!session || session.user.id !== studioOwner) { studioAuthVersion++; resetHostStudio(); }
   }
+  function handleClosedDrawing(error) {
+    if (!/^Drawing has ended or expired$|^Drawing link not found$|^Drawing is saved and closed$/i.test(error.message)) return false;
+    connected = false; hideDice(); resetHostStudio();
+    if ($("draw-completion").open) $("draw-completion").close();
+    console.info("Drawing session closed", error.message);
+    try {
+      window.StoryBridge.clearCodePlayer(token);
+      window.localStorage.removeItem("storybridge.draw-connection." + token);
+    } catch (cleanupError) {
+      console.error("Could not clear the closed drawing connection", cleanupError);
+    }
+    token = ""; current = null;
+    window.location.assign("story.html?join=1");
+    return true;
+  }
   async function refresh() {
     if (loading || busy || !token) return;
     loading = true;
@@ -178,6 +193,7 @@
       render(); status(current.state.lastEvent);
       await updateHostStudio();
     } catch (error) {
+      if (handleClosedDrawing(error)) return;
       connected = false; render(); console.error("Drawing connection failed", error);
       status(window.StoryBridge.friendlyError(error.message) + " Use Reconnect, or ask your Game Master for a fresh code.");
       $("draw-reconnect").classList.remove("hidden");

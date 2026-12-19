@@ -121,6 +121,8 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .player-setup h3 { margin: 0 0 12px; font-size: 14px; }
 .player-setup .field { margin-bottom: 12px; }
 .player-setup .form-actions { margin-top: 8px; }
+.game-host-player-choice { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid #ffffff30; border-radius: 12px; background: #292458; font-size: 13px; font-weight: 700; cursor: pointer; }
+.game-host-main .game-host-player-choice input, .draw-settings .game-host-player-choice input { width: 22px; height: 22px; flex: 0 0 22px; }
 #confirm-players { width: 100%; }
 .player-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 10px 12px; border: 1px solid #ffffff30; border-radius: 13px; background: linear-gradient(120deg, #292458, #1c4656); }
 .player-summary-copy { min-width: 0; }
@@ -266,10 +268,11 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .child-main { width: 100%; max-width: 900px; min-width: 0; flex: 1; margin: 0 auto; padding: 20px clamp(14px, 4vw, 35px) 30px; }
 .child-loading { max-width: 520px; text-align: center; margin: 70px auto; padding: 35px 24px; }
 .child-loading h1 { font-size: 28px; }
-.join-form { max-width: 330px; margin: 22px auto 0; text-align: left; }
+.join-form { display: flex; flex-direction: column; gap: 12px; max-width: 330px; margin: 22px auto 0; text-align: left; }
+.join-form > .tiny-note, .join-form .form-message { margin: 0; }
+.join-form .form-message:empty { display: none; }
 .join-form input { height: 54px; text-align: center; font-size: 22px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .join-form .button { min-height: 48px; }
-.join-form #resume-adventure { margin-top: 10px; }
 .quest-progress { display: flex; align-items: center; gap: 12px; margin: 0 4px 15px; color: #748077; font-size: 10px; font-weight: 700; }
 .quest-progress .track { flex: 1; height: 7px; background: #e3e5dc; border-radius: 99px; overflow: hidden; }
 .quest-progress .track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #73a981, #eac766); transition: width .4s ease; }

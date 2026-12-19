@@ -21,13 +21,25 @@
     if (!value && current) render();
   }
   function playerFields() {
-    var before = Array.from($("draw-player-fields").querySelectorAll("input")).map(function (input) { return input.value; });
+    var before = Array.from($("draw-player-fields").querySelectorAll('input[type="text"]')).map(function (input) { return input.value; });
+    var hostChoice = $("draw-host-playing"), hostSelected = !!(hostChoice && hostChoice.checked);
     $("draw-player-fields").replaceChildren();
     for (var i = 0; i < Number($("draw-player-count").value); i++) {
-      var label = document.createElement("label"), input = document.createElement("input");
-      input.id = "draw-name-" + i; input.maxLength = 32; input.required = true; input.value = before[i] || "";
+      var row = document.createElement("div"), field = document.createElement("div"),
+        label = document.createElement("label"), input = document.createElement("input");
+      row.className = "field-grid participant-entry"; field.className = "field-grid-full";
+      input.id = "draw-name-" + i; input.type = "text"; input.maxLength = 32; input.required = true; input.value = before[i] || "";
+      input.autocomplete = "off"; input.placeholder = "Enter a name"; label.className = "field-label";
       label.htmlFor = input.id; label.textContent = "Player " + (i + 1) + " name";
-      $("draw-player-fields").append(label, input);
+      field.append(label, input); row.appendChild(field);
+      if (i === 0) {
+        var hostLabel = document.createElement("label"), checkbox = document.createElement("input");
+        hostLabel.className = "game-host-player-choice"; checkbox.type = "checkbox";
+        checkbox.id = "draw-host-playing"; checkbox.checked = hostSelected;
+        hostLabel.append(checkbox, document.createTextNode("Player 1 is the Game Master and will play too"));
+        row.appendChild(hostLabel);
+      }
+      $("draw-player-fields").appendChild(row);
     }
   }
   function render() {
@@ -40,7 +52,7 @@
     $("draw-start").disabled = busy || !setup || !state.artVersion;
     $("draw-skip").disabled = busy || setup || finished;
     $("draw-palette-save").disabled = busy || !setup || !state.artVersion;
-    $("draw-palette-note").textContent = setup ? "Edit any colour, then save the palette or start the drawing." : "Palette locked for this drawing. Completed numbers are no longer rolled.";
+    $("draw-palette-note").textContent = setup ? "AI suggests harmonious colours. Edit any colour, then save the palette or start. Neighbouring areas have different numbers." : "Palette locked for this drawing. Completed numbers are no longer rolled.";
     $("draw-download").classList.toggle("hidden", !finished);
     var host = records(current.id)[0];
     $("draw-play").classList.toggle("hidden", setup || finished || !host || !host.host);
@@ -82,12 +94,15 @@
     var result = await client.from("draw_sessions").select("id,state,revision,concept,colour_count,audience,ended,saved_until,expires_at").eq("id", id).single();
     if (result.error) throw result.error;
     if (result.data.ended || result.data.saved_until || Date.parse(result.data.expires_at) <= Date.now()) {
-      current = null; $("draw-management").classList.add("hidden"); await list(); return;
+      current = null; $("draw-management").classList.add("hidden"); $("draw-settings").open = true; await list(); return;
     }
     var changed = !current || current.id !== id;
     if (changed || artVersion !== (result.data.state.artVersion || "")) { board.clear(); artVersion = ""; }
     current = result.data; render();
-    if (changed) { $("draw-concept").value = current.concept; $("draw-colour-count").value = current.colour_count; }
+    if (changed) {
+      $("draw-concept").value = current.concept; $("draw-colour-count").value = current.colour_count;
+      $("draw-settings").open = false;
+    }
     if (current.state.artVersion && artVersion !== current.state.artVersion) {
       var artwork = await client.from("draw_sessions").select("art").eq("id", id).single();
       if (artwork.error) throw artwork.error;
@@ -103,8 +118,13 @@
     if (result.error) throw result.error;
     $("draw-sessions").replaceChildren();
     result.data.filter(function (item) { return Date.parse(item.saved_until || item.expires_at) > Date.now(); }).forEach(function (item) {
-      var row = document.createElement("li"), title = document.createElement("span"), openButton = document.createElement("button"), end = document.createElement("button");
-      title.textContent = item.state.title + (item.saved_until ? " - saved until " + new Date(item.saved_until).toLocaleDateString() : " - active");
+      var row = document.createElement("li"), info = document.createElement("div"), title = document.createElement("strong"),
+        meta = document.createElement("span"), actions = document.createElement("div"),
+        openButton = document.createElement("button"), end = document.createElement("button");
+      row.className = "active-session-item"; info.className = "draw-session-info"; actions.className = "active-session-actions";
+      title.textContent = item.state.title;
+      meta.textContent = item.saved_until ? "Saved until " + new Date(item.saved_until).toLocaleDateString() : "Active";
+      info.append(title, meta);
       openButton.className = end.className = "button button-outline"; openButton.type = end.type = "button";
       openButton.textContent = item.saved_until ? "Reactivate" : "Open";
       openButton.addEventListener("click", function () { run(async function () {
@@ -124,7 +144,7 @@
         await open(item.id); await list();
       }); });
       end.textContent = "End"; end.addEventListener("click", function () { run(function () { return manage("end", item.id); }); });
-      row.append(title, openButton, end); $("draw-sessions").appendChild(row);
+      actions.append(openButton, end); row.append(info, actions); $("draw-sessions").appendChild(row);
     });
   }
   async function run(action) { if (busy || loading) return; setBusy(true); try { await action(); } catch (value) { error(value); } finally { setBusy(false); } }
@@ -154,6 +174,8 @@
     context.drawImage(image, 0, 0, 1024, 1024);
     message("Finding enclosed areas and placing colour numbers...");
     var art = window.StoryBridgeDrawArt.segment(context.getImageData(0, 0, 1024, 1024).data, 1024, 1024, current.colour_count);
+    var colouring = await import("./draw-colours.mjs?v=neighbour-colours1");
+    colouring.assignColours(art, current.colour_count);
     art.image = result.image;
     await edge({ action: "store", sessionId: current.id, generation: result.generation, title: result.title, palette: result.palette, art: art });
     await open(current.id); await list(); message(art.regions.length + " numbered areas prepared. Review the palette, then start.");
@@ -165,7 +187,9 @@
     if (!window.confirm(prompt)) return;
     await rpc("draw_host_action", { p_session_id: id, p_action: action });
     if (action === "save" || action === "end") {
-      if (current && current.id === id) { current = null; $("draw-management").classList.add("hidden"); }
+      if (current && current.id === id) {
+        current = null; $("draw-management").classList.add("hidden"); $("draw-settings").open = true;
+      }
       window.localStorage.removeItem("storybridge.draw-players." + id);
       message(action === "save" ? "Drawing saved and closed. Reactivate within eight days." : "Drawing ended.");
     } else await open(id);
@@ -185,13 +209,13 @@
       if (window.localStorage.getItem(draftKey)) throw new Error("Recover the previous creation before creating another drawing.");
       if (current && !window.confirm("Creating a drawing ends your current active Draw Mode session. Continue?")) return;
       var draft = { id: window.crypto.randomUUID(), concept: $("draw-concept").value.trim(), audience: $("draw-audience").value,
-        count: Number($("draw-colour-count").value), players: Array.from($("draw-player-fields").querySelectorAll("input")).map(function (input, slot) {
+        count: Number($("draw-colour-count").value), players: Array.from($("draw-player-fields").querySelectorAll('input[type="text"]')).map(function (input, slot) {
           return { slot: slot, name: input.value.trim(), token: window.StoryBridge.makeToken(), host: slot === 0 && $("draw-host-playing").checked };
         }) };
-      if (!draft.concept || draft.concept.length > 400 || !Number.isInteger(draft.count) || draft.count < 2 || draft.count > 30 ||
+      if (!draft.concept || draft.concept.length > 400 || !Number.isInteger(draft.count) || draft.count < 4 || draft.count > 30 ||
           draft.players.some(function (player) { return !player.name || player.name.length > 32; }) ||
           new Set(draft.players.map(function (player) { return player.name.toLowerCase(); })).size !== draft.players.length) {
-        throw new Error("Enter a picture idea, 2-30 colours and different names for every player.");
+        throw new Error("Enter a picture idea, 4-30 colours and different names for every player.");
       }
       window.localStorage.setItem(draftKey, JSON.stringify(draft)); $("draw-recover").classList.remove("hidden"); $("draw-discard-draft").classList.remove("hidden"); await create(draft);
     });

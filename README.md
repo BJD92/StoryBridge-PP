@@ -18,16 +18,26 @@ Device and cloud narration use a slightly slower pace; the result depends on the
 ## Draw Mode
 
 Draw Mode is a separate collaborative colour-by-numbers mode, reached from the authenticated mode chooser.
-The host chooses one picture idea, an audience, 2-10 players and 2-30 colours (default 30).
-AI generates a detailed black-and-white colouring page and suggests an editable palette. Browser segmentation
+The host chooses one picture idea, an audience, 2-10 players and 4-30 colours (default 30).
+The studio uses full-width collapsible settings and Story Mode-style player fields. The Game Master
+can play as Player 1 using the same checkbox as Game Mode, directly below Player 1's name.
+Settings collapse when a drawing is opened and reopen after Save and Close or End.
+AI generates a detailed black-and-white colouring page and suggests an editable harmonious palette of related
+hues, coordinated shades and gentle accents suited to the idea. Browser segmentation
 finds closed areas, places numbers inside them and rejects insufficient or excessively fragmented artwork.
+Shared border detection and balanced graph colouring give neighbouring areas different numbers and use every
+palette colour; the server rejects matching neighbours rather than accepting an invalid assignment.
+If assignment cannot be completed, preparation reports an error: prepare again or choose more colours.
+Existing saved drawings retain their original artwork and colour counts.
+Players do not see the palette: each roll reveals only its associated colour and number on the die.
+The die resets to a question mark for the next turn; already coloured areas remain visible to everyone.
 The service validates disjoint area masks and verifies that the stored image is the AI-generated image.
 The host reviews the picture and colours before starting. Player names and joining credentials are not sent to AI.
 
 Starting shuffles the original player slots. The active player rolls a numbered colour die, then fills **all**
 remaining areas of that colour. Completed colours are excluded from subsequent rolls. The picture automatically
-focuses each matching area; the canvas and accessible Fill highlighted area button share the same server-validated
-action. All players see live progress. There is no individual winner or fixed timer; everyone can download the
+focuses each matching area; players tap the actual space on touch devices or click it with a mouse, without a
+separate fill button. These actions remain server-validated. All players see live progress. There is no individual winner or fixed timer; everyone can download the
 finished PNG. Session length depends on artwork complexity and the number of colours.
 
 The studio shows player check-in and a shared preview, and supports Skip turn, Save and Close, End,
@@ -48,7 +58,7 @@ Only one active Draw session is allowed per host; different hosts remain isolate
    and moderation can incur charges, including on failed preparations; six preparations are allowed per fixed hour.
    A failed preparation can be explicitly cleared in the studio before retrying.
 3. Publish `draw-host.html`, `draw-player.html`, `draw-player-help.html`, `draw-mode.css`,
-   `js/draw-art.js`, `js/draw-board.js`, `js/draw-host.js`, `js/draw-player.js`, and the changed
+   `js/draw-art.js`, `js/draw-colours.mjs`, `js/draw-board.js`, `js/draw-host.js`, `js/draw-player.js`, and the changed
    `host.html`, `story.html`, `game-host.html`, `game-player.html`, `language-device-help.html`, `terms.html`, `js/common.js`, `js/story.js`
    and `js/reference-page.js` together with their existing style, icon and device-guard dependencies.
 4. Test one real generated picture before use. AI outlines may contain gaps; preparation explicitly refuses pictures

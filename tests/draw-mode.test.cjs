@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const {segment, pixelIndex} = require("../js/draw-art.js");
 const rules = import("../supabase/functions/draw-ai/rules.mjs");
 const handler = import("../supabase/functions/draw-ai/handler.mjs");
+const colouring = import("../js/draw-colours.mjs");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 
 function grid() {
@@ -106,6 +107,7 @@ test("AI preparation verifies the host and safety-checks a palette and image wit
   assert.equal(calls.filter(c=>c.url.endsWith("moderations")).length,3);
   assert.equal(JSON.stringify(calls).includes("PrivateName"),false);
   assert.ok(calls.find(c=>c.url.endsWith("images/generations")).body.prompt.includes("150 distinct enclosed areas"));
+  assert.match(calls.find(c=>c.url.endsWith("chat/completions")).body.messages[0].content,/harmonious palette.*related hues/);
   const denied=await handle(new Request("https://example.test",{method:"POST",body:JSON.stringify({action:"generate",sessionId:id,concept:"Garden"})}));
   assert.equal(denied.status,401);
 });
@@ -126,4 +128,139 @@ test("editable host palette inputs unlock after loading and stay locked once dra
   context.render();assert.ok($("draw-palette").querySelectorAll("input").every(input=>input.disabled));
   context.busy=false;context.render();assert.ok($("draw-palette").querySelectorAll("input").every(input=>!input.disabled));
   context.current.state.phase="roll";context.render();assert.ok($("draw-palette").querySelectorAll("input").every(input=>input.disabled));
+});
+
+test("Draw player fields keep names and the Game Master choice under Player 1 when the count changes",()=>{
+  function node(tag) {
+    return {tag,children:[],value:"",append(...children){this.children.push(...children);},
+      appendChild(child){this.children.push(child);},replaceChildren(){this.children=[];},
+      querySelectorAll(selector){
+        return this.children.flatMap(child=>[
+          ...(child.tag==="input"&&(selector==="input"||selector===`input[type="${child.type}"]`)?[child]:[]),
+          ...(child.querySelectorAll?child.querySelectorAll(selector):[])
+        ]);
+      }};
+  }
+  const fields=node("div"),count={value:"2"};
+  const find=id=>{const visit=root=>root.id===id?root:root.children?.map(visit).find(Boolean);return visit(fields);};
+  const context={$:id=>id==="draw-player-fields"?fields:id==="draw-player-count"?count:find(id),
+    document:{createElement:node,createTextNode:text=>({text})}};
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
+  vm.runInNewContext(source.slice(source.indexOf("  function playerFields()"),source.indexOf("  function render()")),context);
+  context.playerFields();
+  assert.equal(fields.children.length,2);
+  assert.equal(fields.children[0].children[1].className,"game-host-player-choice");
+  assert.equal(fields.children[0].children[1].children[0].id,"draw-host-playing");
+  assert.equal(fields.children[0].children[1].children[1].text,"Player 1 is the Game Master and will play too");
+  find("draw-name-0").value="River";find("draw-name-1").value="Sky";find("draw-host-playing").checked=true;
+  count.value="10";context.playerFields();
+  assert.equal(fields.querySelectorAll('input[type="text"]').length,10);
+  assert.equal(find("draw-name-0").value,"River");assert.equal(find("draw-name-1").value,"Sky");
+  assert.equal(find("draw-name-2").value,"");assert.equal(find("draw-host-playing").checked,true);
+  find("draw-host-playing").checked=false;count.value="2";context.playerFields();
+  assert.equal(fields.querySelectorAll('input[type="text"]').length,2);
+  assert.equal(find("draw-name-1").value,"Sky");assert.equal(find("draw-host-playing").checked,false);
+});
+
+test("opening a drawing collapses settings once, and closing it restores setup",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),nodes=new Map();
+  const $=id=>{if(!nodes.has(id))nodes.set(id,{open:true,classList:{add(){},remove(){}}});return nodes.get(id);};
+  const session={id:"drawing",concept:"Garden",colour_count:30,expires_at:"2999-01-01T00:00:00Z",
+    state:{artVersion:"",players:[{name:"River"}]}};
+  const query={select(){return this;},eq(){return this;},async single(){return {data:session};}};
+  const calls=[],context={$,current:null,artVersion:"",client:{from:()=>query},board:{clear(){}},render(){},
+    async rpc(name,args){calls.push([name,args]);return [];},async list(){},message(){},
+    window:{confirm:()=>true,localStorage:{removeItem(){}}}};
+  vm.runInNewContext(source.slice(source.indexOf("  async function open("),source.indexOf("  async function list("))+
+    source.slice(source.indexOf("  async function manage("),source.indexOf("  async function create(")),context);
+  await context.open("drawing");assert.equal($("draw-settings").open,false);
+  $("draw-settings").open=true;await context.open("drawing");assert.equal($("draw-settings").open,true);
+  for(const action of ["save","end"]) {
+    $("draw-settings").open=false;await context.manage(action,"drawing");
+    assert.equal(context.current,null);assert.equal($("draw-settings").open,true);
+    await context.open("drawing");
+  }
+  assert.deepEqual(calls.filter(([name])=>name==="draw_host_action").map(([,args])=>args.p_action),["save","end"]);
+});
+
+test("players see only the rolled colour and number, with readable text and a fresh surprise next turn",()=>{
+  const nodes=new Map();
+  const node=()=>({style:{},children:[],attributes:{},classList:{toggle(){}},
+    setAttribute(name,value){this.attributes[name]=value;},replaceChildren(){this.children=[];},
+    appendChild(child){this.children.push(child);}});
+  const $=id=>{
+    assert.ok(!["draw-palette","draw-fill"].includes(id),"The player screen has no palette or separate fill button");
+    if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);
+  };
+  const state={phase:"roll",turn:0,rolled:null,title:"Garden",palette:["#ffffff","#000000","#ff0000"],
+    players:[{name:"River",filled:0},{name:"Sky",filled:0}]};
+  const context={$,current:{slot:0,state},connected:true,busy:false,
+    board:{render(){},target:()=>({id:1})},document:{createElement:node}};
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-player.js"),"utf8");
+  vm.runInNewContext(source.slice(source.indexOf("  function dieTextColour("),source.indexOf("  async function refresh(")),context);
+  context.render();
+  assert.equal($("draw-roll").textContent,"?");assert.equal($("draw-roll").style.background,"");
+  assert.equal($("draw-rolled").textContent,"Roll to reveal a colour");assert.equal($("draw-roll").disabled,false);
+  for(const [number,textColour] of [[1,"#000000"],[2,"#ffffff"],[3,"#000000"]]) {
+    state.phase="colour";state.rolled=number;context.render();
+    assert.equal($("draw-roll").textContent,number);assert.equal($("draw-roll").style.background,state.palette[number-1]);
+    assert.equal($("draw-roll").style.color,textColour);assert.equal($("draw-rolled").textContent,"Colour "+number);
+    assert.equal($("draw-roll").attributes["aria-label"],"Rolled colour number "+number);
+    assert.equal($("draw-roll").disabled,true);
+  }
+  state.phase="roll";state.turn=1;state.rolled=null;context.render();
+  assert.equal($("draw-roll").textContent,"?");assert.equal($("draw-roll").style.background,"");
+  assert.equal($("draw-roll").style.color,"");assert.equal($("draw-roll").disabled,true);
+  state.phase="finished";context.render();
+  assert.equal($("draw-roll").textContent,"?");assert.equal($("draw-rolled").textContent,"Picture complete!");
+});
+
+test("neighbouring areas have different colours across thick outlines, including four and thirty colour pictures",async()=>{
+  const {assignColours,regionNeighbours}=await colouring,{validateArt}=await rules;
+  for(const thickness of [1,5,12]) {
+    const input=grid();
+    for(let y=0;y<input.height;y++)for(let x=0;x<input.width;x++) {
+      const i=(y*input.width+x)*4,value=x%40<thickness||y%40<thickness?0:255;
+      input.data[i]=input.data[i+1]=input.data[i+2]=value;
+    }
+    for(const count of [4,6,30]) {
+      const art=segment(input.data,input.width,input.height,count);
+      assignColours(art,count);art.image="/9j/2Q==";
+      const neighbours=regionNeighbours(art);
+      assert.ok(neighbours[0].has(1));assert.ok(neighbours[0].has(6));
+      assert.equal(new Set(art.regions.map(r=>r.colour)).size,count);
+      for(let i=0;i<art.regions.length;i++)for(const adjacent of neighbours[i]) {
+        assert.notEqual(art.regions[i].colour,art.regions[adjacent].colour);
+      }
+      assert.equal(validateArt(art,count).regions.length,30);
+      if(count===4) {
+        const altered=structuredClone(art);altered.regions[1].colour=altered.regions[0].colour;
+        assert.throws(()=>validateArt(altered,count),/Neighbouring areas/);
+      }
+    }
+  }
+});
+
+test("colour assignment covers five hundred areas within five seconds and fails explicitly for impossible boundaries",async()=>{
+  const {assignColours,regionNeighbours}=await colouring;
+  const width=801,height=1001,data=new Uint8ClampedArray(width*height*4).fill(255);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(x%40===0||y%40===0) {
+    const i=(y*width+x)*4;data[i]=data[i+1]=data[i+2]=0;
+  }
+  const art=segment(data,width,height,4),start=performance.now();
+  assert.equal(art.regions.length,500);
+  for(const count of [4,30]) {
+    assignColours(art,count);
+    assert.equal(new Set(art.regions.map(r=>r.colour)).size,count);
+    const neighbours=regionNeighbours(art);
+    for(let i=0;i<500;i++)for(const other of neighbours[i])assert.notEqual(art.regions[i].colour,art.regions[other].colour);
+  }
+  assert.ok(performance.now()-start<5000,"Colouring 500 areas should not stall the studio");
+  const impossible={width:16,height:32,regions:Array.from({length:5},(_,i)=>({id:i+1,colour:i+1,runs:[]}))};
+  let y=0;
+  for(let a=0;a<5;a++)for(let b=a+1;b<5;b++,y+=3) {
+    impossible.regions[a].runs.push([y,0,1]);impossible.regions[b].runs.push([y,1,1]);
+  }
+  assert.throws(()=>assignColours(impossible,4),/could not be coloured without matching neighbours/);
+  assert.throws(()=>assignColours(impossible,3),/Choose 4 to 30/);
 });

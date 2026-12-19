@@ -36,6 +36,8 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
     const id=crypto.randomUUID(),tokens=[token(),token()];
     await identity("authenticated",user);
     const players=tokens.map((value,i)=>({name:`Player ${i+1}`,host:i===0,token_hash:hash(value)}));
+    await assert.rejects(one("select public.draw_create($1,'An enchanted garden','children',3,$2::jsonb)",
+      [id,JSON.stringify(players)]),/Invalid drawing setup/);
     await one("select public.draw_create($1,'An enchanted garden','children',30,$2::jsonb)",[id,JSON.stringify(players)]);
     await one("select public.draw_create($1,'An enchanted garden','children',30,$2::jsonb)",[id,JSON.stringify(players)]);
     return {id,tokens};

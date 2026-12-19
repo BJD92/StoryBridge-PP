@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>StoryBridge Play - Player Adventure</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=game-feedback1">
+  <link rel="stylesheet" href="styles.css?v=join-spacing1">
   <link rel="stylesheet" href="device-guard.css?v=2">
   <script src="js/device-guard.js?v=3" defer></script>
   <script src="js/service-status.js?v=5" defer></script>
@@ -58,8 +58,10 @@
       <button class="button button-primary hidden" id="retry-connection" type="button">Rejoin my adventure</button>
       <form class="join-form hidden" id="join-form">
         <p class="tiny-note">Ask your Game Master for your code, then enter it below.</p>
-        <label class="field-label" for="join-code">Your player code</label>
-        <input id="join-code" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-FGHJK" required>
+        <div>
+          <label class="field-label" for="join-code">Your player code</label>
+          <input id="join-code" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-FGHJK" required>
+        </div>
         <button class="button button-primary button-wide" id="join-submit" type="submit">Join the adventure</button>
         <dialog class="game-character-catalogue" id="game-character-catalogue" aria-labelledby="game-character-catalogue-title">
           <h2 id="game-character-catalogue-title">Choose your Game Mode character</h2>

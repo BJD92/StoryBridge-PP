@@ -23,6 +23,13 @@
         (region.filledBy === null || (Number.isInteger(region.filledBy) && region.filledBy >= 0 && region.filledBy < state.players.length)); }) &&
       (state.phase !== "colour" || (Number.isInteger(state.rolled) && state.rolled >= 1 && state.rolled <= state.palette.length)));
   }
+  function dieTextColour(colour) {
+    var rgb = [1, 3, 5].map(function (offset) {
+      var channel = parseInt(colour.slice(offset, offset + 2), 16) / 255;
+      return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+    });
+    return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 > 0.179 ? "#000000" : "#ffffff";
+  }
   function render() {
     if (!current) return;
     var state = current.state, own = current.slot === state.turn;
@@ -31,23 +38,18 @@
     $("draw-title").textContent = state.title;
     $("draw-own-player").textContent = state.players[current.slot].name + " - " + state.players[current.slot].filled + " areas";
     $("draw-roll").disabled = busy || !connected || !own || countdown > 0 || state.phase !== "roll";
-    $("draw-roll").textContent = state.rolled || "?";
-    $("draw-roll").setAttribute("aria-label", "Roll a colour number from 1 to " + state.palette.length);
-    $("draw-rolled").textContent = state.rolled ? "Colour " + state.rolled : state.palette.length + " colour numbers";
+    var rolled = state.phase === "colour" ? state.rolled : null;
+    var colour = rolled ? state.palette[rolled - 1] : "";
+    $("draw-roll").textContent = rolled || "?";
+    $("draw-roll").style.background = colour;
+    $("draw-roll").style.color = colour ? dieTextColour(colour) : "";
+    $("draw-roll").setAttribute("aria-label", rolled ? "Rolled colour number " + rolled :
+      "Roll a colour number from 1 to " + state.palette.length);
+    $("draw-rolled").textContent = rolled ? "Colour " + rolled : state.phase === "finished" ?
+      "Picture complete!" : "Roll to reveal a colour";
     $("draw-turn").textContent = state.phase === "finished" ? "Finished together!" : countdown ? "Next turn in " + countdown + "..." :
       state.players[state.turn].name + "'s turn";
-    $("draw-fill").disabled = busy || !connected || !own || countdown > 0 || state.phase !== "colour" || !board.target();
     $("draw-download").classList.toggle("hidden", state.phase !== "finished");
-    $("draw-palette").replaceChildren();
-    state.palette.forEach(function (colour, index) {
-      var swatch = document.createElement("span");
-      swatch.className = "draw-swatch";
-      swatch.classList.toggle("is-rolled", state.rolled === index + 1);
-      swatch.classList.toggle("is-complete", !state.regions.some(function (region) { return region.colour === index + 1 && region.filledBy === null; }));
-      var dot = document.createElement("span");
-      dot.className = "draw-colour-dot"; dot.style.backgroundColor = colour;
-      swatch.append(dot, document.createTextNode(String(index + 1))); $("draw-palette").appendChild(swatch);
-    });
     $("draw-scores").replaceChildren();
     state.players.forEach(function (player, slot) {
       var item = document.createElement("li");
@@ -97,7 +99,6 @@
     } finally { busy = false; render(); }
   }
   $("draw-roll").addEventListener("click", function () { act({ type: "roll" }); });
-  $("draw-fill").addEventListener("click", board.fillFocused);
   $("draw-overview").addEventListener("click", function () { board.overview(); render(); });
   $("draw-follow").addEventListener("click", function () { board.follow(); render(); });
   $("draw-download").addEventListener("click", function () { try { board.download(); } catch (error) { status(error.message); } });

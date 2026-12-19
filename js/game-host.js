@@ -34,7 +34,7 @@
     $("host-map-overview"), $("host-map-follow"));
   var notices = window.StoryBridgeBoard.createNotices(null, function (notice) {
     if (!notice) showGameOver();
-  }, null, null, setNoticeVisibility);
+  }, null, null, setNoticeVisibility, true);
   var playback = window.StoryBridgeBoard.createPlayback($("host-board-stones"), $("host-board-path"), $("host-board-start"), camera,
     function (state, isNew) {
       if (!current) return;

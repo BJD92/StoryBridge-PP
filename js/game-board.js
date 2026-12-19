@@ -3,6 +3,7 @@
 
   var icons = { leaf: "🍃", shell: "🐚", gem: "💎", star: "⭐", gear: "⚙️", pebble: "🪨" };
   var palettes = ["forest", "ocean", "cosmic", "sunset", "royal"];
+  var floatLayouts = new WeakMap();
   var appearances = { girl: "👧", boy: "👦", woman: "👩", man: "👨" };
   var pieces = ["🦊", "🐼", "🐸", "🐰", "🦁", "🦋", "🐙", "🦄", "🐢", "🐱"];
   var characterColours = ["#ffab70", "#6be9ff", "#ff79b8", "#a8ed71", "#ce9aff",
@@ -68,6 +69,7 @@
       piece.textContent = theme.pieces ? theme.pieces[slot] : pieces[slot];
     }
     piece.title = player.name;
+    piece.setAttribute("data-game-slot", String(slot));
     piece.setAttribute("aria-label", playerLabel(player, slot, theme, state.characterSlots, state.tokenSet, state.tokenSlots));
     return piece;
   }
@@ -188,14 +190,15 @@
     trail.firstElementChild.setAttribute("d", points.map(function (point, index) {
       return (index ? "L " : "M ") + point[0] + " " + point[1];
     }).join(" "));
+    positionTokens(stones, start, state);
     positionSymbols(stones);
   }
 
-  function positionSymbols(stones) {
-    if (!stones.querySelectorAll || !stones.parentElement) return;
+  function boardGeometry(stones) {
+    if (!stones.querySelectorAll || !stones.parentElement) return null;
     var artwork = stones.parentElement;
     var board = { left: 0, top: 0, right: artwork.clientWidth, bottom: artwork.clientHeight };
-    if (!artwork.getBoundingClientRect().width) return;
+    if (!artwork.getBoundingClientRect().width) return null;
     function bounds(item) {
       var outer = artwork.getBoundingClientRect();
       var box = item.getBoundingClientRect();
@@ -206,28 +209,139 @@
         top: (box.top - outer.top) / scaleY, bottom: (box.bottom - outer.top) / scaleY,
       };
     }
+    return { artwork: artwork, board: board, bounds: bounds };
+  }
+
+  function createFloatGrid(width, height, size, obstacles) {
+    var step = 4;
+    var inset = size / 2 + 2;
+    var columns = Math.floor((width - inset * 2) / step) + 1;
+    var rows = Math.floor((height - inset * 2) / step) + 1;
+    var blocked = new Uint8Array(columns * rows);
+    function point(index) { return { x: inset + index % columns * step, y: inset + Math.floor(index / columns) * step }; }
+    obstacles.forEach(function (box) {
+      var padding = size / 2 + 6;
+      var left = Math.max(0, Math.ceil((box.left - padding - inset) / step));
+      var right = Math.min(columns - 1, Math.floor((box.right + padding - inset) / step));
+      var top = Math.max(0, Math.ceil((box.top - padding - inset) / step));
+      var bottom = Math.min(rows - 1, Math.floor((box.bottom + padding - inset) / step));
+      for (var y = top; y <= bottom; y++) for (var x = left; x <= right; x++) blocked[y * columns + x] = 1;
+    });
+    function neighbours(index) {
+      var result = [];
+      var x = index % columns, y = Math.floor(index / columns);
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+        if ((!dx && !dy) || x + dx < 0 || x + dx >= columns || y + dy < 0 || y + dy >= rows) continue;
+        var next = index + dy * columns + dx;
+        if (!blocked[next] && (!dx || !dy || (!blocked[index + dx] && !blocked[index + dy * columns]))) result.push(next);
+      }
+      return result;
+    }
+    // Resting positions share a clear region so every journey can avoid stone outlines.
+    var root = blocked.indexOf(0);
+    if (root === -1) throw new Error("There is no clear space for the game characters.");
+    var reachable = new Uint8Array(blocked.length), available = [root];
+    reachable[root] = 1;
+    for (var head = 0; head < available.length; head++) {
+      neighbours(available[head]).forEach(function (next) {
+        if (!reachable[next]) { reachable[next] = 1; available.push(next); }
+      });
+    }
+    function nearest(target, occupied) {
+      var best = -1, distance = Infinity;
+      available.forEach(function (index) {
+        var candidate = point(index);
+        var score = Math.pow(candidate.x - target.x, 2) + Math.pow(candidate.y - target.y, 2);
+        if (score >= distance || occupied.some(function (other) {
+          return Math.abs(candidate.x - other.x) < size + 2 && Math.abs(candidate.y - other.y) < size + 2;
+        })) return;
+        best = index; distance = score;
+      });
+      if (best === -1) throw new Error("There is not enough clear space for the game characters.");
+      return point(best);
+    }
+    function route(from, to) {
+      function indexOf(value) { return Math.round((value.y - inset) / step) * columns + Math.round((value.x - inset) / step); }
+      var first = indexOf(from), last = indexOf(to);
+      var previous = new Int32Array(blocked.length);
+      previous.fill(-1);
+      previous[first] = first;
+      var queue = [first];
+      for (var head = 0; head < queue.length && previous[last] === -1; head++) {
+        neighbours(queue[head]).forEach(function (next) {
+          if (previous[next] === -1) { previous[next] = queue[head]; queue.push(next); }
+        });
+      }
+      if (previous[last] === -1) throw new Error("The character's floating route is unavailable.");
+      var path = [point(last)];
+      for (var index = last; index !== first;) { index = previous[index]; path.push(point(index)); }
+      return path.reverse();
+    }
+    return { nearest: nearest, route: route };
+  }
+
+  function positionTokens(stones, start, state) {
+    var geometry = boardGeometry(stones);
+    if (!geometry) { floatLayouts.delete(stones); return; }
+    var markers = Array.from(stones.querySelectorAll(".game-stone-marker"));
+    var boxes = markers.map(geometry.bounds);
+    var size = state.boardSize >= 200 ? 20 : state.boardSize >= 100 ? 28 : 34;
+    var grid = createFloatGrid(geometry.board.right, geometry.board.bottom, size, boxes);
+    var occupied = [], positions = [];
+    function anchor(position) {
+      if (!position) return { x: 20, y: 20 };
+      var box = boxes[position - 1];
+      var above = position > state.boardSize - (state.boardSize >= 100 ? 20 : 10);
+      return { x: (box.left + box.right) / 2, y: above ? box.top - size / 2 - 8 : box.bottom + size / 2 + 8 };
+    }
+    state.players.forEach(function (player, slot) {
+      var point = grid.nearest(anchor(player.position), occupied);
+      occupied.push(point); positions[slot] = point;
+      var container = player.position ? markers[player.position - 1].querySelector(".game-stone-players") : start;
+      var piece = container.querySelector('[data-game-slot="' + slot + '"]');
+      var box = player.position ? boxes[player.position - 1] : geometry.bounds(start);
+      if (player.position) {
+        container.style.cssText = "position:absolute;left:50%;top:50%;right:auto;bottom:auto;width:0;height:0;transform:none";
+      }
+      piece.style.position = "absolute";
+      piece.style.left = (point.x - (player.position ? (box.left + box.right) / 2 : box.left) - size / 2) + "px";
+      piece.style.top = (point.y - (player.position ? (box.top + box.bottom) / 2 : box.top) - size / 2) + "px";
+      piece.style.width = size + "px";
+      piece.style.height = size + "px";
+      piece.style.fontSize = Math.round(size * 0.68) + "px";
+    });
+    floatLayouts.set(stones, { grid: grid, positions: positions, size: size, anchor: anchor, artwork: geometry.artwork });
+  }
+
+  function positionSymbols(stones) {
+    var geometry = boardGeometry(stones);
+    if (!geometry) return;
+    var artwork = geometry.artwork, board = geometry.board, bounds = geometry.bounds;
     var obstacles = Array.from(artwork.querySelectorAll(".game-stone-marker, .game-piece")).map(bounds);
     Array.from(stones.querySelectorAll(".game-stone-symbol")).forEach(function (symbol) {
       var marker = symbol.parentElement;
       var belowFirst = symbol.classList.contains("game-stone-symbol-below");
       var placed = false;
-      for (var gap = 6; gap <= 180 && !placed; gap += 6) {
-        for (var attempt = 0; attempt < 10; attempt++) {
-          var side = attempt % 2;
-          var offset = [0, -18, 18, -30, 30][Math.floor(attempt / 2)];
-          var below = side === 0 ? belowFirst : !belowFirst;
-          symbol.style.left = "calc(50% + " + offset + "px)";
-          symbol.style.top = below ? marker.clientHeight + gap + "px" : -symbol.offsetHeight - gap + "px";
-          symbol.style.bottom = "auto";
-          var box = bounds(symbol);
-          if (box.left < board.left || box.right > board.right || box.top < board.top || box.bottom > board.bottom) continue;
-          if (obstacles.some(function (other) {
-            return box.left < other.right + 2 && box.right > other.left - 2 &&
-              box.top < other.bottom + 2 && box.bottom > other.top - 2;
-          })) continue;
-          obstacles.push(box);
-          placed = true;
-          break;
+      for (var pass = 0; pass < 2 && !placed; pass++) {
+        var offsets = pass ? [-48, 48, -66, 66, -84, 84] : [0, -18, 18, -30, 30];
+        for (var gap = 6; gap <= 180 && !placed; gap += 6) {
+          for (var attempt = 0; attempt < offsets.length * 2; attempt++) {
+            var side = attempt % 2;
+            var offset = offsets[Math.floor(attempt / 2)];
+            var below = side === 0 ? belowFirst : !belowFirst;
+            symbol.style.left = "calc(50% + " + offset + "px)";
+            symbol.style.top = below ? marker.clientHeight + gap + "px" : -symbol.offsetHeight - gap + "px";
+            symbol.style.bottom = "auto";
+            var box = bounds(symbol);
+            if (box.left < board.left || box.right > board.right || box.top < board.top || box.bottom > board.bottom) continue;
+            if (obstacles.some(function (other) {
+              return box.left < other.right + 2 && box.right > other.left - 2 &&
+                box.top < other.bottom + 2 && box.bottom > other.top - 2;
+            })) continue;
+            obstacles.push(box);
+            placed = true;
+            break;
+          }
         }
       }
       if (!placed) console.warn("Could not find clear space for the symbol on " + marker.parentElement.getAttribute("aria-label"));
@@ -301,6 +415,7 @@
     var seen = null;
     var latest = null;
     var following = false;
+    var floatingPoint = null;
 
     function draw() {
       var width = viewport.clientWidth;
@@ -315,8 +430,8 @@
         var tile = stones.children[Math.max(1, latest.position) - 1];
         var marker = tile && tile.firstElementChild;
         if (marker) {
-          x = Math.max(width - 1200 * scale, Math.min(0, width / 2 - (tile.offsetLeft + marker.offsetLeft) * scale));
-          y = Math.max(height - 800 * scale, Math.min(0, height / 2 - (tile.offsetTop + marker.offsetTop) * scale));
+          x = Math.max(width - 1200 * scale, Math.min(0, width / 2 - (floatingPoint ? floatingPoint.x : tile.offsetLeft + marker.offsetLeft) * scale));
+          y = Math.max(height - 800 * scale, Math.min(0, height / 2 - (floatingPoint ? floatingPoint.y : tile.offsetTop + marker.offsetTop) * scale));
         }
       }
       board.style.transform = "translate(" + x + "px, " + y + "px) scale(" + scale + ")";
@@ -343,6 +458,8 @@
         draw();
       },
       draw: draw,
+      float: function (point) { floatingPoint = point; board.classList.add("is-floating"); draw(); },
+      endFloat: function () { floatingPoint = null; board.classList.remove("is-floating"); },
     };
   }
 
@@ -351,6 +468,9 @@
     var pending = null;
     var playing = false;
     var generation = 0;
+    var animationFrame = null;
+    var floatingPiece = null;
+    var floatingAnimation = null;
 
     function draw(state) {
       render(stones, state, trail, start);
@@ -411,6 +531,78 @@
         });
         draw(animated);
       }
+      if (floatLayouts.has(stones)) {
+        playing = false;
+        draw(state);
+        var destination = floatLayouts.get(stones).positions[move.slot];
+        drawPosition(from);
+        var layout = floatLayouts.get(stones);
+        var route = [layout.positions[move.slot]];
+        path.forEach(function (position, index) {
+          var target = index === path.length - 1 ? destination : layout.grid.nearest(layout.anchor(position), []);
+          route = route.concat(layout.grid.route(route[route.length - 1], target).slice(1));
+        });
+        var distances = [0];
+        for (var index = 1; index < route.length; index++) {
+          distances.push(distances[index - 1] + Math.hypot(route[index].x - route[index - 1].x, route[index].y - route[index - 1].y));
+        }
+        var length = distances[distances.length - 1];
+        var duration = Math.max(600, Math.min(3200, length * 1.8));
+        floatingPiece = createPiece(state.players[move.slot], move.slot, state);
+        floatingPiece.className += " game-floating-piece";
+        floatingPiece.setAttribute("aria-hidden", "true");
+        floatingPiece.style.width = layout.size + "px";
+        floatingPiece.style.height = layout.size + "px";
+        floatingPiece.style.fontSize = Math.round(layout.size * 0.68) + "px";
+        floatingPiece.style.left = "0";
+        floatingPiece.style.top = "0";
+        function transform(point) { return "translate3d(" + point.x + "px, " + point.y + "px, 0) translate(-50%, -50%)"; }
+        floatingPiece.style.transform = transform(route[0]);
+        layout.artwork.appendChild(floatingPiece);
+        [stones, start].forEach(function (container) {
+          Array.from(container.querySelectorAll('[data-game-slot="' + move.slot + '"]')).forEach(function (piece) { piece.style.visibility = "hidden"; });
+        });
+        if (typeof floatingPiece.animate === "function" && length) {
+          var keyframes = [];
+          route.forEach(function (point, index) {
+            if (index > 0 && index < route.length - 1 &&
+                Math.sign(point.x - route[index - 1].x) === Math.sign(route[index + 1].x - point.x) &&
+                Math.sign(point.y - route[index - 1].y) === Math.sign(route[index + 1].y - point.y)) return;
+            keyframes.push({ transform: transform(point), offset: distances[index] / length });
+          });
+          floatingAnimation = floatingPiece.animate(keyframes, { duration: duration, easing: "ease-in-out", fill: "forwards" });
+        }
+        var begun = null, segment = 1;
+        function floatFrame(time) {
+          if (generation !== activeGeneration) return;
+          if (begun === null) begun = time;
+          var progress = Math.min(1, (floatingAnimation ? floatingAnimation.currentTime || 0 : time - begun) / duration);
+          var travelled = (floatingAnimation ? floatingAnimation.effect.getComputedTiming().progress || 0 :
+            (1 - Math.cos(progress * Math.PI)) / 2) * length;
+          while (segment < distances.length - 1 && distances[segment] < travelled) segment++;
+          var before = route[Math.max(0, segment - 1)], after = route[Math.min(segment, route.length - 1)];
+          var span = (distances[segment] || 0) - distances[Math.max(0, segment - 1)];
+          var fraction = span ? (travelled - distances[segment - 1]) / span : 1;
+          var point = { x: before.x + (after.x - before.x) * fraction, y: before.y + (after.y - before.y) * fraction };
+          if (!floatingAnimation) floatingPiece.style.transform = transform(point);
+          camera.float(point);
+          if (progress < 1) animationFrame = window.requestAnimationFrame(floatFrame);
+          else {
+            animationFrame = null;
+            if (floatingAnimation) floatingAnimation.cancel();
+            floatingAnimation = null;
+            floatingPiece.remove(); floatingPiece = null;
+            camera.endFloat();
+            playing = false;
+            draw(state);
+            onReady(state, true);
+            if (pending) { var next = pending; pending = null; update(next); }
+          }
+        }
+        playing = true;
+        animationFrame = window.requestAnimationFrame(floatFrame);
+        return;
+      }
       drawPosition(from);
       function advance() {
         if (generation !== activeGeneration) return;
@@ -434,6 +626,14 @@
       isPlaying: function () { return playing; },
       reset: function () {
         generation++;
+        if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
+        animationFrame = null;
+        if (floatingAnimation) floatingAnimation.cancel();
+        floatingAnimation = null;
+        if (floatingPiece) floatingPiece.remove();
+        floatingPiece = null;
+        floatLayouts.delete(stones);
+        camera.endFloat();
         displayed = null;
         pending = null;
         playing = false;
@@ -443,7 +643,7 @@
     };
   }
 
-  function createNotices(onAnswer, onNotice, onCompleteCard, ownsCard, onVisibility) {
+  function createNotices(onAnswer, onNotice, onCompleteCard, ownsCard, onVisibility, isHostPreview) {
     var dialog = document.getElementById("game-notice");
     var title = document.getElementById("game-notice-title");
     var text = document.getElementById("game-notice-text");
@@ -452,28 +652,29 @@
     var seen = "";
     var active = "";
     var completeCard = false;
-    var canComplete = false;
+    var cardOwned = false;
     var closeButton = document.getElementById("game-notice-close");
-    var completeButton = document.getElementById("game-card-complete");
     var currentKey = "";
     closeButton.textContent = "Close";
-    if (completeButton) completeButton.textContent = "Complete card";
 
     function close() {
       if (dialog.open) dialog.close();
       active = "";
     }
-    closeButton.addEventListener("click", function () {
+    function requestClose() {
+      if (active === "card") {
+        if (isHostPreview) { close(); return; }
+        if (!cardOwned || closeButton.disabled) return;
+        if (completeCard) { onCompleteCard(); return; }
+      }
       if (onVisibility && currentKey) onVisibility(currentKey, false);
       else close();
-    });
-    if (completeButton) completeButton.addEventListener("click", function () {
-      if (canComplete) onCompleteCard();
-    });
+    }
+    closeButton.addEventListener("click", requestClose);
     dialog.addEventListener("cancel", function (event) {
-      if (onVisibility && currentKey) {
+      if (active === "card" || (onVisibility && currentKey)) {
         event.preventDefault();
-        onVisibility(currentKey, false);
+        requestClose();
       }
     });
     dialog.addEventListener("close", function () {
@@ -492,21 +693,19 @@
     return {
       update: function (state, isNew, canAnswer) {
         var wasComplete = completeCard;
-        completeCard = Boolean(onCompleteCard && state.phase === "card" && state.cardRevealed && ownsCard());
+        completeCard = Boolean(onCompleteCard && state.phase === "card" && state.cardRevealed);
         if (wasComplete && !completeCard && active === "card") close();
-        canComplete = completeCard && canAnswer;
-        closeButton.disabled = false;
-        if (completeButton) {
-          completeButton.classList.toggle("hidden", !completeCard);
-          completeButton.disabled = !canComplete;
-        }
         var challenge = state.phase === "challenge" && state.challenge;
         var move = state.lastMove;
         var card = move && move.kind === "card" && typeof move.event === "string";
+        cardOwned = Boolean(card && ownsCard && ownsCard());
+        closeButton.textContent = card && isHostPreview ? "Back to studio" : "Close";
+        closeButton.classList.toggle("hidden", Boolean(card && !isHostPreview && !cardOwned));
+        closeButton.disabled = Boolean(card && !isHostPreview && (!cardOwned || (completeCard && !canAnswer)));
         currentKey = challenge ? "challenge:" + (move && move.number || challenge.text) :
           card ? "card:" + move.number : "";
-        reopen.textContent = challenge ? "View challenge" : "View card";
-        reopen.classList.toggle("hidden", !challenge && !(card && state.phase === "card"));
+        reopen.textContent = "View challenge";
+        reopen.classList.toggle("hidden", !challenge);
         var visibility = state.noticeVisibility;
         var matching = visibility && visibility.key === currentKey;
         var hidden = matching && visibility.open === false;

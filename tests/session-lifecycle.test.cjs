@@ -67,6 +67,9 @@ test("authoritative Story and Game session lifecycles", {
   const feedbackUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-feedback-upgrade.sql"), "utf8");
   await db.exec(feedbackUpgrade);
   await db.exec(feedbackUpgrade);
+  const closeOrderUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-card-close-order-upgrade.sql"), "utf8");
+  await db.exec(closeOrderUpgrade);
+  await db.exec(closeOrderUpgrade);
   const owner = crypto.randomUUID(), other = crypto.randomUUID();
   await db.query("insert into auth.users(id) values($1),($2)", [owner, other]);
   const token = () => crypto.randomBytes(32).toString("hex");
@@ -107,7 +110,7 @@ test("authoritative Story and Game session lifecycles", {
       [id, slot, hash(value), hash(code), "a".repeat(160), "b".repeat(24)])).result;
   }
 
-  await t.test("any connected player can close and reopen shared dialogs without completing the active turn", async () => {
+  await t.test("only the card owner completes or closes cards, while everyone can close and reopen challenges", async () => {
     const g = await game(), connections = [token(), token()];
     delete g.state.pendingCard;
     delete g.state.turnReadyAt;
@@ -115,26 +118,46 @@ test("authoritative Story and Game session lifecycles", {
     g.state.lastMove = { number: 1, slot: 0, position: 3, kind: "card", event: "A gift" };
     await one("update public.game_sessions set state=$2::jsonb where id=$1", [g.id, JSON.stringify(g.state)]);
     await identity("anon");
-    const closed = (await one("select public.game_player_notice($1,$2,'card:1',false) as result",
-      [g.tokens[1], connections[1]])).result;
-    assert.equal(closed.state.noticeVisibility.open, false);
-    assert.equal(closed.state.cardRevealed, true);
-    assert.equal(closed.state.turn, 0);
-    assert.deepEqual(closed.state.players, g.state.players);
-    const ownerView = (await one("select public.game_player_snapshot($1,$2) as result", [g.tokens[0], connections[0]])).result;
-    assert.deepEqual(ownerView.state.noticeVisibility, closed.state.noticeVisibility);
-    const reopened = (await one("select public.game_player_notice($1,$2,'card:1',true) as result",
-      [g.tokens[1], connections[1]])).result;
-    assert.equal(reopened.revision, closed.revision + 1);
-    assert.equal(reopened.state.noticeVisibility.open, true);
+    for (let slot = 0; slot < 2; slot++) {
+      await one("select public.game_player_snapshot($1,$2)", [g.tokens[slot], connections[slot]]);
+    }
+    await assert.rejects(() => one("select public.game_player_notice($1,$2,'card:1',false)",
+      [g.tokens[1], connections[1]]), /Only the player whose card/);
+    await assert.rejects(() => one("select public.game_player_notice($1,$2,'card:1',false)",
+      [g.tokens[0], connections[0]]), /complete the turn/);
+    await assert.rejects(() => one("select public.game_player_notice($1,$2,'card:1',true)",
+      [g.tokens[0], connections[0]]), /cannot be reopened/);
     await assert.rejects(() => one("select public.game_player_notice($1,$2,'card:0',false)", [g.tokens[1], connections[1]]), /no longer current/);
     await assert.rejects(() => one("select public.game_player_notice($1,$2,'card:1',false)", [token(), connections[1]]), /link not found/);
     await assert.rejects(() => one("select public.game_change_notice($1,'card:1',false)", [g.id]), /permission denied/);
     await identity("authenticated", other);
     await assert.rejects(() => one("select public.game_host_notice($1,'card:1',false)", [g.id]), /unavailable/);
     await identity("authenticated", owner);
-    const hostClosed = (await one("select public.game_host_notice($1,'card:1',false) as result", [g.id])).result;
-    assert.equal(hostClosed.noticeVisibility.open, false);
+    await assert.rejects(() => one("select public.game_host_notice($1,'card:1',false)", [g.id]), /Only the player whose card/);
+    await identity("service_role");
+    const context = (await one("select public.game_turn_context($1,$2) as result", [g.tokens[0], connections[0]])).result;
+    const { playTurn } = await import("../supabase/functions/game-ai/rules.mjs");
+    const completed = playTurn(context.state, 0, { type: "complete_card" }, context.cards);
+    await one("select public.game_commit_turn($1,$2,$3,$4,$5::jsonb)",
+      [g.id, g.tokens[0], connections[0], context.revision, JSON.stringify(completed)]);
+    await identity("anon");
+    const closed = (await one("select public.game_player_snapshot($1,$2) as result", [g.tokens[1], connections[1]])).result;
+    assert.equal(closed.state.noticeVisibility.open, false);
+    assert.equal(closed.state.cardRevealed, undefined);
+    assert.equal(closed.state.phase, "offer");
+    assert.deepEqual(closed.state.players, g.state.players);
+    assert.throws(() => playTurn(completed, 1, { type: "roll" }, context.cards, () => 0), /not your turn/);
+    await db.exec("reset role");
+    const won = { ...g.state, phase: "finished", winner: 0,
+      lastMove: { number: 2, slot: 0, position: 20, kind: "card", event: "A shortcut!" } };
+    delete won.cardRevealed;
+    await one("update public.game_sessions set state=$2::jsonb where id=$1", [g.id, JSON.stringify(won)]);
+    await identity("anon");
+    await assert.rejects(() => one("select public.game_player_notice($1,$2,'card:2',false)",
+      [g.tokens[1], connections[1]]), /Only the player whose card/);
+    const winnerClosed = (await one("select public.game_player_notice($1,$2,'card:2',false) as result",
+      [g.tokens[0], connections[0]])).result;
+    assert.equal(winnerClosed.state.noticeVisibility.open, false);
     await db.exec("reset role");
     g.state.phase = "challenge";
     delete g.state.cardRevealed;
@@ -147,6 +170,79 @@ test("authoritative Story and Game session lifecycles", {
     assert.equal(questionClosed.state.phase, "challenge");
     assert.equal(questionClosed.state.challenge.correctIndex, undefined);
     assert.equal(questionClosed.state.turn, 0);
+    const reopened = (await one("select public.game_player_notice($1,$2,'challenge:2',true) as result",
+      [g.tokens[1], connections[1]])).result;
+    assert.equal(reopened.state.noticeVisibility.open, true);
+    assert.equal(reopened.state.challenge.correctIndex, undefined);
+  });
+
+  await t.test("new games shuffle every player's turn without changing slots, and start and skips follow that order", async () => {
+    const orders = new Set();
+    let last;
+    for (let attempt = 0; attempt < 21; attempt++) {
+      const tokens = [token(), token(), token(), token()];
+      const people = tokens.map((value, slot) => ({ name: `Player ${slot + 1}`, token_hash: hash(value) }));
+      await db.exec("reset role");
+      await one("select setseed($1)", [(attempt - 10) / 10]);
+      await identity("authenticated", owner);
+      const id = (await one("select public.game_create(20,$1::jsonb,array[3,6]) as id", [JSON.stringify(people)])).id;
+      await db.exec("reset role");
+      let state = (await one("select state from public.game_sessions where id=$1", [id])).state;
+      assert.deepEqual([...state.turnOrder].sort(), [0, 1, 2, 3]);
+      orders.add(JSON.stringify(state.turnOrder));
+      assert.deepEqual(state.players.map(player => player.name), people.map(player => player.name));
+      assert.deepEqual((await db.query("select token_hash from public.game_players where session_id=$1 order by slot", [id])).rows.map(row => row.token_hash),
+        people.map(player => player.token_hash));
+      Object.assign(state, { theme: { title: "Forest", stone: "leaf", palette: "forest" } });
+      await one("update public.game_sessions set state=$2::jsonb,cards=$3::jsonb where id=$1",
+        [id, JSON.stringify(state), JSON.stringify(Array(6).fill({ type: "points", text: "A gift", amount: 2 }))]);
+      await one("insert into public.game_assets(session_id,map_image,stone_image) values($1,decode('ffd8aabbffd9','hex'),decode('ffd8ccddffd9','hex'))", [id]);
+      await identity("authenticated", owner);
+      await one("select public.game_start($1)", [id]);
+      for (let step = 0; step < 5; step++) {
+        await db.exec("reset role");
+        const live = (await one("select state from public.game_sessions where id=$1", [id])).state;
+        assert.equal(live.turn, state.turnOrder[step % 4]);
+        assert.deepEqual(live.turnOrder, state.turnOrder);
+        await identity("authenticated", owner);
+        if (step < 4) await one("select public.game_host_skip_turn($1)", [id]);
+      }
+      last = { id, order: state.turnOrder };
+    }
+    assert.ok(orders.size > 1, "Creation must shuffle the full order, not always retain slot order");
+    assert.ok([...orders].some(order => JSON.parse(order)[3] === 0), "Player 1 must be able to take the fourth turn");
+    await one("select public.game_save_close($1)", [last.id]);
+    await one("select public.game_reactivate($1)", [last.id]);
+    await db.exec("reset role");
+    assert.deepEqual((await one("select state from public.game_sessions where id=$1", [last.id])).state.turnOrder, last.order);
+  });
+
+  await t.test("the upgrade reveals previously dismissed unfinished cards without changing their progress or turn order", async () => {
+    for (const saved of [false, true]) {
+      const g = await game();
+      delete g.state.pendingCard;
+      g.state.cardRevealed = true;
+      g.state.lastMove = { number: 1, slot: 0, position: 3, kind: "card", event: "A gift" };
+      g.state.noticeVisibility = { key: "card:1", open: false, version: 1 };
+      await one("update public.game_sessions set state=$2::jsonb where id=$1", [g.id, JSON.stringify(g.state)]);
+      if (saved) {
+        await identity("authenticated", owner);
+        await one("select public.game_save_close($1)", [g.id]);
+        await db.exec("reset role");
+      }
+      const before = await one("select revision,expires_at,saved_until,last_activity_at from public.game_sessions where id=$1", [g.id]);
+      await db.exec(closeOrderUpgrade);
+      await db.exec(closeOrderUpgrade);
+      const after = await one("select state,revision,expires_at,saved_until,last_activity_at from public.game_sessions where id=$1", [g.id]);
+      assert.equal(after.revision, before.revision + 1);
+      assert.deepEqual(after.expires_at, before.expires_at);
+      assert.deepEqual(after.saved_until, before.saved_until);
+      assert.deepEqual(after.last_activity_at, before.last_activity_at);
+      assert.equal(after.state.noticeVisibility, undefined);
+      assert.equal(after.state.cardRevealed, true);
+      assert.deepEqual(after.state.players, g.state.players);
+      assert.deepEqual(after.state.turnOrder, g.state.turnOrder);
+    }
   });
 
   await t.test("generation uses the verified owner's board and saves 22 cards without widening public access", async () => {
@@ -161,6 +257,7 @@ test("authoritative Story and Game session lifecycles", {
       [g.id, owner, job, JSON.stringify({ ...g.state.theme, landscape: "A map" }), JSON.stringify(cards), "/9j/2Q=="]);
     await db.exec("reset role");
     assert.equal((await one("select jsonb_array_length(cards) as count from public.game_sessions where id=$1", [g.id])).count, 22);
+    assert.deepEqual((await one("select state from public.game_sessions where id=$1", [g.id])).state.turnOrder, g.state.turnOrder);
     await identity("service_role");
     await assert.rejects(() => one("select public.game_store_generated($1,$2,$3,$4::jsonb,$5::jsonb,$6,$6)",
       [g.id, owner, job, JSON.stringify(g.state.theme), JSON.stringify([...cards, cards[0]]), "/9j/2Q=="]), /Invalid generated cards/);
@@ -195,11 +292,11 @@ test("authoritative Story and Game session lifecycles", {
     assert.equal((await one("select count(*)::int as count from public.adventure_sessions where id=any($1::uuid[]) and not ended",
       [[ownStory.id, otherStory.id]])).count, 2);
   });
-  await t.test("starting chooses across player slots once and refuses to restart an active game", async () => {
+  await t.test("legacy games still choose the first player randomly and cannot restart an active game", async () => {
     const g = await game(), selected = new Set();
     for (const seed of Array.from({ length: 21 }, (_, index) => (index - 10) / 10)) {
       await db.exec("reset role");
-      await one("update public.game_sessions set state=jsonb_set(state,'{phase}','\"setup\"'::jsonb),cards=$2::jsonb where id=$1",
+      await one("update public.game_sessions set state=jsonb_set(state-'turnOrder','{phase}','\"setup\"'::jsonb),cards=$2::jsonb where id=$1",
         [g.id, JSON.stringify(Array.from({ length: 6 }, () => ({ type: "points", text: "Gift", amount: 2 })))]);
       await one("select setseed($1)", [seed]);
       await identity("authenticated", owner);

@@ -18,6 +18,8 @@
       var previous = null;
       var celebrationNumber = 0;
       var feedbackNumber = 0;
+      var turnNumber = 0;
+      var pendingTurn = "";
       var pendingWinner = "";
       var Context = window.AudioContext || window.webkitAudioContext;
       var canSpeak = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
@@ -160,6 +162,9 @@
       }
 
       function celebrate(text, kind) {
+        turnNumber++;
+        $("game-turn-announcement").classList.add("hidden");
+        if (kind === "winner") pendingTurn = "";
         var number = ++celebrationNumber;
         $("game-celebration-text").textContent = text;
         var confetti = $("game-confetti");
@@ -180,7 +185,20 @@
         window.setTimeout(function () {
           if (number === celebrationNumber) celebration.classList.add("hidden");
           if (number === celebrationNumber && kind === "winner" && onFinished) onFinished(text);
+          if (number === celebrationNumber && kind !== "winner" && pendingTurn) announceTurn(pendingTurn);
         }, kind === "winner" ? 4200 : 2400);
+      }
+
+      function announceTurn(text) {
+        pendingTurn = text;
+        if (!celebration.classList.contains("hidden")) return;
+        pendingTurn = "";
+        var number = ++turnNumber;
+        $("game-turn-announcement-text").textContent = text;
+        $("game-turn-announcement").classList.remove("hidden");
+        window.setTimeout(function () {
+          if (number === turnNumber) $("game-turn-announcement").classList.add("hidden");
+        }, 2000);
       }
 
       function incorrect(text) {
@@ -196,6 +214,9 @@
       function reset() {
         previous = null;
         pendingWinner = "";
+        pendingTurn = "";
+        turnNumber++;
+        $("game-turn-announcement").classList.add("hidden");
         noticeText = "";
         stopSpeech();
         soundEnabled = false;
@@ -215,7 +236,12 @@
       controls();
 
       return {
-        roll: function () { chime("roll"); },
+        roll: function () {
+          pendingTurn = "";
+          turnNumber++;
+          $("game-turn-announcement").classList.add("hidden");
+          chime("roll");
+        },
         reveal: function (notice) {
           noticeText = notice ? notice.text : "";
           controls();
@@ -236,6 +262,9 @@
           var moveNumber = move && move.number || 0;
           var answer = state.lastAnswer;
           if (state.phase === "finished" && (!previous || previous.phase !== "finished")) {
+            pendingTurn = "";
+            turnNumber++;
+            $("game-turn-announcement").classList.add("hidden");
             var winnerText = state.players[state.winner].name + " wins the adventure!";
             if (move && move.kind === "card" && move.event) pendingWinner = winnerText;
             else celebrate(winnerText, "winner");
@@ -252,6 +281,9 @@
                 move && move.kind === "challenge" && moveNumber === previous.moveNumber) {
               incorrect("Not quite, " + state.players[previous.turn].name + ". Try the next challenge!");
             }
+          }
+          if (state.phase === "roll" && (!previous || previous.turn !== state.turn)) {
+            announceTurn(state.players[state.turn].name + "'s Turn");
           }
           previous = { phase: state.phase, turn: state.turn, moveNumber: moveNumber,
             points: state.players.map(function (player) { return player.points; }),

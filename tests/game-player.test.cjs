@@ -29,7 +29,7 @@ function player(client, legacy = false, holdReveal = false, holdSteps = false, r
   const sessionValues = new Map([["storybridge.code-player", playerValue]]);
   function makeElement(id = "") {
     const classes = new Set(["game-content", "game-retry", "game-join", "game-challenge-reopen",
-      "game-celebration", "game-feedback", "game-card-complete"].includes(id) ? ["hidden"] : []);
+      "game-celebration", "game-feedback", "game-turn-announcement"].includes(id) ? ["hidden"] : []);
     return {
       children: [], textContent: "", disabled: false, dataset: {},
       getBoundingClientRect() { return { top: 0, left: 0, right: 100, height: 60 }; },
@@ -108,6 +108,81 @@ function player(client, legacy = false, holdReveal = false, holdSteps = false, r
 }
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test("floating routes and shared-stone token positions clear every stone outline", () => {
+  const board = fs.readFileSync(path.join(__dirname, "..", "js", "game-board.js"), "utf8");
+  const first = board.indexOf("  function createFloatGrid("), last = board.indexOf("  function positionTokens(", first);
+  const context = {};
+  vm.runInNewContext(board.slice(first, last) + "\nthis.createFloatGrid = createFloatGrid;", context);
+  const obstacle = { left: 100, top: 60, right: 140, bottom: 100 };
+  const grid = context.createFloatGrid(300, 200, 20, [obstacle]);
+  const from = grid.nearest({ x: 50, y: 80 }, []);
+  const to = grid.nearest({ x: 200, y: 80 }, []);
+  const route = grid.route(from, to);
+  function clear(point) {
+    assert.ok(point.x + 10 <= obstacle.left - 4 || point.x - 10 >= obstacle.right + 4 ||
+      point.y + 10 <= obstacle.top - 4 || point.y - 10 >= obstacle.bottom + 4);
+  }
+  route.forEach(clear);
+  for (let index = 1; index < route.length; index++) {
+    for (const fraction of [0.25, 0.5, 0.75]) clear({
+      x: route[index - 1].x + (route[index].x - route[index - 1].x) * fraction,
+      y: route[index - 1].y + (route[index].y - route[index - 1].y) * fraction,
+    });
+  }
+  const occupied = [];
+  for (let slot = 0; slot < 10; slot++) {
+    const point = grid.nearest({ x: 120, y: 116 }, occupied);
+    clear(point);
+    assert.ok(occupied.every(other => Math.abs(other.x - point.x) >= 22 || Math.abs(other.y - point.y) >= 22));
+    occupied.push(point);
+  }
+});
+
+test("all players see the named turn once, after correct-answer celebrations and never over a winner", async () => {
+  let state = snapshot();
+  const apps = [0, 1].map(slot => {
+    const timers = [];
+    const app = player({ async rpc(name) {
+      return { data: name === "game_player_art" ? "/9j/2Q==" : { ...state, slot } };
+    } }, false, false, false, false, { setTimeout(fn, delay) {
+      if (delay === 2000 || delay === 2400 || delay === 4200) timers.push({ fn, delay });
+      else fn();
+    } });
+    return { app, timers };
+  });
+  await tick();
+  for (const { app, timers } of apps) {
+    assert.equal(app.element("game-turn-announcement-text").textContent, "Ada's Turn");
+    assert.equal(app.element("game-turn-announcement").classList.contains("hidden"), false);
+    await app.window.poll();
+    assert.equal(timers.length, 1);
+    timers.shift().fn();
+  }
+  state = structuredClone(state);
+  state.revision++;
+  state.state.turn = 1;
+  state.state.lastAnswer = { number: 1, slot: 0, correct: true };
+  for (const { app, timers } of apps) {
+    await app.window.poll();
+    assert.match(app.element("game-celebration-text").textContent, /Great answer, Ada/);
+    assert.equal(app.element("game-turn-announcement").classList.contains("hidden"), true);
+    timers.shift().fn();
+    assert.equal(app.element("game-turn-announcement-text").textContent, "Pip's Turn");
+    assert.equal(app.element("game-turn-announcement").classList.contains("hidden"), false);
+  }
+  state = structuredClone(state);
+  state.revision++;
+  state.state.phase = "finished";
+  state.state.winner = 1;
+  state.state.players[1].position = 20;
+  for (const { app, timers } of apps) {
+    await app.window.poll();
+    timers.shift().fn();
+    assert.equal(app.element("game-turn-announcement").classList.contains("hidden"), true);
+    assert.equal(app.element("game-celebration-text").textContent, "Pip wins the adventure!");
+  }
+});
 
 test("Save and Close disconnects the player, clears old credentials and explains how to resume", async () => {
   const app = player({ rpc: async () => ({ data: null, error: { message: "Game is saved and closed" } }) });
@@ -398,6 +473,58 @@ test("a failed shared close keeps the challenge available and reports the error 
   await tick();
   assert.equal(app.element("game-notice").open, false);
   assert.equal(app.element("game-status").textContent, "");
+});
+
+test("a failed owner card Close keeps the card open and retry completes it once", async () => {
+  let state = snapshot(), fail = true;
+  Object.assign(state.state, { phase: "card", cardRevealed: true,
+    lastMove: { number: 1, slot: 0, position: 3, kind: "card", event: "A gift" }, lastEvent: "A gift" });
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+    functions: { async invoke(_name, args) {
+      assert.equal(args.body.action.type, "complete_card");
+      if (fail) return { error: { message: "Offline" } };
+      state = structuredClone(state);
+      state.revision++;
+      delete state.state.cardRevealed;
+      Object.assign(state.state, { phase: "roll", turn: 1,
+        noticeVisibility: { key: "card:1", open: false, version: 1 } });
+      return { data: state };
+    } },
+  });
+  await tick();
+  app.element("game-notice-close").click();
+  await tick();
+  assert.equal(app.element("game-notice").open, true);
+  assert.equal(app.element("game-notice-close").disabled, false);
+  assert.equal(app.element("game-notice-close").classList.contains("hidden"), false);
+  assert.match(app.element("game-status").textContent, /Couldn't confirm/);
+  fail = false;
+  app.element("game-notice-close").click();
+  await tick();
+  assert.equal(app.element("game-notice").open, false);
+  assert.equal(state.state.turn, 1);
+});
+
+test("Back to studio dismisses only the host preview without completing or hiding the shared card", async () => {
+  const state = snapshot();
+  Object.assign(state.state, { phase: "card", cardRevealed: true,
+    lastMove: { number: 1, slot: 0, position: 3, kind: "card", event: "A gift" }, lastEvent: "A gift" });
+  const app = player({ async rpc(name) {
+    return { data: name === "game_player_art" ? "/9j/2Q==" : state };
+  } });
+  await tick();
+  let sharedChanges = 0;
+  const notices = app.window.StoryBridgeBoard.createNotices(null, null, null, null, () => sharedChanges++, true);
+  notices.update(state.state, true, false);
+  assert.equal(app.element("game-notice-close").textContent, "Back to studio");
+  app.element("game-notice-close").click();
+  assert.equal(app.element("game-notice").open, false);
+  assert.equal(sharedChanges, 0);
+  assert.equal(state.state.cardRevealed, true);
+  assert.equal(state.state.noticeVisibility, undefined);
+  notices.update(state.state, false, false);
+  assert.equal(app.element("game-notice").open, false);
 });
 
 test("character rings match all the colours on a shared stone and update when someone moves away", async () => {
@@ -892,22 +1019,27 @@ test("the card cloud, owner completion and advance offer keep the next player's 
   await tick();
   await observer.window.poll();
   assert.equal(owner.element("game-card-cloud").classList.contains("hidden"), true);
-  assert.equal(owner.element("game-card-complete").textContent, "Complete card");
-  assert.equal(owner.element("game-card-complete").classList.contains("hidden"), false);
+  assert.equal(owner.element("game-notice-close").textContent, "Close");
+  assert.equal(owner.element("game-notice-close").classList.contains("hidden"), false);
   assert.equal(observer.element("game-notice-close").textContent, "Close");
+  assert.equal(observer.element("game-notice-close").classList.contains("hidden"), true);
   observer.element("game-notice-close").click();
+  let prevented = false;
+  observer.element("game-notice").cancel({ preventDefault() { prevented = true; } });
   await tick();
   await owner.window.poll();
-  assert.equal(owner.element("game-notice").open, false);
+  assert.equal(prevented, true);
+  assert.equal(owner.element("game-notice").open, true);
   assert.equal(state.state.turn, 0);
   assert.equal(observer.element("game-roll").disabled, true);
-  owner.element("game-challenge-reopen").click();
+  assert.equal(owner.element("game-challenge-reopen").classList.contains("hidden"), true);
+  assert.equal(observer.element("game-challenge-reopen").classList.contains("hidden"), true);
+  assert.equal(observer.element("game-notice").open, true);
+  owner.element("game-notice-close").click();
   await tick();
   await observer.window.poll();
-  assert.equal(observer.element("game-notice").open, true);
-  owner.element("game-card-complete").click();
-  await tick();
   assert.equal(owner.element("game-notice").open, false);
+  assert.equal(observer.element("game-notice").open, false);
   assert.equal(owner.element("game-boost-cloud").classList.contains("hidden"), false);
   assert.equal(owner.element("game-boost").disabled, false);
   assert.equal(owner.element("game-roll").disabled, true);

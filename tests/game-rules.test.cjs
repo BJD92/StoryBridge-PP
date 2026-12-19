@@ -8,6 +8,36 @@ const move = amount => ({ type: "move", text: "Movement card", amount });
 const random = (...values) => () => values.shift();
 const makeGame = newGame => newGame(20, ["A", "B"], [1, 3, 19]);
 
+test("shuffled turn order repeats the full permutation across every turn-ending action", async () => {
+  const { newGame, playTurn } = await rules;
+  let game = newGame(20, ["A", "B", "C", "D"], [3]);
+  game.turnOrder = [2, 0, 3, 1];
+  game.turn = 2;
+  const seen = [];
+  for (let index = 0; index < 8; index++) {
+    seen.push(game.turn);
+    game = playTurn(game, game.turn, { type: "roll" }, [], () => 0);
+  }
+  assert.deepEqual(seen, [2, 0, 3, 1, 2, 0, 3, 1]);
+  for (const type of ["end_turn", "boost", "complete_card", "answer"]) {
+    const before = newGame(20, ["A", "B", "C", "D"], [3]);
+    Object.assign(before, { turnOrder: [2, 0, 3, 1], turn: 2,
+      phase: type === "answer" ? "challenge" : type === "complete_card" ? "card" : "offer",
+      lastMove: { number: 1, slot: 2 }, cardRevealed: true, challenge });
+    if (type === "boost") before.players[2].points = 6;
+    const after = playTurn(before, 2, { type, answer: 0 }, []);
+    assert.equal(after.turn, 0, type);
+    assert.deepEqual(after.turnOrder, [2, 0, 3, 1]);
+    assert.equal(before.turn, 2);
+  }
+  for (const turnOrder of [[0, 0, 2, 3], [2, 0, 3], [2, 0, 3, 4], [2, 0, 3, 1.5], null]) {
+    const invalid = { ...game, phase: "offer", turnOrder };
+    const before = structuredClone(invalid);
+    assert.throws(() => playTurn(invalid, invalid.turn, { type: "end_turn" }, []), /Invalid turn order/);
+    assert.deepEqual(invalid, before);
+  }
+});
+
 test("games require an available size and two to ten players", async () => {
   const { newGame } = await rules;
   assert.throws(() => newGame(90, ["A", "B"]), /board size/);

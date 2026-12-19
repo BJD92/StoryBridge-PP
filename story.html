@@ -13,7 +13,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=session-lifecycle1" defer></script>
-  <script src="js/game-board.js?v=game-feedback1" defer></script>
+  <script src="js/game-board.js?v=card-close-order1" defer></script>
   <script src="js/game-character-catalogue.js?v=game-feedback1" defer></script>
   <script src="js/story.js?v=session-lifecycle1" defer></script>
 </head>
@@ -58,18 +58,18 @@
         <p class="tiny-note">Ask your Game Master for your code, then enter it below.</p>
         <label class="field-label" for="join-code">Your player code</label>
         <input id="join-code" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-FGHJK" required>
-        <button class="button button-outline button-wide" id="game-character-catalogue-open" type="button">View Children and Adult characters</button>
+        <button class="button button-primary button-wide" id="join-submit" type="submit">Join the adventure</button>
         <dialog class="game-character-catalogue" id="game-character-catalogue" aria-labelledby="game-character-catalogue-title">
           <h2 id="game-character-catalogue-title">Choose your Game Mode character</h2>
           <p>Your Game Master chooses the Children or Adults set for the game. Pick from that column and tell them your choice during setup. Each player must have a different character.</p>
           <div class="game-character-columns">
-            <section aria-labelledby="game-child-characters-title"><h3 id="game-child-characters-title">Children</h3><ul id="game-child-characters"></ul></section>
-            <section aria-labelledby="game-adult-characters-title"><h3 id="game-adult-characters-title">Adults</h3><ul id="game-adult-characters"></ul></section>
+            <section aria-labelledby="game-child-characters-title" aria-describedby="game-child-characters-age"><h3 id="game-child-characters-title">Children</h3><ul id="game-child-characters"></ul><p class="tiny-note" id="game-child-characters-age">Ages 5–15</p></section>
+            <section aria-labelledby="game-adult-characters-title" aria-describedby="game-adult-characters-age"><h3 id="game-adult-characters-title">Adults</h3><ul id="game-adult-characters"></ul><p class="tiny-note" id="game-adult-characters-age">Ages 16+</p></section>
           </div>
           <button class="button button-outline" id="game-character-catalogue-close" type="button">Close</button>
         </dialog>
         <p class="form-message" id="join-message" role="status" aria-live="polite"></p>
-        <button class="button button-primary button-wide" id="join-submit" type="submit">Join the adventure</button>
+        <button class="button button-outline button-wide" id="game-character-catalogue-open" type="button">View Children and Adult characters</button>
         <button class="button button-outline button-wide hidden" id="resume-adventure" type="button">Continue last adventure</button>
         <a class="button button-outline button-wide" href="index.html">Back to main screen</a>
         <p class="tiny-note">Players don't need an account. <a href="terms.html?v=2026-12-18.4&amp;from=player" data-reference-title="Terms and Privacy">What information is used</a></p>

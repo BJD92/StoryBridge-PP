@@ -29,7 +29,8 @@
   });
   var notices = window.StoryBridgeBoard.createNotices(function (answer) { act({ type: "answer", answer: answer }); },
     effects.reveal, function () { act({ type: "complete_card" }); },
-    function () { return current && current.state.turn === current.slot; }, setNoticeVisibility);
+    function () { return current && connected && !busy && !blocked && current.state.lastMove &&
+      current.state.lastMove.slot === current.slot; }, setNoticeVisibility);
   var playback = window.StoryBridgeBoard.createPlayback($("game-stones"), $("game-board-path"), $("game-board-start"), camera,
     function (state, isNew) {
       if (!current || blocked) return;

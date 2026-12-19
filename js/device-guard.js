@@ -45,13 +45,13 @@
     // Layout viewport dimensions do not shrink when a mobile keyboard opens.
     var width = window.innerWidth;
     var height = window.innerHeight;
-    var fits = Math.max(width, height) >= 800 && Math.min(width, height) >= 400;
-    var unsupported = width < 800 || height < 400 || width <= height;
+    var fits = Math.max(width, height) >= 600 && Math.min(width, height) >= 280;
+    var unsupported = width < 600 || height < 280 || width <= height;
     if (unsupported) {
       title.textContent = fits ? "Turn your screen sideways" : "Use a larger screen";
       message.textContent = fits ?
         "StoryBridge requires landscape mode. Rotate your device, or make your browser window wider than it is tall. Turn off your device's rotation lock if needed." :
-        "StoryBridge needs at least 800 x 400 CSS pixels in landscape. Use a laptop, desktop, tablet or larger phone. Enlarge the browser window, leave split-screen mode or hide browser controls if they reduce the space.";
+        "StoryBridge needs at least 600 x 280 CSS pixels in landscape. Enlarge the browser window, unfold your phone, leave split-screen mode or hide browser controls if they reduce the space.";
       size.textContent = "Your usable screen: " + width + " x " + height + " CSS pixels. Laptops and tablets are recommended.";
       document.documentElement.classList.add("device-blocked");
       protectContent();

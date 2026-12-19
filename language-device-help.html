@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=reference1">
   <link rel="stylesheet" href="device-guard.css?v=2">
-  <script src="js/device-guard.js?v=2" defer></script>
+  <script src="js/device-guard.js?v=3" defer></script>
   <link rel="stylesheet" href="guide.css?v=language-scroll2">
   <script src="js/reference-page.js?v=2" defer></script>
 </head>
@@ -27,17 +27,18 @@
     <section class="guide-step guide-wide panel">
       <div class="guide-copy">
         <h2>Devices and browsers</h2>
-        <p>StoryBridge requires <strong>landscape (horizontal) mode</strong> throughout the website, with at least <strong>600 × 280 CSS pixels of usable browser space</strong>. This allows the phone presets below, with some room for browser controls. Smaller screens and portrait windows are blocked until the screen is large enough and horizontal. CSS pixels are not the device's advertised physical resolution.</p>
+        <p><strong>Phone-sized screens can use portrait (vertical) or landscape (horizontal).</strong> Tablet-sized and larger windows must use landscape. Phone-sized means the shorter viewport side is <strong>below 600 CSS pixels</strong>; this is a screen-size rule, not device-model detection. Every viewport needs a longer side of at least <strong>600 CSS pixels</strong> and a shorter side of at least <strong>280</strong>. CSS pixels are not the device's advertised physical resolution.</p>
         <ul>
           <li><strong>Recommended:</strong> laptops and desktop computers with a sufficiently large browser window.</li>
           <li><strong>Recommended:</strong> iPads and Android tablets, held horizontally. Full-screen browsing is best; split-screen mode may leave too little space.</li>
-          <li><strong>Phone layouts:</strong> the Standard/Plus/Air and Pro/Pro Max iPhone, Galaxy S and Galaxy Z Fold reference sizes below, in landscape. Other phones with enough usable space can also access the app. Short screens allow vertical scrolling so the game map, controls and scores remain accessible.</li>
-          <li><strong>Not supported:</strong> small mobile screens, portrait mode, or browser windows below the minimum size.</li>
+          <li><strong>Phone layouts:</strong> the Standard/Plus/Air and Pro/Pro Max iPhone, Galaxy S and Galaxy Z Fold cover-screen reference sizes below can use either orientation. Portrait game boards stack the map above large controls and scores, with vertical scrolling. Short landscape screens also scroll when needed.</li>
+          <li><strong>Foldable inner screens:</strong> an unfolded screen whose shorter side reaches 600 CSS pixels counts as tablet-sized and requires landscape. Folding or rotating updates the check without reloading.</li>
+          <li><strong>Not supported:</strong> viewports below the minimum size, or portrait tablet-sized and larger windows. Other phones with enough usable space can also access the app.</li>
         </ul>
         <p>Around <strong>1024 × 600 CSS pixels or more</strong> is recommended for comfortable play and studio editing. Use an up-to-date Safari, Chrome, Edge or Firefox browser over HTTPS. Layout checks use screen sizes, not a certified list of device models; not every browser or physical device has been tested.</p>
-        <p>Websites cannot reliably force a device to rotate, particularly on iPad and iPhone. Instead, StoryBridge displays a rotation screen and restores access automatically when the screen meets the requirements. Disable your device's rotation lock if necessary. Rotating does not reload the page, end a session or pause shared game timers. The on-screen keyboard does not change this check's layout viewport.</p>
+        <p>Websites cannot reliably force a device to rotate, particularly on iPad and iPhone. Instead, StoryBridge displays a rotation screen when a tablet-sized or larger window is in portrait, and restores access automatically when it meets the requirements. Disable your device's rotation lock if necessary. Rotating does not reload the page, end a session or pause shared game timers. The on-screen keyboard does not change this check's layout viewport.</p>
         <h3>Phone viewport reference</h3>
-        <p>These are supplied reference presets, not certified manufacturer measurements or a device whitelist. Values are shown in portrait; swap width and height for landscape. For example, 390 × 844 becomes 844 × 390 and is supported. Browser controls, display density settings, Display Zoom, split-screen and folding can change the actual usable viewport. Access is checked using that actual viewport, not DPR or the model name. Listed models and estimates have not all been verified on physical hardware.</p>
+        <p>These are supplied reference presets, not certified manufacturer measurements or a device whitelist. Values are shown in portrait; swap width and height for landscape. For example, both 390 × 844 and 844 × 390 are supported. Inner Fold screens with both sides at least 600 require landscape. Browser controls, display density settings, Display Zoom, split-screen and folding can change the actual usable viewport. Access is checked using that actual viewport, not DPR or the model name. Listed models and estimates have not all been verified on physical hardware.</p>
         <table class="device-reference">
           <caption>Standard iPhone series — portrait CSS pixels (Entry/mini column excluded)</caption>
           <thead><tr><th scope="col">Generation</th><th scope="col">Standard</th><th scope="col">Plus / Air</th></tr></thead>

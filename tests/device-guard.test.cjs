@@ -36,7 +36,8 @@ function app(width, height, embedded = false) {
 }
 
 test("landscape access respects exact minimum dimensions, not device models", () => {
-  for (const [w, h, allowed] of [[600, 280, true], [599, 280, false], [600, 279, false],
+  for (const [w, h, allowed] of [[600, 280, true], [280, 600, true], [599, 280, false], [600, 279, false],
+    [599, 900, true], [600, 900, false], [900, 600, true], [768, 1024, false], [1024, 768, true],
     [657, 416, true], [882, 344, true], [780, 360, true], [780, 300, true], [932, 430, true],
     [844, 390, true], [1024, 768, true], [1366, 1024, true], [1920, 1080, true], [800, 800, false]]) {
     const page = app(w, h);
@@ -45,7 +46,7 @@ test("landscape access respects exact minimum dimensions, not device models", ()
   }
 });
 
-test("all fully specified phone references are usable in landscape and blocked in portrait", () => {
+test("phone references allow both orientations, while unfolded tablet-sized references require landscape", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "language-device-help.html"), "utf8");
   const tables = Array.from(html.matchAll(/<table class="device-reference">([\s\S]*?)<\/table>/g));
   assert.equal(tables.length, 4);
@@ -54,13 +55,13 @@ test("all fully specified phone references are usable in landscape and blocked i
     assert.ok(sizes.length > 0);
     for (const [, w, h] of sizes) {
       assert.equal(app(Number(h), Number(w)).guard.open, false, `${h} x ${w}`);
-      assert.equal(app(Number(w), Number(h)).guard.open, true, `${w} x ${h}`);
+      assert.equal(app(Number(w), Number(h)).guard.open, Math.min(Number(w), Number(h)) >= 600, `${w} x ${h}`);
     }
   }
 });
 
-test("portrait blocks controls and rotation restores unsaved state and previous inert values", () => {
-  const page = app(430, 932);
+test("tablet portrait blocks controls and rotation restores unsaved state and previous inert values", () => {
+  const page = app(768, 1024);
   assert.equal(page.guard.children[0].children[1].textContent, "Turn your screen sideways");
   let prevented = false;
   page.guard.handlers.cancel({ preventDefault() { prevented = true; } });
@@ -73,6 +74,19 @@ test("portrait blocks controls and rotation restores unsaved state and previous 
   page.resize(270, 844);
   assert.equal(page.guard.children[0].children[1].textContent, "Use a larger screen");
   assert.equal(page.content.inert, true);
+});
+
+test("folding between a phone-sized cover and tablet-sized inner screen preserves state and access rules", () => {
+  const page = app(412, 968);
+  assert.equal(page.guard.open, false);
+  page.resize(750, 832);
+  assert.equal(page.guard.open, true);
+  page.resize(832, 750);
+  assert.equal(page.guard.open, false);
+  page.resize(412, 968);
+  assert.equal(page.guard.open, false);
+  assert.equal(page.content.inert, false);
+  assert.equal(page.content.formValue, "Unsaved adventure");
 });
 
 test("new dialogs remain intact but cannot cover or bypass the device guard", () => {

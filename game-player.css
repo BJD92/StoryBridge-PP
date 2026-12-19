@@ -181,7 +181,8 @@
   .game-toolbar .game-map-controls { flex-wrap: nowrap; justify-content: flex-end; gap: 4px; }
   .game-toolbar .game-map-controls .button { padding: 5px 6px; font-size: 10px; white-space: nowrap; }
 }
-@media (min-width: 600px) and (max-height: 560px) and (orientation: landscape) {
+@media (min-width: 600px) and (max-height: 560px) and (orientation: landscape),
+       (min-width: 600px) and (max-width: 700px) and (orientation: landscape) {
   .game-player-page { height: auto; min-height: 100vh; min-height: 100dvh; }
   .game-player-page .game-player-main { flex: 0 0 auto; }
   .game-player-page .game-player-panel { flex: 0 0 auto; width: 100%; }
@@ -218,4 +219,23 @@
   .game-player-page .game-score-info { grid-column: 2; grid-row: 1; }
   .game-player-page .game-score-points { grid-column: 1 / -1; grid-row: 2; justify-content: center; }
   .game-player-page .game-score-badge { grid-column: 1 / -1; grid-row: 3; }
+}
+@media (max-width: 599px) and (orientation: portrait) {
+  .game-player-page { height: auto; min-height: 100vh; min-height: 100dvh; }
+  .game-player-page .game-player-main { flex: 0 0 auto; padding: 8px 10px; }
+  .game-player-page .game-player-panel { flex: 0 0 auto; width: 100%; padding: 10px; }
+  .game-player-page #game-content:not(.hidden) { flex: 0 0 auto; }
+  .game-play-layout { flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); gap: 12px; height: auto; }
+  .game-play-board { grid-column: 1; grid-row: 1; }
+  .game-board-area { flex: 0 0 auto; height: clamp(240px, 70vw, 360px); }
+  .game-player-page .game-play-info { grid-column: 1; grid-row: 2; width: 100%; padding: 8px; overflow: visible; }
+  .game-player-page .game-play-info .game-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 8px; }
+  .game-player-page .game-play-info .game-action-button { min-height: 88px; aspect-ratio: auto; font-size: 12px; }
+  .game-player-page .game-action-picture { width: 32px; }
+  .game-player-page .game-card-deck { min-height: 88px; }
+  .game-player-page .game-card-deck-picture { width: 40px; height: 44px; }
+  .game-player-page #game-end-turn { grid-column: 1 / -1; }
+  .game-player-page #game-challenge-reopen { width: 100%; min-height: 44px; margin-top: 8px; }
+  .game-player-page .game-action-cloud { margin-top: -32px; margin-left: -12px; transform: translate(-100%, -100%); }
+  .game-player-page .game-action-cloud::before { left: 50%; top: calc(100% - 4px); transform: rotate(-45deg); }
 }

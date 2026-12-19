@@ -136,7 +136,7 @@
   }
   function connectionError(error) {
     var message = error && error.message || "";
-    if (/^Adventure has ended$/i.test(message)) {
+    if (/^Adventure has ended(?: or expired)?$|^Story link not found$/i.test(message)) {
       returnToJoin();
       return true;
     }
@@ -1764,6 +1764,16 @@
     } catch (error) {
       showMessage("Couldn't save this connection.", "Allow browser storage and try again.");
     }
+  });
+
+  window.StoryBridge.watchSessionActivity(async function () {
+    if (!client || !token || !connection || connectionBlocked || !story || story.ended) return;
+    var result = await client.rpc("story_player_activity", { p_token: token, p_connection: connection });
+    if (result.error) throw result.error;
+  }, function (error) {
+    if (connectionError(error)) return;
+    console.error("Could not record player activity", error);
+    showConnectionLost();
   });
 
   try {

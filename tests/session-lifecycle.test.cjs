@@ -1,0 +1,270 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const vm = require("node:vm");
+
+test("activity reporting is interaction-driven, throttled, and reports failures", async () => {
+  const handlers = new Map(), errors = [];
+  let now = 100000, calls = 0;
+  const window = {};
+  const context = {
+    window, document: { hidden: false, addEventListener(name, handler) { handlers.set(name, handler); } },
+    Date: class extends Date { static now() { return now; } },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), context);
+  window.StoryBridge.watchSessionActivity(async () => {
+    calls++;
+    if (calls === 3) throw new Error("Offline");
+  }, error => errors.push(error.message));
+  assert.equal(calls, 0);
+  await handlers.get("pointerdown")();
+  await handlers.get("keydown")();
+  assert.equal(calls, 1);
+  now += 30000;
+  await handlers.get("keydown")();
+  assert.equal(calls, 2);
+  now += 30000;
+  await handlers.get("pointerdown")();
+  assert.deepEqual(errors, ["Offline"]);
+});
+
+test("authoritative Story and Game session lifecycles", {
+  skip: !process.env.PGLITE_DIR && "Set PGLITE_DIR to a PGlite package directory",
+}, async t => {
+  const { PGlite } = require(path.join(process.env.PGLITE_DIR, "dist", "index.cjs"));
+  const { pgcrypto } = require(path.join(process.env.PGLITE_DIR, "dist", "contrib", "pgcrypto.cjs"));
+  const db = new PGlite({ extensions: { pgcrypto } });
+  t.after(() => db.close());
+  await db.exec(`
+    create schema extensions; create schema auth; create schema storage;
+    create role anon; create role authenticated; create role service_role;
+    create extension pgcrypto with schema extensions;
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+    $$;
+    create function auth.role() returns text language sql stable as $$ select 'authenticated'::text $$;
+    create table auth.users(id uuid primary key default gen_random_uuid(),email text,raw_user_meta_data jsonb);
+    create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text);
+    alter table storage.objects enable row level security;
+    grant usage on schema public,extensions,auth to anon,authenticated,service_role;
+    create function public.host_is_banned(uuid) returns boolean language sql as $$ select false $$;
+  `);
+  for (const name of ["schema", "ai", "join-codes", "finish-adventure", "pacing", "story-twists", "teamwork-challenges",
+    "characters", "cleanup-sessions", "scheduled-cleanup", "game-multiplayer", "game-setup-upgrade",
+    "game-single-active-upgrade", "game-long-board-upgrade", "game-themed-pieces-upgrade", "game-characters-upgrade",
+    "game-fixed-tokens-upgrade", "game-card-reveal-upgrade", "game-code-expiry-upgrade"]) {
+    await db.exec(fs.readFileSync(path.join(__dirname, "..", "supabase", name + ".sql"), "utf8"));
+  }
+  const upgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "session-lifecycle-upgrade.sql"), "utf8");
+  await db.exec(upgrade);
+  await db.exec(upgrade);
+  const owner = crypto.randomUUID(), other = crypto.randomUUID();
+  await db.query("insert into auth.users(id) values($1),($2)", [owner, other]);
+  const token = () => crypto.randomBytes(32).toString("hex");
+  const hash = value => crypto.createHash("sha256").update(value).digest("hex");
+  async function identity(role, user) {
+    await db.exec("reset role");
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user || ""]);
+    await db.exec(`set role ${role}`);
+  }
+  async function one(sql, args = []) { return (await db.query(sql, args)).rows[0]; }
+  async function game() {
+    const tokens = [token(), token()];
+    await identity("authenticated", owner);
+    const id = (await one("select public.game_create(20,$1::jsonb,array[3,6]) as id",
+      [JSON.stringify(tokens.map((value, slot) => ({ name: `Player ${slot + 1}`, token_hash: hash(value) })))] )).id;
+    await db.exec("reset role");
+    const state = (await one("select state from public.game_sessions where id=$1", [id])).state;
+    Object.assign(state, { phase: "card", pendingCard: 0, turnReadyAt: Date.now() + 3000,
+      theme: { title: "Forest", stone: "leaf", palette: "forest", mapVersion: crypto.randomUUID() } });
+    state.players[0].position = 3; state.players[0].points = 8;
+    await one("update public.game_sessions set state=$2::jsonb,cards=$3::jsonb where id=$1",
+      [id, JSON.stringify(state), JSON.stringify([{ type: "points", text: "A gift", amount: 2 }])]);
+    await one("insert into public.game_assets(session_id,map_image,stone_image) values($1,decode('ffd8aabbffd9','hex'),decode('ffd8ccddffd9','hex'))", [id]);
+    return { id, tokens, state };
+  }
+  async function story() {
+    await db.exec("reset role");
+    const id = crypto.randomUUID(), value = token();
+    await one(`insert into public.adventure_sessions(id,parent_id,child_token_hash,hero,concept,tone,generated_story)
+      values($1,$2,$3,'River','A forest','wonder',$4::jsonb)`,
+    [id, owner, hash(value), JSON.stringify({ chapters: [{ title: "Forest", scene: "A path", choices: ["Left", "Right"] }] })]);
+    await one("insert into public.adventure_participants(session_id,slot,label,child_token_hash) values($1,0,'River',$2)", [id, hash(value)]);
+    return { id, token: value };
+  }
+  async function issue(mode, id, value, code = "ABCDEFGHJK", slot = 0) {
+    await identity("authenticated", owner);
+    return (await one(`select public.${mode === "game" ? "game" : "parent"}_create_join_code($1,$2,$3,$4,$5,$6) as result`,
+      [id, slot, hash(value), hash(code), "a".repeat(160), "b".repeat(24)])).result;
+  }
+
+  await t.test("Story codes outlive 30 minutes while real activity, not polling, renews the session", async () => {
+    const s = await story();
+    const expiry = await issue("story", s.id, s.token);
+    assert.ok(Date.parse(expiry.expires_at) > Date.now() + 110 * 60 * 1000);
+    await db.exec("reset role");
+    await one("update public.adventure_join_codes set expires_at=expires_at-interval '45 minutes'");
+    await one("update public.adventure_sessions set last_activity_at=clock_timestamp()-interval '45 minutes' where id=$1", [s.id]);
+    const before = (await one("select last_activity_at from public.adventure_sessions where id=$1", [s.id])).last_activity_at;
+    await identity("anon");
+    const connection = token();
+    await one("select public.get_child_adventure($1,$2)", [s.token, connection]);
+    await one("select public.get_child_adventure($1,$2)", [s.token, connection]);
+    await db.exec("reset role");
+    assert.equal(new Date((await one("select last_activity_at from public.adventure_sessions where id=$1", [s.id])).last_activity_at).getTime(), new Date(before).getTime());
+    await identity("anon");
+    assert.equal((await one("select public.redeem_storybridge_join_code('ABCDEFGHJK') as result")).result.mode, "story");
+    await one("select public.story_player_activity($1,$2)", [s.token, connection]);
+  });
+
+  await t.test("Story expiry cannot be revived by heartbeat or new codes, and scheduled cleanup scrubs it", async () => {
+    const s = await story();
+    await issue("story", s.id, s.token);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set last_activity_at=clock_timestamp()-interval '2 hours',host_seen_at=clock_timestamp() where id=$1", [s.id]);
+    await one("update public.adventure_participants set last_seen_at=clock_timestamp() where session_id=$1", [s.id]);
+    await identity("anon");
+    assert.equal((await one("select public.redeem_storybridge_join_code('ABCDEFGHJK') as result")).result.status, "invalid");
+    await assert.rejects(() => one("select public.get_child_adventure($1,$2)", [s.token, token()]), /ended or expired/);
+    await identity("authenticated", owner);
+    await assert.rejects(() => one("select public.parent_heartbeat($1)", [s.id]), /ended or expired/);
+    await assert.rejects(() => issue("story", s.id, s.token), /Active player not found/);
+    await identity("service_role");
+    assert.equal((await one("select public.story_can_generate($1,$2) as allowed", [s.id, owner])).allowed, false);
+    assert.equal((await one("select public.story_can_generate($1,$2) as allowed", [crypto.randomUUID(), owner])).allowed, true);
+    await one("select public.run_scheduled_adventure_cleanup()");
+    await db.exec("reset role");
+    const row = await one("select ended,generated_story from public.adventure_sessions where id=$1", [s.id]);
+    assert.equal(row.ended, true); assert.equal(row.generated_story, null);
+  });
+
+  await t.test("Game polling does not extend the five-hour window, while an authenticated player interaction does", async () => {
+    const g = await game(), connection = token();
+    await db.exec("reset role");
+    assert.equal((await one("select expires_at-last_activity_at=interval '5 hours' as exact from public.game_sessions where id=$1", [g.id])).exact, true);
+    await one("update public.game_sessions set expires_at=clock_timestamp()+interval '10 minutes' where id=$1", [g.id]);
+    const before = (await one("select expires_at from public.game_sessions where id=$1", [g.id])).expires_at;
+    await identity("anon");
+    await one("select public.game_player_snapshot($1,$2)", [g.tokens[0], connection]);
+    await one("select public.game_player_snapshot($1,$2)", [g.tokens[0], connection]);
+    await db.exec("reset role");
+    assert.equal(new Date((await one("select expires_at from public.game_sessions where id=$1", [g.id])).expires_at).getTime(), new Date(before).getTime());
+    await identity("anon");
+    await one("select public.game_player_activity($1,$2)", [g.tokens[0], connection]);
+    await db.exec("reset role");
+    assert.ok(new Date((await one("select expires_at from public.game_sessions where id=$1", [g.id])).expires_at).getTime() > Date.now() + 290 * 60 * 1000);
+    await one("update public.game_sessions set expires_at=clock_timestamp()-interval '1 second' where id=$1", [g.id]);
+    await identity("anon");
+    await assert.rejects(() => one("select public.game_player_activity($1,$2)", [g.tokens[0], connection]), /unavailable or expired/);
+  });
+
+  await t.test("saving disconnects players and preserves cards, points and pending turns; reactivation rotates every credential", async () => {
+    const g = await game(), connection = token();
+    await issue("game", g.id, g.tokens[0]);
+    await identity("anon"); await one("select public.game_player_snapshot($1,$2)", [g.tokens[0], connection]);
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.game_save_close($1,0)", [g.id]), /active, started/);
+    await identity("authenticated", owner);
+    await one("select public.game_save_close($1,0)", [g.id]);
+    await identity("anon");
+    assert.equal((await one("select public.redeem_storybridge_join_code('ABCDEFGHJK') as result")).result.status, "invalid");
+    assert.equal((await one("select public.redeem_game_join_code('ABCDEFGHJK') as result")).result.status, "invalid");
+    await assert.rejects(() => one("select public.game_player_snapshot($1,$2)", [g.tokens[0], connection]), /saved and closed/);
+    await db.exec("reset role");
+    const saved = await one("select state,cards,saved_until from public.game_sessions where id=$1", [g.id]);
+    delete g.state.turnReadyAt;
+    assert.deepEqual(saved.state, g.state);
+    assert.equal(saved.cards[0].text, "A gift");
+    const artwork = await one("select encode(map_image,'hex') as map,encode(stone_image,'hex') as stone from public.game_assets where session_id=$1", [g.id]);
+    assert.deepEqual(artwork, { map: "ffd8aabbffd9", stone: "ffd8ccddffd9" });
+    assert.equal((await one("select bool_and(connection_hash is null and connection_expires_at is null) as disconnected from public.game_players where session_id=$1", [g.id])).disconnected, true);
+    assert.ok(new Date(saved.saved_until).getTime() > Date.now() + 7.9 * 86400000);
+    assert.equal((await one("select saved_until-expires_at=interval '8 days' as exact from public.game_sessions where id=$1", [g.id])).exact, true);
+    await db.exec(upgrade);
+    const reapplied = await one("select state,cards,saved_until from public.game_sessions where id=$1", [g.id]);
+    assert.deepEqual(reapplied, saved);
+    await one("select public.purge_expired_games()");
+    assert.ok(await one("select id from public.game_sessions where id=$1", [g.id]));
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.game_reactivate($1)", [g.id]), /ended or expired/);
+    await identity("authenticated", owner);
+    const resumed = (await one("select public.game_reactivate($1) as result", [g.id])).result;
+    assert.equal(resumed.session_id, g.id);
+    assert.equal(resumed.players.length, 2);
+    assert.equal(resumed.players[0].host, true);
+    resumed.players.forEach((player, slot) => {
+      assert.match(player.token, /^[a-f0-9]{64}$/); assert.notEqual(player.token, g.tokens[slot]);
+    });
+    await identity("anon");
+    await assert.rejects(() => one("select public.game_player_snapshot($1,$2)", [g.tokens[0], connection]), /link not found/);
+    assert.equal((await one("select public.redeem_storybridge_join_code('ABCDEFGHJK') as result")).result.status, "invalid");
+    await db.exec("reset role");
+    assert.deepEqual(await one("select encode(map_image,'hex') as map,encode(stone_image,'hex') as stone from public.game_assets where session_id=$1", [g.id]), artwork);
+    await issue("game", g.id, resumed.players[0].token);
+    await identity("anon");
+    assert.equal((await one("select public.redeem_storybridge_join_code('ABCDEFGHJK') as result")).result.mode, "game");
+    assert.equal((await one("select public.redeem_storybridge_join_code('ABCDEFGHJK') as result")).result.status, "invalid");
+    await issue("game", g.id, resumed.players[1].token, "WXYZ234567", 1);
+    await db.exec("reset role");
+    await one("update public.game_sessions set expires_at=clock_timestamp()+interval '1 minute' where id=$1", [g.id]);
+    await identity("anon");
+    assert.equal((await one("select public.redeem_game_join_code('WXYZ234567') as result")).result.status, "ok");
+    await db.exec("reset role");
+    assert.ok(new Date((await one("select expires_at from public.game_sessions where id=$1", [g.id])).expires_at).getTime() > Date.now() + 290 * 60 * 1000);
+  });
+
+  await t.test("saved state rejects late activity and incomplete reactivation rolls all token changes back", async () => {
+    const g = await game();
+    await identity("authenticated", owner); await one("select public.game_save_close($1)", [g.id]);
+    await db.exec("reset role");
+    const old = await one("select token_hash from public.game_players where session_id=$1 and slot=0", [g.id]);
+    await assert.rejects(() => one("update public.game_sessions set expires_at=clock_timestamp()+interval '5 hours' where id=$1", [g.id]), /saved and closed/);
+    await one("delete from public.game_players where session_id=$1 and slot=1", [g.id]);
+    await identity("authenticated", owner);
+    await assert.rejects(() => one("select public.game_reactivate($1)", [g.id]), /roster is incomplete/);
+    await db.exec("reset role");
+    assert.equal((await one("select token_hash from public.game_players where session_id=$1 and slot=0", [g.id])).token_hash, old.token_hash);
+    assert.ok((await one("select saved_until from public.game_sessions where id=$1", [g.id])).saved_until);
+  });
+
+  await t.test("an unanswered challenge survives Save and Close and reactivation without exposing its answer", async () => {
+    const g = await game();
+    await db.exec("reset role");
+    const challenge = { question: "Which path?", options: ["Left", "Right", "Up"], correctIndex: 1, cardIndex: 0 };
+    g.state.phase = "challenge"; g.state.challenge = challenge; delete g.state.pendingCard;
+    await one("update public.game_sessions set state=$2::jsonb where id=$1", [g.id, JSON.stringify(g.state)]);
+    await identity("authenticated", owner);
+    await one("select public.game_save_close($1)", [g.id]);
+    const resumed = (await one("select public.game_reactivate($1) as result", [g.id])).result;
+    await identity("anon");
+    const board = (await one("select public.game_player_snapshot($1,$2) as result", [resumed.players[0].token, token()])).result;
+    assert.equal(board.state.phase, "challenge");
+    assert.equal(board.state.challenge.question, challenge.question);
+    assert.equal(board.state.challenge.correctIndex, undefined);
+    await db.exec("reset role");
+    assert.deepEqual((await one("select state->'challenge' as challenge from public.game_sessions where id=$1", [g.id])).challenge, challenge);
+  });
+
+  await t.test("new games preserve saved games, reactivation respects the single-active rule, and eight-day saves expire", async () => {
+    const first = await game();
+    await identity("authenticated", owner); await one("select public.game_save_close($1)", [first.id]);
+    await game();
+    await identity("authenticated", owner);
+    const next = crypto.randomUUID();
+    const players = [token(), token()].map((value, slot) => ({ name: `New ${slot}`, appearance: "girl", token_hash: hash(value) }));
+    await one("select public.game_create_long_configured(100,$1::jsonb,array[1,2,3,4,5,6],array[7,8,9,10,11,12],$2,'children','medium')",
+      [JSON.stringify(players), next]);
+    await assert.rejects(() => one("select public.game_reactivate($1)", [first.id]), /Save or end/);
+    await db.exec("reset role");
+    assert.equal((await one("select ended from public.game_sessions where id=$1", [first.id])).ended, false);
+    await one("update public.game_sessions set saved_until=clock_timestamp()-interval '1 second' where id=$1", [first.id]);
+    await identity("authenticated", owner);
+    await assert.rejects(() => one("select public.game_reactivate($1)", [first.id]), /ended or expired/);
+    await identity("service_role"); await one("select public.purge_expired_games()");
+    await db.exec("reset role");
+    assert.equal(await one("select id from public.game_sessions where id=$1", [first.id]), undefined);
+  });
+});

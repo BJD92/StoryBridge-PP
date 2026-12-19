@@ -41,7 +41,7 @@ function player(responses, initial = {}, options = {}) {
     setInterval() {}, clearInterval() {},
   };
   const context = {
-    window, document: { hidden: false, getElementById: element }, URL, URLSearchParams, console,
+    window, document: { hidden: false, getElementById: element, addEventListener() {} }, URL, URLSearchParams, console,
   };
   vm.runInNewContext(common, context);
   Object.assign(window.StoryBridge, {

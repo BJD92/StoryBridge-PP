@@ -248,7 +248,7 @@
           status("This player is already connected or was released. Ask the Game Master for help, or retry after the other device disconnects.");
           return;
         }
-        if (/Game has ended|Game link not found/i.test(message)) {
+        if (/Game has ended|Game link not found|Game is saved and closed/i.test(message)) {
           blocked = true;
           connected = false;
           hideDice();
@@ -260,12 +260,15 @@
           $("game-content").classList.add("hidden");
           $("game-own-player").classList.add("hidden");
           $("game-join").classList.remove("hidden");
-          status("This game has ended or the link is no longer available.");
+          status(/saved and closed/i.test(message) ?
+            "The Game Master saved and closed this adventure. Your progress is safe. Rejoin with a new code when it is reactivated." :
+            "This game has ended or the link is no longer available.");
           try {
             window.StoryBridge.clearCodePlayer(token);
             window.localStorage.removeItem("storybridge.game-connection." + token);
           } catch (error) {
-            console.error("Could not clear the ended game connection", error);
+            console.error("Could not clear the closed game connection", error);
+            status("The game is closed, but its old connection couldn't be cleared. Allow browser storage before rejoining.");
           }
           return;
         }
@@ -394,6 +397,7 @@
     var players = JSON.parse(window.localStorage.getItem("storybridge.game-tokens." + sessionId) || "[]");
     if (!Array.isArray(players) || !players[0] || !players[0].host || players[0].token !== token) return;
     var back = $("game-return-host");
+    back.href = "game-host.html?session=" + encodeURIComponent(sessionId);
     back.classList.remove("hidden");
     back.addEventListener("click", function (event) {
       try {
@@ -437,6 +441,14 @@
     connection = window.localStorage.getItem("storybridge.game-connection." + token) || "";
     if (!/^[a-f0-9]{64}$/i.test(connection)) newConnection();
     client = window.StoryBridge.getClient();
+    window.StoryBridge.watchSessionActivity(async function () {
+      if (blocked || !connected || !current || current.state.phase === "finished") return;
+      var result = await client.rpc("game_player_activity", { p_token: token, p_connection: connection });
+      if (result.error) throw result.error;
+    }, function (error) {
+      console.error("Could not record player activity", error);
+      status("Couldn't record player activity. " + (error.message || "Check your connection."));
+    });
     refresh();
     window.setInterval(refresh, 3000);
     window.setInterval(function () {

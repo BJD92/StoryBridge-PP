@@ -410,29 +410,41 @@
     if (hostPlayer && hostPlayer.host) $("game-play-as-host").textContent = "Play as " + hostPlayer.name;
     $("game-skip").disabled = busy;
     $("game-end").disabled = busy;
+    $("game-save-close").classList.toggle("hidden", !state || !["roll", "challenge", "card"].includes(state.phase));
+    $("game-save-close").disabled = busy;
   }
 
   async function loadList() {
-    var result = await client.from("game_sessions").select("id,state,expires_at,created_at")
-      .eq("ended", false).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(10);
-    if (result.error) throw result.error;
-    listedGameIds = result.data.map(function (game) { return game.id; });
+    var now = new Date().toISOString();
+    var games = [], result;
+    do {
+      result = await client.from("game_sessions").select("id,state,expires_at,created_at,saved_until")
+        .eq("ended", false).or("expires_at.gt." + now + ",saved_until.gt." + now)
+        .order("created_at", { ascending: false }).order("id", { ascending: false })
+        .range(games.length, games.length + 99);
+      if (result.error) throw result.error;
+      if (!Array.isArray(result.data)) throw new Error("The game list response was invalid.");
+      games = games.concat(result.data);
+    } while (result.data.length === 100);
+    listedGameIds = games.filter(function (game) { return !game.saved_until; })
+      .map(function (game) { return game.id; });
     var list = $("active-games");
     list.replaceChildren();
-    if (!result.data.length) {
+    if (!games.length) {
       var empty = document.createElement("li");
-      empty.textContent = "No active games.";
+      empty.textContent = "No active or saved games.";
       list.appendChild(empty);
       return;
     }
-    result.data.forEach(function (game) {
+    games.forEach(function (game) {
       var item = document.createElement("li");
       item.className = "active-session-item";
       var info = document.createElement("div");
       var title = document.createElement("strong");
       title.textContent = game.state && game.state.theme ? game.state.theme.title : "Unprepared game";
       var status = document.createElement("span");
-      status.textContent = game.state && game.state.phase === "setup" ? "Preparing" :
+      status.textContent = game.saved_until ? "Saved and closed until " + new Date(game.saved_until).toLocaleString() :
+        game.state && game.state.phase === "setup" ? "Preparing" :
         game.state && game.state.phase === "finished" ? "Finished" : "Started";
       info.append(title, status);
       var actions = document.createElement("div");
@@ -440,8 +452,18 @@
       var open = document.createElement("button");
       open.type = "button";
       open.className = "button button-outline";
-      open.textContent = "Open";
-      open.addEventListener("click", function () { if (!busy) openGame(game.id).catch(showError); });
+      open.textContent = game.saved_until ? "Reactivate" : "Open";
+      open.addEventListener("click", function () {
+        if (busy) return;
+        if (game.saved_until) reactivateGame(game.id);
+        else openGame(game.id).then(async function () {
+          if (game.state.phase !== "finished") {
+            var result = await client.rpc("game_host_activity", { p_session_id: game.id });
+            if (result.error) throw result.error;
+          }
+          focusGameControls();
+        }).catch(showError);
+      });
       var end = document.createElement("button");
       end.type = "button";
       end.className = "button button-outline";
@@ -457,13 +479,44 @@
     console.error("Game Master action failed", error);
     message(error && error.message ? error.message : "The game could not be updated. Check your connection.");
   }
+  function focusGameControls() {
+    $("game-host-controls").scrollTop = 0;
+    $("game-host-controls").focus({ preventScroll: true });
+    $("game-management").scrollIntoView({ block: "start" });
+  }
+  async function restoreGame() {
+    var query = new URLSearchParams(window.location.search);
+    var returnGame = query.get("session") ||
+      window.sessionStorage.getItem("storybridge.host-return");
+    if (returnGame) {
+      await openGame(returnGame);
+      window.sessionStorage.removeItem("storybridge.host-return");
+      if (query.has("session")) {
+        query.delete("session");
+        var search = query.toString();
+        window.history.replaceState(null, "", "game-host.html" + (search ? "?" + search : "") + (window.location.hash || ""));
+      }
+      focusGameControls();
+    } else if (!current && listedGameIds.length === 1) {
+      await openGame(listedGameIds[0]);
+      focusGameControls();
+    }
+  }
   async function openGame(id) {
     var version = ++openVersion;
-    var result = await client.from("game_sessions").select("id,state,cards,revision,expires_at")
+    var result = await client.from("game_sessions").select("id,state,cards,revision,expires_at,saved_until")
       .eq("id", id).eq("ended", false).maybeSingle();
     if (result.error) throw result.error;
     if (version !== openVersion) return;
-    if (!result.data || Date.parse(result.data.expires_at) <= Date.now()) throw new Error("This game has ended or expired.");
+    if (!result.data || result.data.saved_until || Date.parse(result.data.expires_at) <= Date.now()) {
+      if (current && current.id === id) {
+        closeGameControls(id);
+        window.localStorage.removeItem(tokenKey(id));
+        await loadList();
+      }
+      throw new Error(result.data && result.data.saved_until ?
+        "This adventure is saved and closed. Select Reactivate in your saved adventures." : "This game has ended or expired.");
+    }
     var changed = !current || current.id !== result.data.id;
     if (!changed) trackGameChanges(current, result.data);
     current = result.data;
@@ -573,7 +626,7 @@
       $("host-character-retry").classList.add("hidden");
     }
     updateButtons();
-    if (state.phase !== "setup" && invitationsFor !== current.id) {
+    if (state.phase === "finished" || (state.phase !== "setup" && invitationsFor !== current.id)) {
       renderInvitations();
       invitationsFor = current.id;
     } else if (state.phase === "setup") {
@@ -590,6 +643,14 @@
     hostPlayerCode = "";
     var sessionId = current.id;
     var players = readTokens(sessionId);
+    if (current.state.phase === "finished") {
+      if (players.some(function (player) { return player.joinCode !== undefined || player.joinCodeExpiresAt !== undefined; })) {
+        players.forEach(function (player) { delete player.joinCode; delete player.joinCodeExpiresAt; });
+        window.localStorage.setItem(tokenKey(sessionId), JSON.stringify(players));
+      }
+      area.textContent = "The game is finished. Invitations are closed.";
+      return;
+    }
     if (players.length !== current.state.players.length) {
       area.textContent = "Codes can only be created in the browser that created this game. Reopen that browser to create codes.";
       return;
@@ -603,10 +664,19 @@
       codeRow.className = "join-code-row";
       var code = document.createElement("span");
       code.className = "join-code-value";
-      code.textContent = "No code shown";
-      var currentCode = "";
+      var currentCode = /^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/.test(player.joinCode || "") ? player.joinCode : "";
+      code.textContent = currentCode || "No code shown";
+      if (player.slot === 0 && player.host) hostPlayerCode = currentCode;
       var notice = document.createElement("p");
       notice.setAttribute("role", "status");
+      function describeCode() {
+        notice.textContent = "One use. If already used, choose New code to join again.";
+      }
+      if (currentCode) describeCode();
+      else if (player.joinCode !== undefined || player.joinCodeExpiresAt !== undefined) {
+        console.error("Could not restore saved game invitation");
+        notice.textContent = "The saved code couldn't be restored. Choose New code.";
+      }
       var button = document.createElement("button");
       button.type = "button";
       button.className = "button button-outline game-new-code";
@@ -618,13 +688,14 @@
       copyCode.className = "button button-outline";
       copyCode.textContent = "Copy code";
       copyCode.setAttribute("aria-label", "Copy code for " + player.name);
-      copyCode.disabled = true;
+      copyCode.disabled = !currentCode;
       var release = document.createElement("button");
       release.type = "button";
       release.className = "button button-outline game-release";
       release.textContent = "Release player connection";
       async function createCode() {
-        if (button.dataset.generating === "true") return false;
+        if (button.dataset.generating === "true" || !current || current.id !== sessionId ||
+            current.state.phase === "finished") return false;
         button.dataset.generating = "true";
         button.disabled = true;
         copyCode.disabled = true;
@@ -639,18 +710,29 @@
           if (result.error) throw result.error;
           var expiry = result.data && new Date(result.data.expires_at);
           if (!expiry || !Number.isFinite(expiry.getTime())) throw new Error("The code expiry was not returned.");
+          if (!current || current.id !== sessionId || current.state.phase === "finished") return false;
           currentCode = value.slice(0, 5) + "-" + value.slice(5);
           if (current && current.id === sessionId && player.slot === 0 && player.host) hostPlayerCode = currentCode;
           code.textContent = currentCode;
           copyCode.disabled = false;
-          notice.textContent = "One use. Expires at " + expiry.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ".";
+          describeCode();
+          try {
+            var savedPlayers = readTokens(sessionId);
+            if (!savedPlayers[player.slot] || savedPlayers[player.slot].token !== player.token) {
+              throw new Error("The saved player credentials changed.");
+            }
+            savedPlayers[player.slot].joinCode = currentCode;
+            savedPlayers[player.slot].joinCodeExpiresAt = expiry.toISOString();
+            window.localStorage.setItem(tokenKey(sessionId), JSON.stringify(savedPlayers));
+          } catch (storageError) {
+            console.error("Could not save game invitation", storageError);
+            notice.textContent += " This code couldn't be saved in this browser. Copy it before leaving.";
+          }
           return true;
         } catch (error) {
           console.error("Could not create game code", error);
-          currentCode = "";
-          if (current && current.id === sessionId && player.slot === 0 && player.host) hostPlayerCode = "";
-          code.textContent = "Code unavailable";
-          notice.textContent = "Couldn't create a code. Try again; any previous code may still work until it expires.";
+          code.textContent = currentCode || "Code unavailable";
+          notice.textContent = "Couldn't create a new code. Try again; any displayed previous code may still work until it expires.";
           return false;
         } finally {
           delete button.dataset.generating;
@@ -746,7 +828,7 @@
       if (readDraft()) throw new Error("Recover or discard the previous creation first.");
       var players = getPlayers();
       setBusy(true);
-      if (!await confirmGame("Create a new game?", "Creating a game ends your existing games for everyone and removes their maps, cards and player credentials, even if preparation fails.", "Create game")) return;
+      if (!await confirmGame("Create a new game?", "Creating a game ends your active games for everyone and removes their maps, cards and player credentials, even if preparation fails. Saved and closed adventures are kept.", "Create game")) return;
       var previousGames = listedGameIds.slice();
       var draft = { id: window.StoryBridge.makeUuid(), players: players };
       window.localStorage.setItem(draftKey, JSON.stringify(draft));
@@ -865,9 +947,7 @@
       message("The turn was skipped.");
     } catch (error) { showError(error); } finally { setBusy(false); }
   });
-  async function finishGame(id) {
-    var result = await client.rpc("game_end", { p_session_id: id });
-    if (result.error) throw result.error;
+  function closeGameControls(id) {
     openVersion++;
     if (current && current.id === id) {
       current = null;
@@ -887,6 +967,71 @@
       $("game-settings").open = true;
       document.querySelector(".game-host-main").classList.remove("has-game");
     }
+  }
+  async function saveAndClose() {
+    if (busy || !current) return;
+    var id = current.id;
+    if (!await confirmGame("Save and close?", "Save your progress and disconnect everyone? Reactivate within eight days and share new player codes to continue.", "Save and close")) return;
+    if (busy || !current || current.id !== id) return;
+    setBusy(true);
+    try {
+      var host = readTokens(id).find(function (player) { return player.host; });
+      var result = await client.rpc("game_save_close", { p_session_id: id, p_host_slot: host ? host.slot : null });
+      if (result.error) throw result.error;
+      closeGameControls(id);
+      await loadList();
+      try { window.localStorage.removeItem(tokenKey(id)); }
+      catch (error) {
+        console.error("Could not clear saved player credentials", error);
+        throw new Error("The adventure was saved and closed, but its old credentials couldn't be cleared from this browser.");
+      }
+      message("Adventure saved and closed. Reactivate it within eight days to continue with new player codes.");
+    } catch (error) { showError(error); } finally { setBusy(false); }
+  }
+  async function reactivateGame(id) {
+    if (busy) return;
+    if (!await confirmGame("Reactivate adventure?", "Continue this saved adventure with fresh player codes? Save or end any other active game first.", "Reactivate")) return;
+    if (busy) return;
+    setBusy(true);
+    try {
+      window.localStorage.setItem(tokenKey(id), window.localStorage.getItem(tokenKey(id)) || "[]");
+      var result = await client.rpc("game_reactivate", { p_session_id: id });
+      if (result.error) throw result.error;
+      var data = result.data;
+      if (!data || data.session_id !== id || !Array.isArray(data.players) || data.players.length < 2 || data.players.length > 10 ||
+          !data.players.every(function (player, slot) {
+            return player.slot === slot && typeof player.name === "string" && player.name.length > 0 &&
+              /^[a-f0-9]{64}$/.test(player.token) && typeof player.host === "boolean";
+          })) throw new Error("The reactivated player credentials were invalid. Open the game to save and close it before retrying.");
+      try {
+        window.localStorage.setItem(tokenKey(id), JSON.stringify(data.players));
+      } catch (storageError) {
+        console.error("Could not save reactivated credentials", storageError);
+        var host = data.players.find(function (player) { return player.host; });
+        var saved = await client.rpc("game_save_close", { p_session_id: id, p_host_slot: host ? host.slot : null });
+        if (saved.error) throw new Error("Credentials couldn't be saved, and the game couldn't be closed again. Open it and choose Save and Close before retrying.");
+        throw new Error("Credentials couldn't be saved. The adventure was saved and closed again; allow browser storage before reactivating.");
+      }
+      invitationsFor = "";
+      await openGame(id);
+      await loadList();
+      focusGameControls();
+      var creators = initialCodeCreators.slice();
+      var codesReady = creators.length === data.players.length;
+      for (var creator of creators) {
+        if (!await creator()) codesReady = false;
+      }
+      message(codesReady ? "Adventure reactivated. Share the new codes; previous codes and connections no longer work." :
+        "Adventure reactivated. Some player codes couldn't be created. Choose New code in the invitations below.");
+    } catch (error) {
+      showError(error);
+      try { await loadList(); } catch (refreshError) { showError(refreshError); }
+    } finally { setBusy(false); }
+  }
+  async function finishGame(id) {
+    var result = await client.rpc("game_end", { p_session_id: id });
+    if (result.error) throw result.error;
+    closeGameControls(id);
     try {
       window.localStorage.removeItem(tokenKey(id));
       var draft = readDraft();
@@ -935,6 +1080,7 @@
     } finally { setBusy(false); }
   }
   $("game-end").addEventListener("click", function () { if (current) endGame(current.id); });
+  $("game-save-close").addEventListener("click", saveAndClose);
   $("game-recover").addEventListener("click", async function () {
     if (busy) return;
     setBusy(true);
@@ -1014,6 +1160,11 @@
     ["pointerdown", "keydown", "touchstart"].forEach(function (name) {
       document.addEventListener(name, function () { touchActivity(false); }, { passive: true });
     });
+    window.StoryBridge.watchSessionActivity(async function () {
+      if (!current || current.state.phase === "finished") return;
+      var result = await client.rpc("game_host_activity", { p_session_id: current.id });
+      if (result.error) throw result.error;
+    }, showError);
     window.setInterval(function () {
       var time = Number(window.localStorage.getItem(activityKey)) || 0;
       if (time && Date.now() - time > idleLimit) signOut(true).catch(showError);
@@ -1027,9 +1178,7 @@
     });
     await loadList();
     await recoverDraft();
-    var returnGame = window.sessionStorage.getItem("storybridge.host-return");
-    window.sessionStorage.removeItem("storybridge.host-return");
-    if (returnGame && listedGameIds.includes(returnGame)) await openGame(returnGame);
+    await restoreGame();
     setBusy(false);
   }
   renderPlayerFields();

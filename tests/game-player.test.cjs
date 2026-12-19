@@ -94,6 +94,17 @@ function player(client, legacy = false, holdReveal = false, holdSteps = false, r
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
+test("Save and Close disconnects the player, clears old credentials and explains how to resume", async () => {
+  const app = player({ rpc: async () => ({ data: null, error: { message: "Game is saved and closed" } }) });
+  await tick();
+  assert.match(app.element("game-status").textContent, /progress is safe/);
+  assert.match(app.element("game-status").textContent, /new code/);
+  assert.equal(app.element("game-join").classList.contains("hidden"), false);
+  assert.equal(app.values.has("storybridge.game-connection." + token), false);
+  assert.equal(app.values.has("storybridge.code-player"), false);
+  assert.equal(app.sessionValues.has("storybridge.code-player"), false);
+});
+
 function audioDevice() {
   const instances = [];
   class AudioContext {
@@ -976,6 +987,7 @@ test("only the saved host player receives a return-to-studio control", () => {
   assert.equal(run(true, "ff".repeat(32)).back.hidden, true);
   const host = run(true, token);
   assert.equal(host.back.hidden, false);
+  assert.equal(host.back.href, "game-host.html?session=session");
   host.back.click({});
   assert.equal(host.values.get("storybridge.host-return"), "session");
   assert.equal(host.values.has("storybridge.host-player"), false);

@@ -85,6 +85,9 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
   const cardRevealUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-card-reveal-upgrade.sql"), "utf8");
   await db.exec(cardRevealUpgrade);
   await db.exec(cardRevealUpgrade);
+  const codeExpiryUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-code-expiry-upgrade.sql"), "utf8");
+  await db.exec(codeExpiryUpgrade);
+  await db.exec(codeExpiryUpgrade);
   await identity("authenticated", owner);
 
   await t.test("configured games save player appearances and difficulty without changing old games", async () => {
@@ -271,7 +274,9 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     assert.equal((await one("select count(*)::int as n from public.game_sessions")).n, 0);
     await identity("authenticated", owner);
     const row = await one("select public.game_create_join_code($1,$2,$3,$4,$5,$6) as result", args);
-    assert.ok(row.result.expires_at);
+    const gameExpiry = (await one("select expires_at from public.game_sessions where id=$1", [id])).expires_at;
+    assert.equal(Date.parse(row.result.expires_at), new Date(gameExpiry).getTime());
+    assert.ok(Date.parse(row.result.expires_at) - Date.now() > 30 * 60 * 1000);
     const encrypted = await joinCodes.encryptJoinToken("KJHGFEDCBA", tokenA);
     await one("select public.game_create_join_code($1,$2,$3,$4,$5,$6)",
       [id, 0, hash(tokenA), hash("KJHGFEDCBA"), encrypted.encryptedToken, encrypted.iv]);
@@ -336,6 +341,43 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     await identity("anon");
     assert.equal((await one("select public.redeem_storybridge_join_code($1) as result", ["ABCDEFGHJK"])).result.mode, "story");
     assert.equal((await one("select public.redeem_storybridge_join_code($1) as result", ["KJHGFEDCBA"])).result.mode, "game");
+  });
+
+  await t.test("unused codes stop working when their game finishes, is ended or expires", async () => {
+    for (const reason of ["finished", "ended", "expired"]) {
+      const tokens = [crypto.randomBytes(32).toString("hex"), crypto.randomBytes(32).toString("hex")];
+      await identity("authenticated", owner);
+      const game = (await one("select public.game_create($1,$2::jsonb,$3::integer[]) as id",
+        [20, JSON.stringify(tokens.map((token, slot) => ({ name: `Player ${slot + 1}`, token_hash: hash(token) }))), [3, 6]])).id;
+      await db.exec("reset role");
+      await one("update public.game_sessions set state=jsonb_set(state,'{phase}','\"roll\"') where id=$1", [game]);
+      await identity("authenticated", owner);
+      const codes = ["ABCDEFGHJK", "KJHGFEDCBA"];
+      for (const [slot, code] of codes.entries()) {
+        await one("select public.game_create_join_code($1,$2,$3,$4,$5,$6)",
+          [game, slot, hash(tokens[slot]), hash(code), "a".repeat(160), "b".repeat(24)]);
+      }
+      if (reason === "ended") {
+        await one("select public.game_end($1)", [game]);
+      } else {
+        await db.exec("reset role");
+        await one(reason === "finished" ?
+          "update public.game_sessions set state=jsonb_set(state,'{phase}','\"finished\"') where id=$1" :
+          "update public.game_sessions set expires_at=clock_timestamp()-interval '1 second' where id=$1", [game]);
+      }
+      await db.exec("reset role");
+      if (reason !== "expired") {
+        assert.equal((await one("select count(*)::int as n from public.game_join_codes c join public.game_players p on p.id=c.player_id where p.session_id=$1", [game])).n, 0);
+      }
+      await identity("anon");
+      assert.equal((await one("select public.redeem_game_join_code($1) as result", [codes[0]])).result.status, "invalid");
+      assert.equal((await one("select public.redeem_storybridge_join_code($1) as result", [codes[1]])).result.status, "invalid");
+      await identity("authenticated", owner);
+      await assert.rejects(() => one("select public.game_create_join_code($1,$2,$3,$4,$5,$6)",
+        [game, 0, hash(tokens[0]), hash(codes[0]), "a".repeat(160), "b".repeat(24)]), /Active player not found/);
+      await db.exec("reset role");
+      await one("delete from public.game_sessions where id=$1", [game]);
+    }
   });
 
   await t.test("players get only their own slot and cannot see challenge answers", async () => {

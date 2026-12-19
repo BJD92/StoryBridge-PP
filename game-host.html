@@ -13,9 +13,9 @@
   <script src="js/config.js"></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
-  <script src="js/common.js?v=code-only1" defer></script>
+  <script src="js/common.js?v=session-lifecycle1" defer></script>
   <script src="js/game-board.js?v=engagement1" defer></script>
-  <script src="js/game-host.js?v=card-deck1" defer></script>
+  <script src="js/game-host.js?v=session-lifecycle1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar game-host-header">
@@ -65,8 +65,8 @@
       <p class="lead">Set the scene, guide the game, and share a private code with each player.</p>
     </div>
     <section class="panel active-sessions game-active-sessions" aria-labelledby="active-games-title">
-      <h2 id="active-games-title">Your active adventures</h2>
-      <p class="tiny-note">Pick up a game you started earlier. Preparing games have not started; you can end games you no longer need.</p>
+      <h2 id="active-games-title">Your active and saved adventures</h2>
+      <p class="tiny-note">Open an active game or reactivate a saved adventure within eight days. Save or end any other active game first. End games you no longer need.</p>
       <ul id="active-games" class="active-session-list"></ul>
     </section>
     <div class="studio-workspace game-workspace">
@@ -93,7 +93,7 @@
         <p class="setup-step-note">Give the AI a starting idea for the board and challenges.</p>
         <div class="field"><label class="field-label" for="game-concept">What's the adventure about? <small>One sentence is plenty</small></label>
           <textarea id="game-concept" rows="3" maxlength="400" required placeholder="A moonlit forest where a dragon has lost a glowing stone"></textarea>
-          <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Preparation may retry text generation once and requests up to two images: a map and a stone. It may incur charges, including if it fails. Up to six preparations or map regenerations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-18.3&amp;from=studio" target="_blank" rel="noopener noreferrer">Terms &amp; Privacy</a></p></div>
+          <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Preparation may retry text generation once and requests up to two images: a map and a stone. It may incur charges, including if it fails. Up to six preparations or map regenerations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-18.4&amp;from=studio" target="_blank" rel="noopener noreferrer">Terms &amp; Privacy</a></p></div>
         <h2 class="setup-step-heading">4. Choose your board</h2>
         <p class="setup-step-note">Choose the length and how many special stones appear on the board.</p>
         <div class="field"><label class="field-label" for="game-size">Stepping stones</label>
@@ -106,7 +106,7 @@
           <p class="tiny-note" id="game-special-recommendation"></p>
           <button class="button button-outline" id="game-use-suggested" type="button">Use suggested counts</button></div>
         <h2 class="setup-step-heading">5. Create your game</h2>
-        <p class="setup-step-note">Start the game when it is ready, then share each player's private code. Creating a new game ends your existing games, even if preparation fails.</p>
+        <p class="setup-step-note">Start the game when it is ready, then share each player's private code. Creating a new game ends your active games, even if preparation fails. Saved and closed adventures are kept.</p>
         <button class="button button-primary" id="game-create" type="submit" disabled>Create and prepare game</button>
       </form>
     </details>
@@ -117,7 +117,7 @@
       <button class="button button-outline" id="game-discard-draft" type="button">Discard saved creation details</button>
     </div>
     <section class="game-management hidden" id="game-management" aria-label="Current game">
-      <section class="panel game-host-panel" aria-labelledby="game-panel-title" tabindex="0">
+      <section class="panel game-host-panel" id="game-host-controls" aria-labelledby="game-panel-title" tabindex="0">
         <div class="panel-heading">
           <div><h2 id="game-panel-title">Active adventure</h2><p class="subcopy">Guide the game and invite your players.</p></div>
         </div>
@@ -144,6 +144,7 @@
           <button class="button button-primary hidden" id="game-play-as-host" type="button">Play as Player 1</button>
           <button class="button button-outline" id="game-skip" type="button">Skip current turn</button>
           <button class="button button-outline" id="game-end" type="button">End game</button>
+          <button class="button button-outline hidden" id="game-save-close" type="button">Save and Close</button>
         </div>
         <details class="share-card hidden" id="game-character-selection" open>
           <summary>Choose player characters</summary>
@@ -158,7 +159,7 @@
         <button class="button button-outline hidden" id="game-challenge-reopen" type="button">View challenge</button>
         <div class="share-card game-share-card">
           <h3>Invite your players</h3>
-          <p>Share each player's own code privately. Codes are one-use and expire after 30 minutes.</p>
+          <p>Share each player's own code privately. One-use codes follow the active game and close when it finishes, is ended, or is saved and closed. The game expires after five hours without host or player interaction; simply leaving a page open does not keep it active. Save and Close keeps progress for eight days. Reactivate to continue with new codes.</p>
           <div id="game-invitations"></div>
         </div>
         <p class="tiny-note game-safety-note">AI safety checks are automatic but imperfect. Generated artwork and cards may contain mistakes or unsuitable content.</p>

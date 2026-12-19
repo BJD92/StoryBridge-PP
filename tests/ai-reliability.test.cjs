@@ -62,6 +62,49 @@ function description(text) {
   return completion(JSON.stringify({description: text}));
 }
 
+test("Story create checks authoritative eligibility before any moderation or generation request", async () => {
+  const body = {
+    action: "create", hero: "River", hero_gender: "girl", concept: "A forest", audience: "children",
+    tone: "wonder", chapter_count: 6, session_id: "11111111-1111-4111-8111-111111111111",
+  };
+  for (const eligible of [false, null]) {
+    const mock = service([Response.json(eligible)]);
+    vm.runInNewContext('requireParent = async () => "parent-id";', mock.context);
+    const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+      method: "POST", body: JSON.stringify(body),
+    }));
+    assert.equal(result.status, eligible === false ? 409 : 502);
+    assert.equal(mock.calls.length, 1);
+    assert.match(String(mock.calls[0][0]), /rpc\/story_can_generate$/);
+  }
+  const mock = service([Response.json(true)]);
+  mock.context.chapterValue = { title: "Forest", scene: "A path", activity: "", choices: ["Left", "Right"] };
+  vm.runInNewContext(`requireParent = async () => "parent-id";
+    screenContent = async () => {};
+    generateNextChapter = async () => chapterValue;
+    generateChapterImages = async story => story;`, mock.context);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify(body),
+  }));
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).generated_story.chapters[0].title, "Forest");
+});
+
+test("service-role Story lookups apply the inactivity deadline before retrieving private artwork", async () => {
+  const mock = service([Response.json([])]);
+  vm.runInNewContext('requireParent = async () => "parent-id";', mock.context);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify({
+      action: "story_image", session_id: "11111111-1111-4111-8111-111111111111", chapter: 0,
+    }),
+  }));
+  assert.equal(result.status, 404);
+  assert.equal(mock.calls.length, 1);
+  const cutoff = new URL(mock.calls[0][0]).searchParams.get("last_activity_at");
+  assert.ok(cutoff.startsWith("gt."));
+  assert.ok(Math.abs(Date.parse(cutoff.slice(3)) - (Date.now() - 2 * 60 * 60 * 1000)) < 1000);
+});
+
 test("story illustrations require the owning host and the saved current chapter", async () => {
   const owner = "parent-id";
   const sessionId = "11111111-1111-4111-8111-111111111111";

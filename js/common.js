@@ -613,6 +613,26 @@
     element._timer = window.setTimeout(function () { element.classList.remove("show"); }, 2600);
   }
 
+  function watchSessionActivity(reportActivity, reportError) {
+    var lastSent = 0;
+    var sending = false;
+    async function interacted() {
+      if (document.hidden || sending || Date.now() - lastSent < 30000) return;
+      sending = true;
+      try {
+        await reportActivity();
+        lastSent = Date.now();
+      } catch (error) {
+        reportError(error);
+      } finally {
+        sending = false;
+      }
+    }
+    ["pointerdown", "keydown"].forEach(function (name) {
+      document.addEventListener(name, interacted, { passive: true });
+    });
+  }
+
   window.StoryBridge = {
     chapterNames: chapterNames,
     chapterCount: chapterCount,
@@ -640,6 +660,7 @@
     choiceGateMessage: choiceGateMessage,
     formatTime: formatTime,
     getClient: getClient,
+    watchSessionActivity: watchSessionActivity,
     activeModeSessions: activeModeSessions,
     edgeErrorMessage: edgeErrorMessage,
     decryptJoinToken: decryptJoinToken,

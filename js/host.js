@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var TERMS_VERSION = "2026-12-18.3";
+  var TERMS_VERSION = "2026-12-18.4";
   var stageSignature = "";
   var stageChimeOn = true;
   var stageAudio = null;
@@ -1034,7 +1034,7 @@
           if (!currentSession || currentSession.id !== sessionId) return;
           codeValue.textContent = code.slice(0, 5) + "-" + code.slice(5);
           copyCode.disabled = false;
-          codeStatus.textContent = "One use. Expires at " + expires.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ".";
+          codeStatus.textContent = "One use. Choose New code if this code has already been used.";
         } catch (error) {
           if (!currentSession || currentSession.id !== sessionId) return;
           codeStatus.textContent = "Couldn't create a code: " + (error.message || "Connection failed.") +
@@ -2559,11 +2559,14 @@
   $("discussion-note").addEventListener("input", queueDiscussionNote);
   $("complete-discussion").addEventListener("click", completeDiscussion);
   $("retry-discussion-note").addEventListener("click", flushDiscussionNotes);
-  function sendHeartbeat() {
-    if (!client || !currentSession || currentSession.ended) return;
-    client.rpc("parent_heartbeat", { p_session_id: currentSession.id }).then(function () {}, function () {});
-  }
-  window.setInterval(sendHeartbeat, 20000);
+  window.StoryBridge.watchSessionActivity(async function () {
+    if (!client || !user || !currentSession || currentSession.ended) return;
+    var result = await client.rpc("parent_heartbeat", { p_session_id: currentSession.id });
+    if (result.error) throw result.error;
+  }, function (error) {
+    console.error("Could not record adventure activity", error);
+    setMessage("studio-message", "Couldn't record adventure activity: " + error.message);
+  });
   window.addEventListener("beforeunload", function (event) {
     if (!discussionDrafts.size && !discussionSavePromise) return;
     event.preventDefault();

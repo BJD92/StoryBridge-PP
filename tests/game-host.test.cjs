@@ -12,6 +12,113 @@ function extract(start, end) {
   return source.slice(first, last);
 }
 
+function lifecycleApp(failStorage = false) {
+  const stored = new Map();
+  const calls = [];
+  const players = [0, 1].map(slot => ({ slot, name: "Player " + slot, token: String(slot + 1).repeat(64), host: slot === 0 }));
+  const context = {
+    busy: false, current: { id: "game" }, initialCodeCreators: [], invitationsFor: "",
+    window: { localStorage: {
+      getItem: key => stored.get(key) || null,
+      setItem(key, value) {
+        if (failStorage && value !== "[]") throw new Error("Storage full");
+        stored.set(key, value);
+      },
+      removeItem: key => stored.delete(key),
+    }},
+    tokenKey: id => "tokens." + id, readTokens: () => players,
+    confirmGame: async () => true,
+    setBusy(value) { context.busy = value; },
+    closeGameControls(id) { calls.push(["close", id]); context.current = null; },
+    loadList: async () => { calls.push(["list"]); },
+    message(text) { context.notice = text; },
+    showError(error) { context.error = error.message; },
+    focusGameControls() { calls.push(["focus"]); },
+    async openGame(id) {
+      assert.deepEqual(JSON.parse(stored.get("tokens." + id)), players);
+      calls.push(["open", id]);
+      context.initialCodeCreators = players.map(player => async () => { calls.push(["code", player.slot]); return true; });
+    },
+    client: { async rpc(name, args) {
+      calls.push([name, args]);
+      return { data: { session_id: "game", players }, error: null };
+    }},
+    console: { error() {} },
+  };
+  vm.runInNewContext(extract("  async function saveAndClose()", "  async function finishGame(id)") +
+    "\nthis.saveAndClose = saveAndClose; this.reactivateGame = reactivateGame;", context);
+  return { context, stored, calls, players };
+}
+
+test("Save and Close waits for server confirmation before clearing player credentials and studio controls", async () => {
+  const { context, stored, calls } = lifecycleApp();
+  stored.set("tokens.game", "old");
+  await context.saveAndClose();
+  assert.equal(calls[0][0], "game_save_close");
+  assert.equal(calls[0][1].p_host_slot, 0);
+  assert.equal(context.current, null);
+  assert.equal(stored.has("tokens.game"), false);
+  assert.match(context.notice, /saved and closed/);
+  assert.equal(context.busy, false);
+  const failed = lifecycleApp();
+  failed.context.client.rpc = async () => ({ error: { message: "Save failed" } });
+  await failed.context.saveAndClose();
+  assert.equal(failed.context.current.id, "game");
+  assert.equal(failed.calls.some(call => call[0] === "close"), false);
+  assert.equal(failed.context.error, "Save failed");
+});
+
+test("reactivation stores rotated credentials before opening the unchanged adventure and generating every player's code", async () => {
+  const { context, calls } = lifecycleApp();
+  await context.reactivateGame("game");
+  assert.equal(context.error, undefined);
+  assert.deepEqual(calls.map(call => call[0]), ["game_reactivate", "open", "list", "focus", "code", "code"]);
+  assert.match(context.notice, /previous codes and connections no longer work/);
+  assert.equal(context.busy, false);
+});
+
+test("failed credential persistence closes a reactivated game again instead of losing access to the save", async () => {
+  const { context, calls } = lifecycleApp(true);
+  await context.reactivateGame("game");
+  assert.deepEqual(calls.map(call => call[0]), ["game_reactivate", "game_save_close", "list"]);
+  assert.match(context.error, /saved and closed again/);
+  assert.equal(context.busy, false);
+});
+
+test("the adventure list paginates saves without hiding the active game or automatically reopening a save", async () => {
+  const games = Array.from({ length: 101 }, (_, slot) => ({
+    id: "saved-" + slot, state: { phase: "roll" }, saved_until: "2099-01-01",
+  })).concat({ id: "active", state: { phase: "roll" }, saved_until: null });
+  const ranges = [], actions = [];
+  function element() {
+    return {
+      children: [], replaceChildren() { this.children = []; },
+      append(...children) { this.children.push(...children); }, appendChild(child) { this.children.push(child); },
+      addEventListener(_name, listener) { this.click = listener; }, setAttribute() {},
+    };
+  }
+  const list = element();
+  const context = {
+    $: () => list, listedGameIds: [], busy: false,
+    document: { createElement: element },
+    openGame: async id => { actions.push(["open", id]); }, focusGameControls() {},
+    reactivateGame: id => { actions.push(["reactivate", id]); }, endGame() {}, showError(error) { throw error; },
+    client: { from() { return {
+      select() { return this; }, eq() { return this; }, or() { return this; }, order() { return this; },
+      async range(first, last) { ranges.push([first, last]); return { data: games.slice(first, last + 1) }; },
+    }; }, rpc: async () => ({ error: null }) },
+  };
+  vm.runInNewContext(extract("  async function loadList()", "  function showError") + "\nthis.loadList = loadList;", context);
+  await context.loadList();
+  assert.deepEqual(ranges, [[0, 99], [100, 199]]);
+  assert.equal(list.children.length, 102);
+  assert.deepEqual(Array.from(context.listedGameIds), ["active"]);
+  assert.equal(list.children[0].children[1].children[0].textContent, "Reactivate");
+  list.children[0].children[1].children[0].click();
+  await list.children[101].children[1].children[0].click();
+  assert.deepEqual(actions, [["reactivate", "saved-0"], ["open", "active"]]);
+});
+
 test("game setup creates players with distinct tokens and retains the host player", () => {
   const fields = {
     "game-player-count": { value: "2" }, "game-audience": { value: "adult" },
@@ -127,6 +234,7 @@ test("ending an unprepared game from the list clears its saved creation details"
     setBusy(value) { busy = value; }, tokenKey: id => "storybridge.game-tokens." + id, draftKey: "draft",
     readDraft: () => JSON.parse(stored.get("draft") || "null"),
     confirmGame: async () => true,
+    closeGameControls() {},
     window: { localStorage: { removeItem: key => stored.delete(key) } },
     client: { async rpc(_name, args) { ended = args.p_session_id; return { error: null }; } },
     loadList: async () => { loaded = true; }, message() {}, showError(error) { throw error; }, console,
@@ -166,6 +274,56 @@ test("opening a game collapses its settings without closing them again on refres
   settings.open = true;
   await context.openGame("two");
   assert.equal(settings.open, false);
+});
+
+test("returning to the studio restores the requested game and focuses its controls", async () => {
+  const storage = new Map([["storybridge.host-return", "returned"]]);
+  const opened = [];
+  let focused = 0;
+  const context = {
+    URLSearchParams, current: null, listedGameIds: ["other"],
+    window: {
+      location: { search: "" },
+      history: { replaceState(_state, _title, url) { this.url = url; } },
+      sessionStorage: { getItem: key => storage.get(key), removeItem: key => storage.delete(key) },
+    },
+    async openGame(id) { opened.push(id); },
+    focusGameControls() { focused++; },
+  };
+  vm.runInNewContext(extract("  async function restoreGame()", "  async function openGame(id)") +
+    "\nthis.restoreGame = restoreGame;", context);
+  await context.restoreGame();
+  assert.deepEqual(opened, ["returned"]);
+  assert.equal(storage.has("storybridge.host-return"), false);
+  assert.equal(focused, 1);
+  context.window.location.search = "?session=requested";
+  storage.set("storybridge.host-return", "other");
+  await context.restoreGame();
+  assert.equal(opened.at(-1), "requested");
+  assert.equal(context.window.history.url, "game-host.html");
+  context.window.location.search = "";
+  context.listedGameIds = ["only"];
+  await context.restoreGame();
+  assert.equal(opened.at(-1), "only");
+  context.listedGameIds = ["first", "second"];
+  await context.restoreGame();
+  assert.equal(opened.length, 3);
+  storage.set("storybridge.host-return", "unavailable");
+  context.openGame = async () => { throw new Error("This game has ended or expired."); };
+  await assert.rejects(context.restoreGame(), /ended or expired/);
+  assert.equal(storage.get("storybridge.host-return"), "unavailable");
+});
+
+test("opening studio controls resets their scroll and brings them into view", () => {
+  const controls = { scrollTop: 200, focus(options) { assert.equal(options.preventScroll, true); this.focused = true; } };
+  const management = { scrollIntoView(options) { assert.equal(options.block, "start"); this.shown = true; } };
+  const context = { $: id => id === "game-host-controls" ? controls : management };
+  vm.runInNewContext(extract("  function focusGameControls()", "  async function restoreGame()") +
+    "\nthis.focusGameControls = focusGameControls;", context);
+  context.focusGameControls();
+  assert.equal(controls.scrollTop, 0);
+  assert.equal(controls.focused, true);
+  assert.equal(management.shown, true);
 });
 
 test("the live board is shown only when a game has a prepared board", async () => {
@@ -350,33 +508,51 @@ test("game confirmation dialog accepts or cancels without changing the page", as
   assert.equal(await context.confirmGame("Create?", "Existing games end.", "Create"), false);
 });
 
-test("game invitations display player codes without private links", async () => {
+function invitationsApp() {
   function node(tag) {
     return {
       tag, children: [], dataset: {}, textContent: "",
       append(...children) { this.children.push(...children); },
       appendChild(child) { this.children.push(child); },
       replaceChildren() { this.children = []; },
-      addEventListener() {}, setAttribute() {},
+      addEventListener(name, handler) { this[name] = handler; }, setAttribute() {},
     };
   }
   const container = node("div");
+  const players = [{ slot: 0, name: "Ada", token: "ab".repeat(32), host: true },
+    { slot: 1, name: "Pip", token: "cd".repeat(32) }];
+  const stored = new Map([["tokens.game", JSON.stringify(players)]]);
+  const codes = ["ABCDEFGHJK", "LMNPQRSTUV", "WXYZ234567"];
+  let requests = 0;
+  let copied;
+  const errors = [];
   const context = {
     $: () => container, document: { createElement: node },
-    current: { id: "game", state: { players: [{}, {}] } }, initialCodeCreators: [], hostPlayerCode: "", busy: false,
-    readTokens: () => [{ slot: 0, name: "Ada", token: "ab".repeat(32), host: true },
-      { slot: 1, name: "Pip", token: "cd".repeat(32) }],
-    client: { rpc: async () => ({ data: { expires_at: "2099-01-01T00:00:00Z" } }) },
-    window: { StoryBridge: {
-      makeJoinCode: () => "ABCDEFGHJK", encryptJoinToken: async () => ({ encryptedToken: "encrypted", iv: "iv" }),
+    current: { id: "game", state: { phase: "roll", players: [{}, {}] } },
+    initialCodeCreators: [], hostPlayerCode: "", busy: false,
+    tokenKey: id => "tokens." + id,
+    readTokens: id => JSON.parse(stored.get("tokens." + id) || "[]"),
+    client: { rpc: async () => { requests++; return { data: { expires_at: "2099-01-01T00:00:00Z" } }; } },
+    navigator: { clipboard: { async writeText(value) { copied = value; } } },
+    window: { localStorage: { setItem: (key, value) => stored.set(key, value) }, StoryBridge: {
+      makeJoinCode: () => codes.shift(), encryptJoinToken: async () => ({ encryptedToken: "encrypted", iv: "iv" }),
       hashToken: async () => "hash",
     } },
-    console,
+    console: { error(...args) { errors.push(args); } },
   };
   vm.runInNewContext(extract("  function renderInvitations()", "  async function prepare()") +
     "\nthis.renderInvitations = renderInvitations;", context);
+  return { context, container, stored, errors, requests: () => requests, copied: () => copied };
+}
+
+test("game invitations retain each code across studio reloads without generating replacements", async () => {
+  const { context, container, stored, requests, copied } = invitationsApp();
   context.renderInvitations();
   await context.initialCodeCreators[0]();
+  await context.initialCodeCreators[1]();
+  context.hostPlayerCode = "";
+  context.renderInvitations();
+  assert.equal(requests(), 2);
   const all = [];
   function collect(element) { all.push(element); element.children.forEach(collect); }
   collect(container);
@@ -384,6 +560,60 @@ test("game invitations display player codes without private links", async () => 
   assert.ok(all.some(element => element.textContent === "Copy code"));
   assert.equal(all.some(element => element.tag === "input" || /private link/i.test(element.textContent)), false);
   assert.equal(context.hostPlayerCode, "ABCDE-FGHJK");
+  assert.match(container.children[0].children[2].textContent, /One use/);
+  await all.find(element => element.textContent === "Copy code").click();
+  assert.equal(copied(), "ABCDE-FGHJK");
+  await context.initialCodeCreators[1]();
+  context.renderInvitations();
+  const saved = context.readTokens("game");
+  assert.equal(saved[0].joinCode, "ABCDE-FGHJK");
+  assert.equal(saved[1].joinCode, "WXYZ2-34567");
+  saved[0].joinCodeExpiresAt = "2000-01-01T00:00:00Z";
+  stored.set("tokens.game", JSON.stringify(saved));
+  context.renderInvitations();
+  assert.equal(container.children[0].children[1].children[0].textContent, "ABCDE-FGHJK");
+  assert.match(container.children[0].children[2].textContent, /One use/);
+  saved[0].joinCode = "invalid";
+  stored.set("tokens.game", JSON.stringify(saved));
+  context.renderInvitations();
+  assert.equal(container.children[0].children[1].children[0].textContent, "No code shown");
+  assert.match(container.children[0].children[2].textContent, /couldn't be restored/);
+});
+
+test("failed replacements retain previous codes and storage failures warn without losing a new code", async () => {
+  const { context, container, errors } = invitationsApp();
+  context.renderInvitations();
+  await context.initialCodeCreators[0]();
+  context.client.rpc = async () => ({ error: new Error("Offline") });
+  assert.equal(await context.initialCodeCreators[0](), false);
+  assert.equal(context.hostPlayerCode, "ABCDE-FGHJK");
+  assert.equal(context.readTokens("game")[0].joinCode, "ABCDE-FGHJK");
+  assert.equal(container.children[0].children[1].children[1].disabled, false);
+  context.client.rpc = async () => ({ data: { expires_at: "2099-01-01T00:00:00Z" } });
+  context.window.localStorage.setItem = () => { throw new Error("Storage blocked"); };
+  assert.equal(await context.initialCodeCreators[0](), true);
+  assert.equal(container.children[0].children[1].children[0].textContent, "WXYZ2-34567");
+  assert.match(container.children[0].children[2].textContent, /couldn't be saved/);
+  assert.equal(errors.length, 2);
+});
+
+test("finishing a game clears retained codes and prevents late code requests from restoring them", async () => {
+  const { context, container } = invitationsApp();
+  context.renderInvitations();
+  await context.initialCodeCreators[0]();
+  let finishRequest;
+  context.client.rpc = () => new Promise(resolve => { finishRequest = resolve; });
+  const request = context.initialCodeCreators[1]();
+  while (!finishRequest) await new Promise(resolve => setImmediate(resolve));
+  context.current.state.phase = "finished";
+  context.renderInvitations();
+  finishRequest({ data: { expires_at: "2099-01-01T00:00:00Z" } });
+  assert.equal(await request, false);
+  assert.equal(context.readTokens("game").some(player => player.joinCode || player.joinCodeExpiresAt), false);
+  assert.equal(context.readTokens("game")[0].token, "ab".repeat(32));
+  assert.equal(context.hostPlayerCode, "");
+  assert.equal(context.initialCodeCreators.length, 0);
+  assert.match(container.textContent, /finished/);
 });
 
 test("cancelling game replacement leaves the existing game untouched", async () => {

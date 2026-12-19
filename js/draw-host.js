@@ -3,6 +3,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var client, user, current = null, busy = false, loading = false, artVersion = "", paletteKey = "", invitationKey = "";
   var codes = {}, draftKey = "storybridge.draw-draft", activityKey = "storybridge.host-last-active", lastWrite = 0, signingOut = false;
+  var embedded = window.parent !== window && new URLSearchParams(window.location.search).get("embedded") === "1";
+  function navigate(page) { (embedded ? window.parent : window).location.assign(page); }
   function message(text) {
     $("draw-message").textContent = current ? "" : text;
     $("draw-action-message").textContent = current ? text : "";
@@ -52,14 +54,13 @@
     $("draw-management").classList.remove("hidden"); $("draw-title").textContent = state.title;
     $("draw-stage").textContent = setup && !state.artVersion ? "Prepare the picture, then start drawing." : state.lastEvent;
     $("draw-prepare").disabled = busy || !setup;
-    $("draw-cancel-prepare").disabled = busy || !setup;
     $("draw-start").disabled = busy || !setup || !state.artVersion;
     $("draw-skip").disabled = busy || setup || finished;
     $("draw-palette-note").textContent = !state.artVersion ? "The AI-generated palette appears automatically after preparation." :
       setup ? "AI chooses and saves harmonious colours automatically. Neighbouring areas have different numbers." : "Palette fixed for this drawing. Completed numbers are no longer rolled.";
     $("draw-download").classList.toggle("hidden", !finished);
     var host = records(current.id)[0];
-    $("draw-play").classList.toggle("hidden", setup || finished || !host || !host.host);
+    $("draw-play").classList.toggle("hidden", embedded || setup || finished || !host || !host.host);
     if (host && host.host) $("draw-play").textContent = "Play as " + state.players[0].name;
     if (state.artVersion) board.render(state, null);
     var palette = state.artVersion ? state.palette : [], key = JSON.stringify([current.id, palette]);
@@ -215,19 +216,20 @@
     if (saved && saved.mode === "draw" && saved.token === player.token) {
       window.sessionStorage.removeItem("storybridge.host-join-code");
       window.StoryBridge.activateCodePlayer(saved);
-      window.location.assign("draw-player.html"); return;
+      navigate("draw-player.html"); return;
     }
     if (!codes[0]) await createCode(0);
     window.sessionStorage.setItem("storybridge.host-join-code", codes[0]);
-    window.location.assign("story.html?join=1");
+    navigate("story.html?join=1");
   }
   async function prepare() {
     if (!current || current.state.phase !== "setup") return;
     $("draw-prepare").textContent = "Preparing picture...";
     $("draw-prepare").setAttribute("aria-busy", "true");
+    var result, stored = false;
     try {
       message("AI is preparing a detailed drawing and palette. This can take a couple of minutes...");
-      var result = await edge({ action: "generate", sessionId: current.id, concept: $("draw-concept").value });
+      result = await edge({ action: "generate", sessionId: current.id, concept: $("draw-concept").value });
       var image = new Image();
       await new Promise(function (resolve, reject) {
         image.onload = resolve; image.onerror = function () { reject(new Error("The generated image could not be opened.")); };
@@ -243,7 +245,17 @@
       art.image = result.image;
       message("Saving the picture and its numbered colours...");
       await edge({ action: "store", sessionId: current.id, generation: result.generation, title: result.title, palette: result.palette, art: art });
+      stored = true;
       await open(current.id); await list(); message(art.regions.length + " numbered areas prepared. Review the palette, then start.");
+    } catch (value) {
+      if (result && !stored) {
+        try { await edge({ action: "cancel", sessionId: current.id, generation: result.generation }); }
+        catch (cleanupError) {
+          console.error("Could not clear failed drawing preparation", cleanupError);
+          throw new Error(value.message + " The failed preparation could not be cleared. Refresh before trying again.");
+        }
+      }
+      throw value;
     } finally {
       $("draw-prepare").textContent = "Prepare picture";
       $("draw-prepare").setAttribute("aria-busy", "false");
@@ -300,10 +312,6 @@
   }); });
   $("draw-player-count").addEventListener("change", playerFields);
   $("draw-prepare").addEventListener("click", function () { run(prepare); });
-  $("draw-cancel-prepare").addEventListener("click", function () { run(async function () {
-    if (!window.confirm("Clear this preparation? Do not do this while another studio tab is still preparing the picture.")) return;
-    await rpc("draw_cancel_generation", { p_session_id: current.id }); message("Preparation cleared. You can prepare again.");
-  }); });
   $("draw-start").addEventListener("click", function () { run(async function () {
     await rpc("draw_host_action", { p_session_id: current.id, p_action: "start" }); await open(current.id);
     for (var slot = 0; slot < current.state.players.length; slot++) await createCode(slot);
@@ -322,23 +330,24 @@
     if (result.error) { signingOut = false; throw result.error; }
     window.localStorage.removeItem(activityKey);
     if (timedOut) window.localStorage.setItem("storybridge.host-timed-out", "1");
-    window.location.assign("host.html");
+    navigate("host.html");
   }
   $("draw-sign-out").addEventListener("click", function () { run(function () { return signOut(false); }); });
   $("draw-return").addEventListener("click", function () { run(async function () {
     var active = await window.StoryBridge.activeModeSessions(client, "draw", user.id);
     if (active.length && !window.confirm("Returning to mode selection ends and discards your active drawing. Continue?")) return;
     for (var session of active) await rpc("draw_host_action", { p_session_id: session.id, p_action: "end" });
-    window.location.assign("host.html");
+    navigate("host.html");
   }); });
   async function init() {
+    document.body.classList.toggle("draw-embedded-studio", embedded);
     playerFields(); client = window.StoryBridge.getClient();
     var auth = await client.auth.getSession(); if (auth.error) throw auth.error;
-    if (!auth.data.session) { window.location.assign("host.html"); return; } user = auth.data.session.user;
+    if (!auth.data.session) { navigate("host.html"); return; } user = auth.data.session.user;
     var last = Number(window.localStorage.getItem(activityKey));
     if (last && Date.now() - last > 15 * 60 * 1000) { await signOut(true); return; }
     touch();
-    client.auth.onAuthStateChange(function (_event, session) { if (!session || session.user.id !== user.id) window.location.assign("host.html"); });
+    client.auth.onAuthStateChange(function (_event, session) { if (!session || session.user.id !== user.id) navigate("host.html"); });
     document.addEventListener("pointerdown", touch, { passive: true }); document.addEventListener("keydown", touch);
     $("draw-create").disabled = false;
     $("draw-recover").classList.toggle("hidden", !window.localStorage.getItem(draftKey));

@@ -26,6 +26,8 @@ function harness(auth, rpc) {
     window.testAuth = {
       setup: function (api, rpc) { client = {auth: api, rpc: rpc || (async function () { return {data: true, error: null}; })}; },
       submit: authenticate,
+      heartbeat: sendHeartbeat,
+      setHostUser: function (value) { user = value; },
       switchMode: switchAuthMode,
       setLanguageSession: function (session) { currentSession = session; },
       setEndHandler: function (handler) { startNewSession = async function () { if (await handler()) currentSession = null; }; },
@@ -80,6 +82,33 @@ test("changing story language confirms and only keeps the new language after end
 function submit(api) {
   return api.submit({preventDefault() {}});
 }
+
+test("reopened adventures use the same checked heartbeat as host interaction", async () => {
+  const calls = [];
+  const mock = harness({}, async (name, args) => {
+    calls.push({name, args});
+    return {data: null, error: null};
+  });
+  mock.api.setHostUser({id: "host"});
+  mock.api.setLanguageSession({id: "resumed-story", ended: false});
+  await mock.api.heartbeat();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, "parent_heartbeat");
+  assert.equal(calls[0].args.p_session_id, "resumed-story");
+  mock.api.setLanguageSession({id: "resumed-story", ended: true});
+  await mock.api.heartbeat();
+  mock.api.setLanguageSession({id: "resumed-story", ended: false});
+  mock.api.setHostUser(null);
+  await mock.api.heartbeat();
+  assert.equal(calls.length, 1);
+});
+
+test("reopening heartbeat failures propagate rather than reporting a successful open", async () => {
+  const mock = harness({}, async () => ({data: null, error: {message: "Adventure has expired"}}));
+  mock.api.setHostUser({id: "host"});
+  mock.api.setLanguageSession({id: "expired-story", ended: false});
+  await assert.rejects(mock.api.heartbeat(), {message: "Adventure has expired"});
+});
 
 test("sign-up requests email confirmation and stays signed out without a session", async () => {
   let request;

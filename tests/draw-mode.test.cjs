@@ -112,6 +112,64 @@ test("AI preparation verifies the host and safety-checks a palette and image wit
   assert.equal(denied.status,401);
 });
 
+test("failed AI image requests clear their own job and report safe actionable errors",async t=>{
+  const {createDrawHandler}=await handler;
+  const id="11111111-1111-4111-8111-111111111111",generation="22222222-2222-4222-8222-222222222222";
+  const palette=["#112233","#223344","#334455","#445566"],logs=[];
+  t.mock.method(console,"error",(...values)=>logs.push(values));
+  for(const [status,provider,expected,message] of [
+    [400,{message:"Your organization must be verified to use this model.",type:"invalid_request_error"},502,/organisation verification/],
+    [400,{message:"Rejected private drawing idea",type:"invalid_request_error",code:"invalid_value",param:"quality"},502,/OpenAI rejected/],
+    [429,{code:"insufficient_quota"},502,/billing or usage limit/],
+    [400,{code:"content_policy_violation"},422,/safety check/],
+    [503,null,502,/AI could not prepare/],
+  ]) {
+    const cleared=[];
+    const handle=createDrawHandler({url:"https://example.test",serviceKey:"service",anonKey:"anon",openAIKey:"private-key",
+      fetchImpl:async(url,options={})=>{
+        if(url.endsWith("/auth/v1/user"))return Response.json({id});
+        if(url.endsWith("draw_begin_generation"))return Response.json({generation,colour_count:4,audience:"children"});
+        if(url.endsWith("moderations"))return Response.json({results:[{flagged:false}]});
+        if(url.endsWith("chat/completions"))return Response.json({choices:[{message:{content:JSON.stringify({title:"Garden",palette})}}]});
+        if(url.endsWith("images/generations"))return provider?Response.json({error:provider},{status,headers:{"x-request-id":"request-test"}}):
+          new Response("Unavailable",{status});
+        assert.ok(url.endsWith("draw_fail_generation"));cleared.push(JSON.parse(options.body));
+        return new Response(null,{status:204});
+      }});
+    const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
+      body:JSON.stringify({action:"generate",sessionId:id,concept:"Rejected private drawing idea"})}));
+    assert.equal(response.status,expected);assert.match((await response.json()).error,message);
+    assert.deepEqual(cleared,[{p_session_id:id,p_parent_id:id,p_generation:generation}]);
+  }
+  const output=JSON.stringify(logs);
+  assert.equal(output.includes("Rejected private drawing idea"),false);
+  assert.equal(output.includes("private-key"),false);
+  assert.match(output,/invalid_value/);assert.match(output,/quality/);assert.match(output,/request-test/);
+});
+
+test("generation conflicts do not clear another job and failed cleanup stays visible",async t=>{
+  const {createDrawHandler}=await handler;
+  const id="11111111-1111-4111-8111-111111111111",generation="22222222-2222-4222-8222-222222222222";
+  t.mock.method(console,"error",()=>{});
+  for(const conflict of [true,false]) {
+    let clears=0;
+    const handle=createDrawHandler({url:"https://example.test",serviceKey:"service",anonKey:"anon",openAIKey:"test",
+      fetchImpl:async(url)=>{
+        if(url.endsWith("/auth/v1/user"))return Response.json({id});
+        if(url.endsWith("draw_begin_generation"))return conflict?
+          Response.json({message:"Drawing preparation is already running"},{status:400}):
+          Response.json({generation,colour_count:4,audience:"children"});
+        if(url.endsWith("moderations"))throw new Error("Network unavailable");
+        assert.ok(url.endsWith("draw_fail_generation"));clears++;return new Response(null,{status:503});
+      }});
+    const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
+      body:JSON.stringify({action:"generate",sessionId:id,concept:"A garden"})}));
+    assert.equal(response.status,conflict?409:502);
+    assert.match((await response.json()).error,conflict?/already running/:/could not be cleared/);
+    assert.equal(clears,conflict?0:1);
+  }
+});
+
 test("the host palette is read-only and preparation stays locked until the request finishes",async()=>{
   function node() {
     return {children:[],value:"",style:{},attributes:{},classList:{toggle(){},add(){},remove(){}},appendChild(value){this.children.push(value);},
@@ -123,7 +181,7 @@ test("the host palette is read-only and preparation stays locked until the reque
   const document={createElement(tag){return Object.assign(node(),{tag});},createTextNode(text){return {text};},
     querySelectorAll(){return [$("draw-prepare")];}};
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
-  const context={$,document,busy:true,paletteKey:"",invitationKey:"",codes:{},records:()=>[],board:{render(){}},
+  const context={$,document,busy:true,embedded:false,paletteKey:"",invitationKey:"",codes:{},records:()=>[],board:{render(){}},
     current:{id:"drawing",state:{title:"Picture",phase:"setup",palette:["#ff0000","#00ff00"],players:[{name:"Pip",filled:0},{name:"Ada",filled:0}],artVersion:"art"}}};
   vm.runInNewContext(source.slice(source.indexOf("  function render()"),source.indexOf("  async function open(")),context);
   context.render();assert.equal($("draw-palette").querySelectorAll("input").length,0);
@@ -160,17 +218,56 @@ test("the host palette is read-only and preparation stays locked until the reque
   assert.equal($("draw-action-message").textContent,"Preparation failed.");
 });
 
+test("browser preparation failures automatically clear the job before unlocking the single prepare button",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
+  const html=fs.readFileSync(path.join(__dirname,"..","draw-host.html"),"utf8");
+  assert.equal(html.includes("draw-cancel-prepare"),false);
+  assert.equal(source.includes("draw-cancel-prepare"),false);
+  for(const cleanupFails of [false,true]) {
+    const nodes=new Map(),calls=[];
+    const $=id=>{if(!nodes.has(id))nodes.set(id,{setAttribute(){}});return nodes.get(id);};
+    let finishCleanup;
+    const context={$,
+      document:{querySelectorAll:()=>[$("draw-prepare")]},console:{error(){}},
+      current:{id:"drawing",state:{phase:"setup"}},user:{},busy:false,loading:false,
+      render(){},message(text){$("draw-action-message").textContent=text;},
+      error(value){context.message(value.message);},
+      Image:class {set src(_value){this.onerror();}},
+      edge:async body=>{
+        calls.push(body);
+        if(body.action==="generate")return {generation:"generation",image:"/9j/2Q=="};
+        assert.equal(body.action,"cancel");
+        return new Promise((resolve,reject)=>{finishCleanup=()=>cleanupFails?reject(new Error("Database unavailable")):resolve({cleared:true});});
+      }};
+    vm.runInNewContext(source.slice(source.indexOf("  function setBusy("),source.indexOf("  function playerFields("))+
+      source.slice(source.indexOf("  async function run("),source.indexOf("  async function createCode("))+
+      source.slice(source.indexOf("  async function prepare("),source.indexOf("  async function manage(")),context);
+    const work=context.run(context.prepare);
+    await new Promise(setImmediate);
+    assert.equal(context.busy,true);assert.equal($("draw-prepare").disabled,true);
+    assert.equal($("draw-prepare").textContent,"Preparing picture...");
+    assert.deepEqual(calls.map(body=>body.action),["generate","cancel"]);
+    assert.equal(calls[1].generation,"generation");assert.equal(calls[1].sessionId,"drawing");
+    finishCleanup();await work;
+    assert.equal(context.busy,false);assert.equal($("draw-prepare").disabled,false);
+    assert.equal($("draw-prepare").textContent,"Prepare picture");
+    assert.match($("draw-action-message").textContent,/generated image could not be opened/);
+    assert.equal($("draw-action-message").textContent.includes("could not be cleared"),cleanupFails);
+  }
+});
+
 test("prepared drawings accept empty storage acknowledgements but reject missing contexts and database failures",async()=>{
   const {createDrawHandler}=await handler;
   const id="11111111-1111-4111-8111-111111111111",generation="22222222-2222-4222-8222-222222222222";
   const input=grid(),art=segment(input.data,input.width,input.height,30);art.image="/9j/2Q==";
   const palette=Array.from({length:30},(_,i)=>`#${(i*70000).toString(16).padStart(6,"0")}`);
   for(const [emptyContext,storageStatus,expected] of [[false,204,200],[false,503,502],[true,204,502]]) {
-    let stores=0;
+    let stores=0,clears=0;
     const handle=createDrawHandler({url:"https://example.test",serviceKey:"service",anonKey:"anon",
       fetchImpl:async(url)=>{
         if(url.endsWith("/auth/v1/user"))return Response.json({id});
         if(url.endsWith("draw_generation_context"))return emptyContext?new Response(null,{status:204}):Response.json({colour_count:30});
+        if(url.endsWith("draw_fail_generation")){clears++;return new Response(null,{status:204});}
         assert.ok(url.endsWith("draw_store_art"));stores++;return new Response(null,{status:storageStatus});
       }});
     const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
@@ -178,6 +275,7 @@ test("prepared drawings accept empty storage acknowledgements but reject missing
     const result=await response.json();assert.equal(response.status,expected);
     if(expected===200)assert.equal(result.prepared,true);else assert.equal(typeof result.error,"string");
     assert.equal(stores,emptyContext?0:1);
+    assert.equal(clears,!emptyContext&&storageStatus!==204?1:0);
   }
 });
 
@@ -355,7 +453,9 @@ test("playing as the Draw host resumes only their matching Draw connection or pr
       window:{sessionStorage:{setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)},
         StoryBridge:{readCodePlayer:active=>{assert.equal(active,false);return saved;},activateCodePlayer:player=>activated.push(player)},
         location:{assign:destination=>{context.destination=destination;}}}};
-    vm.runInNewContext(source.slice(source.indexOf("  async function playAsHost("),source.indexOf("  async function prepare(")),context);
+    context.embedded=false;
+    vm.runInNewContext(source.slice(source.indexOf("  function navigate("),source.indexOf("  function message("))+
+      source.slice(source.indexOf("  async function playAsHost("),source.indexOf("  async function prepare(")),context);
     await context.playAsHost();assert.equal(values.get("storybridge.draw-host-player"),"drawing");
     const matches=saved&&saved.mode==="draw"&&saved.token===token;
     assert.equal(context.destination,matches?"draw-player.html":"story.html?join=1");
@@ -394,6 +494,82 @@ test("returning to Draw studio restores the requested active session without sta
     context.open=async()=>{throw new Error("Access denied");};
     await assert.rejects(context.restoreDrawing(),/Access denied/);
     context.window.location.search="";await context.restoreDrawing();
+  }
+});
+
+test("the playing Draw host can expand the owned studio without redeeming a code or releasing a connection",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-player.js"),"utf8");
+  function setup({host=true,marker="drawing",owner=true,failure=false,pending=false}={}) {
+    const nodes=new Map(),queries=[],values=new Map([["storybridge.draw-host-player",marker]]),logs=[];
+    function classes(){const names=new Set(["hidden"]);return {add:name=>names.add(name),remove:name=>names.delete(name),
+      toggle(name,value){value?names.add(name):names.delete(name);},contains:name=>names.has(name)};}
+    const $=id=>{
+      if(!nodes.has(id))nodes.set(id,{open:false,classList:classes(),src:"",
+        removeAttribute(name){if(name==="src")this.src="";},getAttribute(name){return this[name]||null;}});
+      return nodes.get(id);
+    };
+    let finish;
+    const context={$,studioCheckedSession:"",studioSession:"",studioOwner:"",studioAuthVersion:0,
+      current:{id:"drawing",slot:0,state:{players:[{host}]}},console:{error:(...args)=>logs.push(args)},
+      document:{body:{classList:classes()}},window:{sessionStorage:{getItem:key=>values.get(key)||null}},
+      status:text=>{context.notice=text;},client:{
+        rpc(){throw new Error("Studio expansion must not redeem a code or release a player");},
+        from(table){queries.push(table);return {
+          select(fields){assert.equal(fields,"id,parent_id");return this;},
+          eq(field,value){assert.equal(field,"id");assert.equal(value,"drawing");return this;},
+          async maybeSingle(){
+            if(pending)await new Promise(resolve=>{finish=resolve;});
+            return failure?{error:new Error("Offline")}:{data:owner?{id:"drawing",parent_id:"parent"}:null};
+          }};}}};
+    vm.runInNewContext(source.slice(source.indexOf("  function resetHostStudio("),source.indexOf("  async function refresh(")),context);
+    return {context,$,queries,values,logs,finish:()=>finish()};
+  }
+  const host=setup();
+  await host.context.updateHostStudio();
+  assert.equal(host.$("draw-host-studio").classList.contains("hidden"),false);
+  assert.equal(host.$("draw-host-studio").open,false);
+  assert.equal(host.$("draw-host-studio-frame").src,"");
+  host.$("draw-host-studio").open=true;host.context.toggleHostStudio();
+  const address="draw-host.html?session=drawing&embedded=1";
+  assert.equal(host.$("draw-host-studio-frame").src,address);
+  assert.equal(host.context.document.body.classList.contains("draw-studio-expanded"),true);
+  host.$("draw-host-studio").open=false;host.context.toggleHostStudio();
+  assert.equal(host.$("draw-host-studio-frame").src,address);
+  assert.equal(host.context.document.body.classList.contains("draw-studio-expanded"),false);
+  await host.context.updateHostStudio();assert.deepEqual(host.queries,["draw_sessions"]);
+  assert.equal(host.$("draw-studio-return").href,"draw-host.html?session=drawing");
+  host.context.handleStudioAuth("TOKEN_REFRESHED",{user:{id:"parent"}});
+  assert.equal(host.$("draw-host-studio-frame").src,address);
+  host.context.handleStudioAuth("SIGNED_OUT",null);
+  assert.equal(host.$("draw-host-studio-frame").src,"");
+  assert.equal(host.$("draw-host-studio").classList.contains("hidden"),true);
+  assert.equal(host.values.get("storybridge.draw-host-player"),"drawing");
+  for(const options of [{host:false},{owner:false},{failure:true}]) {
+    const app=setup(options);await app.context.updateHostStudio();
+    app.$("draw-host-studio").open=true;app.context.toggleHostStudio();
+    assert.equal(app.$("draw-host-studio").classList.contains("hidden"),true);
+    assert.equal(app.$("draw-host-studio-frame").src,"");
+    assert.equal(app.queries.length,options.host===false?0:1);
+    if(options.failure){assert.match(app.context.notice,/Could not verify studio access/);assert.equal(app.logs.length,1);}
+  }
+  const manualJoin=setup({marker:null});await manualJoin.context.updateHostStudio();
+  assert.equal(manualJoin.$("draw-host-studio").classList.contains("hidden"),false);
+  const switched=setup({pending:true}),verification=switched.context.updateHostStudio();
+  switched.context.handleStudioAuth("SIGNED_IN",{user:{id:"other-parent"}});
+  switched.finish();await verification;
+  assert.equal(switched.$("draw-host-studio").classList.contains("hidden"),true);
+  assert.equal(switched.context.studioOwner,"");
+});
+
+test("embedded Draw studio navigation stays at the player-page level",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
+  for(const embedded of [false,true]) {
+    const calls=[],context={embedded,window:{
+      location:{assign:page=>calls.push(["studio",page])},
+      parent:{location:{assign:page=>calls.push(["player",page])}}}};
+    vm.runInNewContext(source.slice(source.indexOf("  function navigate("),source.indexOf("  function message(")),context);
+    context.navigate("host.html");
+    assert.deepEqual(calls,[[embedded?"player":"studio","host.html"]]);
   }
 });
 

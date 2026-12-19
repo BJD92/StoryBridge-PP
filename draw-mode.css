@@ -40,8 +40,16 @@
 #draw-dice-close { margin-top: 18px; min-height: 44px; }
 #draw-completion-message:empty { display: none; }
 .draw-player-page { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
-.draw-player-page .draw-main { display: flex; flex: 1 1 auto; min-height: 0; }
-.draw-player-page .game-player-panel { display: flex; flex-direction: column; min-height: 0; }
+.draw-player-page .draw-main { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
+.draw-player-page .game-player-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.draw-host-studio { flex: 0 0 auto; min-width: 0; padding: 10px 14px; }
+.draw-host-studio > summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 700; }
+.draw-host-studio > summary small { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.draw-host-studio iframe { display: block; width: 100%; height: min(72vh, 750px); min-height: 320px; border: 1px solid #ffffff30; border-radius: 12px; background: #17132c; }
+.draw-player-page.draw-studio-expanded { height: auto; min-height: 100vh; min-height: 100dvh; overflow: auto; }
+.draw-studio-expanded .game-player-panel { min-height: 620px; }
+.draw-embedded-studio > .topbar, .draw-embedded-studio .draw-main > h1, .draw-embedded-studio .draw-main > .lead { display: none; }
+.draw-embedded-studio .draw-main { padding: 12px; }
 .draw-player-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; }
 .draw-player-toolbar h1 { margin: 0; flex: 1 1 auto; font-size: clamp(20px, 2.5vw, 32px); }
 .draw-player-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; }

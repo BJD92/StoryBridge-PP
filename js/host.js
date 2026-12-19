@@ -2344,6 +2344,12 @@
     } catch (error) { /* the list is a convenience; ignore failures */ }
   }
 
+  async function sendHeartbeat() {
+    if (!client || !user || !currentSession || currentSession.ended) return;
+    var result = await client.rpc("parent_heartbeat", { p_session_id: currentSession.id });
+    if (result.error) throw result.error;
+  }
+
   async function openActiveSession(id) {
     if (endingSession || updatingStory || choiceBusy || (currentSession && currentSession.id === id)) return;
     setMessage("studio-message", "Opening the adventure...");
@@ -2370,7 +2376,7 @@
       timerAtZeroSync = false;
       showSession(rowResult.data);
       tickLocalTimer();
-      sendHeartbeat();
+      await sendHeartbeat();
       await refreshParticipantReadiness(id);
       setMessage("studio-message", saved.length ? "" :
         "Opened. Preview choices and new player codes are only available in the browser that created this adventure.", !saved.length);
@@ -2559,11 +2565,7 @@
   $("discussion-note").addEventListener("input", queueDiscussionNote);
   $("complete-discussion").addEventListener("click", completeDiscussion);
   $("retry-discussion-note").addEventListener("click", flushDiscussionNotes);
-  window.StoryBridge.watchSessionActivity(async function () {
-    if (!client || !user || !currentSession || currentSession.ended) return;
-    var result = await client.rpc("parent_heartbeat", { p_session_id: currentSession.id });
-    if (result.error) throw result.error;
-  }, function (error) {
+  window.StoryBridge.watchSessionActivity(sendHeartbeat, function (error) {
     console.error("Could not record adventure activity", error);
     setMessage("studio-message", "Couldn't record adventure activity: " + error.message);
   });

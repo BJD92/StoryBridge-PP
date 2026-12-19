@@ -3,6 +3,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var client, token, connection, current = null, busy = false, loading = false, connected = false, artVersion = "";
   var shownRoll = "", diceTimer = null, completedSession = "";
+  var studioCheckedSession = "", studioSession = "", studioOwner = "", studioAuthVersion = 0;
   function status(text) { $("draw-status").textContent = text; }
   var board = window.StoryBridgeDrawBoard($("draw-viewport"), $("draw-canvas"), $("draw-stage-art"),
     function (id) { act({ type: "fill", region: id }); }, status);
@@ -121,6 +122,42 @@
       if ($("draw-completion").open) $("draw-completion").close();
     }
   }
+  function resetHostStudio() {
+    studioCheckedSession = ""; studioSession = ""; studioOwner = "";
+    var panel = $("draw-host-studio");
+    panel.open = false; panel.classList.add("hidden");
+    $("draw-host-studio-frame").removeAttribute("src");
+    document.body.classList.remove("draw-studio-expanded");
+  }
+  async function updateHostStudio() {
+    if (!current || !current.state.players[current.slot].host) {
+      resetHostStudio(); return;
+    }
+    if (studioCheckedSession === current.id) return;
+    var sessionId = current.id, authVersion = studioAuthVersion;
+    try {
+      var result = await client.from("draw_sessions").select("id,parent_id").eq("id", sessionId).maybeSingle();
+      if (result.error) throw result.error;
+      if (studioAuthVersion !== authVersion) return;
+      if (!result.data) { resetHostStudio(); studioCheckedSession = current.id; return; }
+      if (result.data.id !== current.id || typeof result.data.parent_id !== "string") throw new Error("The studio returned invalid ownership data.");
+      studioCheckedSession = current.id; studioSession = current.id; studioOwner = result.data.parent_id;
+      $("draw-studio-return").href = "draw-host.html?session=" + encodeURIComponent(current.id);
+      $("draw-host-studio").classList.remove("hidden");
+    } catch (error) {
+      resetHostStudio(); console.error("Could not verify Draw studio access", error);
+      status("Could not verify studio access. You can keep colouring; check your Game Master sign-in.");
+    }
+  }
+  function toggleHostStudio() {
+    var panel = $("draw-host-studio"), frame = $("draw-host-studio-frame");
+    var open = panel.open && current && studioSession === current.id && !!studioOwner;
+    document.body.classList.toggle("draw-studio-expanded", !!open);
+    if (open && !frame.getAttribute("src")) frame.src = "draw-host.html?session=" + encodeURIComponent(studioSession) + "&embedded=1";
+  }
+  function handleStudioAuth(_event, session) {
+    if (!session || session.user.id !== studioOwner) { studioAuthVersion++; resetHostStudio(); }
+  }
   async function refresh() {
     if (loading || busy || !token) return;
     loading = true;
@@ -139,9 +176,7 @@
       }
       connected = true; $("draw-reconnect").classList.add("hidden");
       render(); status(current.state.lastEvent);
-      $("draw-studio-return").classList.toggle("hidden",
-        window.sessionStorage.getItem("storybridge.draw-host-player") !== current.id || !current.state.players[current.slot].host);
-      $("draw-studio-return").href = "draw-host.html?session=" + encodeURIComponent(current.id);
+      await updateHostStudio();
     } catch (error) {
       connected = false; render(); console.error("Drawing connection failed", error);
       status(window.StoryBridge.friendlyError(error.message) + " Use Reconnect, or ask your Game Master for a fresh code.");
@@ -179,8 +214,10 @@
     } catch (error) { status("Allow browser storage to reconnect. " + error.message); }
   });
   $("draw-leave").addEventListener("click", leaveDrawing);
+  $("draw-host-studio").addEventListener("toggle", toggleHostStudio);
   async function init() {
     client = window.StoryBridge.getClient();
+    client.auth.onAuthStateChange(handleStudioAuth);
     if (window.StoryBridge.rejectPrivatePlayerLink()) { status("Join with a private code, not a token link."); return; }
     var player = window.StoryBridge.readCodePlayer(true);
     if (!player || player.mode !== "draw") { window.location.assign("story.html?join=1"); return; }
@@ -194,6 +231,9 @@
     window.setInterval(function () { if (current && (current.state.turnReadyAt || 0) >= Date.now() - 1000) render(); }, 250);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
     window.StoryBridge.watchSessionActivity(async function () {
+      if (current && studioSession === current.id && studioOwner) {
+        window.localStorage.setItem("storybridge.host-last-active", String(Date.now()));
+      }
       if (!connected || !current || current.state.phase === "finished") return;
       var result = await client.rpc("draw_player_activity", { p_token: token, p_connection: connection });
       if (result.error) throw result.error;

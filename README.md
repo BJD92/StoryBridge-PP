@@ -2,6 +2,8 @@
 
 **Where Stories Connect.** StoryBridge Studio is a collaborative adventure website with a private Game Master portal and separate Player pages. Responsive layouts adapt to laptop, tablet, and phone viewports. The Game Master Studio requires Supabase Auth; players join through individual private codes or links and cannot access the studio without an account. Database row-level security protects sessions, and private-link RPC functions only expose the story fields required by each session.
 
+Reopening an active Story adventure renews host activity using the same checked heartbeat as host interaction. A failed heartbeat is reported rather than silently treating the reopening as successful.
+
 The player page places the full illustration above the story. Challenge answers sit side by side where space allows and stack on narrow phones. Character creation uses a compact layout before the story begins; on smaller screens, scroll to reach all fields and the save button. Longer illustrations and stories remain accessible by scrolling.
 
 Page headers show player counts, age guidance and the minimum Game Master age beside the StoryBridge logo.
@@ -58,7 +60,14 @@ Each invitation has Copy code and New code buttons; copying shares the displayed
 clipboard failures without replacing it.
 After joining, Play as the host resumes that same Draw player directly, like Game Mode; otherwise it prefills
 the shared code-entry page without reusing another mode's or player's connection.
-Back to studio sits beside How to play and reopens the active drawing by session ID without ending it.
+The Draw player page has a collapsed Game Master Studio panel at the top for the playing host only.
+It checks authenticated ownership against the isolated Draw session before showing or loading the studio.
+Expanding lazily loads the full active studio in place, without releasing the player connection or redeeming
+another code. Collapsing keeps the studio and player progress intact. An Open studio page link also reopens
+the active drawing separately. Embedded studios hide the redundant page header and Play as button;
+sign-out and mode selection navigate the whole page rather than creating nested player views.
+The panel disappears and unloads on sign-out or account changes. Host interaction in player mode maintains
+the existing 15-minute host inactivity window; passive polling does not.
 Turn, last-action and colour information sit below the player heading; the left column contains only the dice button.
 Exit session disconnects only that player. A finished drawing ends immediately when its last live player connection
 is released. Closing a tab without exiting lets its existing two-minute connection lease expire; minute-by-minute
@@ -73,12 +82,16 @@ Only one active Draw session is allowed per host; different hosts remain isolate
 1. Apply [`supabase/draw-mode.sql`](supabase/draw-mode.sql) **after** the existing Story/Game lifecycle upgrades.
    It adds isolated Draw storage and wraps the existing shared code-redemption RPC without changing its Story/Game
    behaviour. Reapply Draw Mode last if the lifecycle script is reapplied. The migration is idempotent; when pg_cron
-   is installed it schedules cleanup every 15 minutes.
+   is installed it schedules cleanup every minute.
 2. Deploy `draw-ai` with JWT verification disabled (`supabase functions deploy draw-ai --no-verify-jwt`).
    The function verifies host JWTs itself; player actions require private tokens, active connections and an exact
    revision. Use existing `OPENAI_API_KEY`, `OPENAI_MODEL` and `OPENAI_IMAGE_MODEL` secrets. AI image/text generation
    and moderation can incur charges, including on failed preparations; six preparations are allowed per fixed hour.
-   A failed preparation can be explicitly cleared in the studio before retrying.
+   Failed AI preparations clear their own generation job automatically. Browser image/numbering/storage failures
+   also clear only that preparation, never a newer job in another studio tab. The studio has one Prepare picture
+   button, with no manual clear step. Cleanup failures remain visible; no automatic paid retries are made.
+   Image request failures log provider error codes, parameter names and request IDs without logging ideas or images.
+   Organisation-verification and billing failures show actionable messages rather than asking for repeated retries.
    The Prepare picture button stays disabled throughout generation, numbering and storage. Database calls that
    acknowledge image generation and storage return no JSON data; HTTP 204 is an expected success for these calls.
 3. Publish `draw-host.html`, `draw-player.html`, `draw-player-help.html`, `draw-mode.css`,

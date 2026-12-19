@@ -4,11 +4,34 @@
     var art = null, image = null, index = null, state = null, slot = null, focused = null, overview = false;
     var scale = 1, context = canvas.getContext("2d");
     if (!context) throw new Error("This browser cannot display the colouring canvas.");
+    var outline = document.createElementNS("http://www.w3.org/2000/svg", "svg"), outlinedId = null;
+    outline.setAttribute("class", "draw-focus-outline hidden"); outline.setAttribute("aria-hidden", "true");
+    var outer = document.createElementNS("http://www.w3.org/2000/svg", "path"),
+      inner = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    outer.setAttribute("class", "draw-focus-outer"); inner.setAttribute("class", "draw-focus-inner");
+    outline.append(outer, inner); stage.appendChild(outline);
     function target() {
       if (!state || state.phase !== "colour") return null;
       return art.regions.find(function (region) {
         return state.regions[region.id - 1].filledBy === null && region.colour === state.rolled;
       });
+    }
+    function perimeter(region) {
+      var path = [], width = art.width;
+      region.runs.forEach(function (run) {
+        var y = run[0], start = run[1], end = start + run[2];
+        if (start === 0 || index[y * width + start - 1] !== region.id) path.push("M" + start + " " + y + "v1");
+        if (end === width || index[y * width + end] !== region.id) path.push("M" + end + " " + y + "v1");
+        [-1, 1].forEach(function (direction) {
+          var row = y + direction, edge = direction === -1 ? y : y + 1, from = null;
+          for (var x = start; x <= end; x++) {
+            var boundary = x < end && (row < 0 || row >= art.height || index[row * width + x] !== region.id);
+            if (boundary && from === null) from = x;
+            if (!boundary && from !== null) { path.push("M" + from + " " + edge + "h" + (x - from)); from = null; }
+          }
+        });
+      });
+      return path.join("");
     }
     function camera() {
       if (!art) return;
@@ -44,10 +67,11 @@
         context.fillText(String(region.colour), region.label[0], region.label[1]);
       });
       camera();
-      if (focused) {
-        context.beginPath(); context.arc(focused.label[0], focused.label[1], 24 / scale, 0, Math.PI * 2);
-        context.strokeStyle = "#9b24f5"; context.lineWidth = 3 / scale; context.stroke();
+      outline.classList.toggle("hidden", !focused);
+      if (focused && outlinedId !== focused.id) {
+        var path = perimeter(focused); outer.setAttribute("d", path); inner.setAttribute("d", path);
       }
+      outlinedId = focused ? focused.id : null;
     }
     canvas.addEventListener("click", function (event) {
       if (!art || !state || !onFill) return;
@@ -63,7 +87,7 @@
     });
     window.addEventListener("resize", camera);
     return {
-      clear: function () { art = null; image = null; index = null; state = null; focused = null; context.clearRect(0, 0, canvas.width, canvas.height); },
+      clear: function () { art = null; image = null; index = null; state = null; focused = null; outlinedId = null; outline.classList.add("hidden"); context.clearRect(0, 0, canvas.width, canvas.height); },
       load: async function (value) {
         if (!value || !Array.isArray(value.regions) || !value.regions.length ||
             !Number.isInteger(value.width) || !Number.isInteger(value.height) || value.width > 1024 || value.height > 1024 ||
@@ -74,6 +98,7 @@
           loaded.src = "data:image/jpeg;base64," + value.image;
         });
         art = value; image = loaded; index = window.StoryBridgeDrawArt.pixelIndex(art);
+        outlinedId = null; outline.setAttribute("viewBox", "0 0 " + art.width + " " + art.height);
         canvas.width = art.width; canvas.height = art.height;
         stage.style.width = art.width + "px"; stage.style.height = art.height + "px";
         paint();

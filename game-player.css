@@ -61,7 +61,7 @@
 }
 .game-player-page .game-play-info .game-controls { display: flex; flex: 1 0 auto; flex-direction: column; align-items: center; justify-content: space-evenly; width: min(100%, 105px, 11vh); gap: 6px; margin: 0; }
 .game-player-page .game-play-info .game-controls > button { flex: 0 0 auto; }
-.game-player-page .game-play-info .game-action-button { display: flex; flex-direction: column; gap: 3px; width: 100%; min-width: 0; min-height: 0; aspect-ratio: 1; padding: 5px; border: 2px solid #f3d9ff; border-radius: 18px; font-size: 12px; line-height: 1.15; text-align: center; box-shadow: 0 8px 20px #140b3580; }
+.game-player-page .game-play-info .game-action-button, .draw-player-controls .game-action-button { display: flex; flex-direction: column; gap: 3px; width: 100%; min-width: 0; min-height: 0; aspect-ratio: 1; padding: 5px; border: 2px solid #f3d9ff; border-radius: 18px; font-size: 12px; line-height: 1.15; text-align: center; box-shadow: 0 8px 20px #140b3580; }
 .game-action-picture { width: min(45%, 50px); height: auto; flex: 0 0 auto; filter: drop-shadow(0 3px 4px #39177866); }
 .game-card-deck { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; min-height: 44px; padding: 4px; border: 0; border-radius: 12px; background: transparent; color: #fff2b8; font: 700 11px/1.2 Georgia, serif; cursor: pointer; }
 .game-card-deck-picture { width: 70%; height: auto; max-height: 80px; object-fit: contain; }

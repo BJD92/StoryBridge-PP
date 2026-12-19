@@ -60,6 +60,7 @@
     $("draw-download").classList.toggle("hidden", !finished);
     var host = records(current.id)[0];
     $("draw-play").classList.toggle("hidden", setup || finished || !host || !host.host);
+    if (host && host.host) $("draw-play").textContent = "Play as " + state.players[0].name;
     if (state.artVersion) board.render(state, null);
     var palette = state.artVersion ? state.palette : [], key = JSON.stringify([current.id, palette]);
     if (paletteKey !== key) {
@@ -80,13 +81,22 @@
     if (nextKey !== invitationKey) {
       invitationKey = nextKey; codes = {}; $("draw-invitations").replaceChildren();
       state.players.forEach(function (player, slot) {
-        var row = document.createElement("div"), name = document.createElement("strong"),
-          code = document.createElement("code"), button = document.createElement("button");
+        var row = document.createElement("div"), name = document.createElement("strong"), codeRow = document.createElement("div"),
+          code = document.createElement("span"), button = document.createElement("button");
         row.className = "draw-invitation"; name.textContent = player.name; code.id = "draw-code-" + slot;
-        button.type = "button"; button.className = "button button-outline"; button.textContent = "New private code";
+        codeRow.className = "join-code-row"; code.className = "join-code-value";
+        var saved = records(current.id)[slot], savedCode = saved && saved.joinCode;
+        if (!setup && !finished && /^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/.test(savedCode || "")) codes[slot] = savedCode;
+        code.textContent = codes[slot] || "No code shown";
+        if (!setup && !finished && savedCode !== undefined && !codes[slot]) {
+          console.error("Could not restore saved drawing invitation");
+          code.textContent = "Code unavailable. Choose New code.";
+        }
+        button.type = "button"; button.className = "button button-outline"; button.textContent = "New code";
+        button.setAttribute("aria-label", "New code for " + player.name);
         button.disabled = setup || finished || busy || !records(current.id)[slot];
         button.addEventListener("click", function () { run(function () { return createCode(slot); }); });
-        row.append(name, code, button); $("draw-invitations").appendChild(row);
+        codeRow.append(code, button); row.append(name, codeRow); $("draw-invitations").appendChild(row);
       });
     }
     $("draw-invitations").querySelectorAll("button").forEach(function (button, slot) {
@@ -137,7 +147,7 @@
           var result = await rpc("draw_host_action", { p_session_id: item.id, p_action: "reactivate" });
           if (!result || result.session_id !== item.id || !Array.isArray(result.players) ||
             result.players.some(function (player, slot) { return player.slot !== slot || !/^[a-f0-9]{64}$/.test(player.token); })) {
-            throw new Error("Reactivated credentials were invalid. Save and close this drawing before trying again.");
+            throw new Error("Reactivated credentials were invalid. End this drawing before trying again.");
           }
           try { store(item.id, result.players); } catch (storageError) {
             await rpc("draw_host_action", { p_session_id: item.id, p_action: "save" });
@@ -153,12 +163,36 @@
   }
   async function run(action) { if (busy || loading) return; setBusy(true); try { await action(); } catch (value) { error(value); } finally { setBusy(false); } }
   async function createCode(slot) {
-    var player = records(current.id)[slot]; if (!player) throw new Error("Player credentials are not available in this browser. Save and reactivate to replace them.");
+    var player = records(current.id)[slot]; if (!player) throw new Error("Player credentials are not available in this browser. Open the browser that created this drawing.");
     var code = window.StoryBridge.makeJoinCode(), encrypted = await window.StoryBridge.encryptJoinToken(code, player.token);
     await rpc("draw_create_join_code", { p_session_id: current.id, p_slot: slot,
       p_token_hash: await window.StoryBridge.hashToken(player.token), p_code_hash: await window.StoryBridge.hashToken(code),
       p_encrypted_token: encrypted.encryptedToken, p_token_iv: encrypted.iv });
-    codes[slot] = code; $("draw-code-" + slot).textContent = code; message("Share this one-use code privately with " + player.name + ".");
+    codes[slot] = code.slice(0, 5) + "-" + code.slice(5);
+    $("draw-code-" + slot).textContent = codes[slot];
+    message("Share this one-use code privately with " + player.name + ".");
+    try {
+      var players = records(current.id);
+      if (!players[slot] || players[slot].token !== player.token) throw new Error("The saved player credentials changed.");
+      players[slot].joinCode = codes[slot]; store(current.id, players);
+    } catch (storageError) {
+      console.error("Could not save drawing invitation", storageError);
+      message("The code was created but could not be saved in this browser. Copy it before leaving.");
+    }
+  }
+  async function playAsHost() {
+    var player = records(current.id)[0];
+    if (!player || !player.host) throw new Error("The host player is not available in this browser.");
+    window.sessionStorage.setItem("storybridge.draw-host-player", current.id);
+    var saved = window.StoryBridge.readCodePlayer(false);
+    if (saved && saved.mode === "draw" && saved.token === player.token) {
+      window.sessionStorage.removeItem("storybridge.host-join-code");
+      window.StoryBridge.activateCodePlayer(saved);
+      window.location.assign("draw-player.html"); return;
+    }
+    if (!codes[0]) await createCode(0);
+    window.sessionStorage.setItem("storybridge.host-join-code", codes[0]);
+    window.location.assign("story.html?join=1");
   }
   async function prepare() {
     if (!current || current.state.phase !== "setup") return;
@@ -190,16 +224,15 @@
   }
   async function manage(action, id) {
     id = id || current.id;
-    var prompt = action === "save" ? "Save this drawing for eight days and disconnect everyone? Reactivation gives everyone new codes." :
-      action === "end" ? "End and discard this drawing for everyone?" : "Skip the current player's turn without colouring their remaining areas?";
+    var prompt = action === "end" ? "End and discard this drawing for everyone?" : "Skip the current player's turn without colouring their remaining areas?";
     if (!window.confirm(prompt)) return;
     await rpc("draw_host_action", { p_session_id: id, p_action: action });
-    if (action === "save" || action === "end") {
+    if (action === "end") {
       if (current && current.id === id) {
         current = null; $("draw-management").classList.add("hidden"); $("draw-settings").open = true;
       }
       window.localStorage.removeItem("storybridge.draw-players." + id);
-      message(action === "save" ? "Drawing saved and closed. Reactivate within eight days." : "Drawing ended.");
+      message("Drawing ended.");
     } else await open(id);
     await list();
   }
@@ -249,15 +282,10 @@
     for (var slot = 0; slot < current.state.players.length; slot++) await createCode(slot);
     await list(); message("Drawing started with shuffled turns. Share the private player codes.");
   }); });
-  ["skip", "save", "end"].forEach(function (action) { $("draw-" + action).addEventListener("click", function () { run(function () { return manage(action); }); }); });
+  ["skip", "end"].forEach(function (action) { $("draw-" + action).addEventListener("click", function () { run(function () { return manage(action); }); }); });
   $("draw-overview").addEventListener("click", board.overview); $("draw-follow").addEventListener("click", board.follow);
   $("draw-download").addEventListener("click", function () { try { board.download(); } catch (value) { error(value); } });
-  $("draw-play").addEventListener("click", function () { run(async function () {
-    if (!codes[0]) await createCode(0);
-    window.sessionStorage.setItem("storybridge.draw-host-player", current.id);
-    window.sessionStorage.setItem("storybridge.host-join-code", codes[0]);
-    window.location.assign("story.html?join=1");
-  }); });
+  $("draw-play").addEventListener("click", function () { run(playAsHost); });
   function touch() {
     if (Date.now() - lastWrite >= 15000) { window.localStorage.setItem(activityKey, String(Date.now())); lastWrite = Date.now(); }
   }
@@ -272,7 +300,7 @@
   $("draw-sign-out").addEventListener("click", function () { run(function () { return signOut(false); }); });
   $("draw-return").addEventListener("click", function () { run(async function () {
     var active = await window.StoryBridge.activeModeSessions(client, "draw", user.id);
-    if (active.length && !window.confirm("Returning to mode selection ends your active drawing. Choose Save and Close first if you want to keep it.")) return;
+    if (active.length && !window.confirm("Returning to mode selection ends and discards your active drawing. Continue?")) return;
     for (var session of active) await rpc("draw_host_action", { p_session_id: session.id, p_action: "end" });
     window.location.assign("host.html");
   }); });

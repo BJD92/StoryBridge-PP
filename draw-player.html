@@ -7,8 +7,8 @@
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=private-images2">
   <link rel="stylesheet" href="device-guard.css?v=2">
-  <link rel="stylesheet" href="game-player.css?v=adventure3">
-  <link rel="stylesheet" href="draw-mode.css?v=colour-surprise1">
+  <link rel="stylesheet" href="game-player.css?v=draw-controls1">
+  <link rel="stylesheet" href="draw-mode.css?v=game-controls1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=draw-errors1" defer></script>
@@ -16,8 +16,8 @@
   <script src="js/device-guard.js?v=3" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/draw-art.js?v=draw1" defer></script>
-  <script src="js/draw-board.js?v=draw1" defer></script>
-  <script src="js/draw-player.js?v=tap-fill1" defer></script>
+  <script src="js/draw-board.js?v=focus-outline1" defer></script>
+  <script src="js/draw-player.js?v=game-controls1" defer></script>
 </head>
 <body class="dark-theme draw-player-page">
   <header class="topbar">
@@ -45,14 +45,13 @@
       <div class="draw-player-toolbar">
         <h1 id="draw-title">Colour together!</h1>
         <strong id="draw-own-player"></strong>
-        <button class="button button-outline" id="draw-overview" type="button">Whole picture</button>
-        <button class="button button-outline" id="draw-follow" type="button">Next area</button>
       </div>
       <p id="draw-status" role="status" aria-live="polite">Connecting to your drawing...</p>
       <button class="button button-outline hidden" id="draw-reconnect" type="button">Reconnect</button>
       <div class="draw-player-layout">
         <section class="draw-player-controls" aria-label="Colouring controls">
-          <button class="draw-die" id="draw-roll" type="button" disabled aria-label="Roll a colour number">?</button>
+          <button class="button button-primary game-action-button" id="draw-roll" type="button" disabled aria-label="Roll the dice" aria-haspopup="dialog" aria-controls="draw-dice-overlay"><svg class="game-action-picture" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect x="7" y="7" width="50" height="50" rx="12" fill="#fff" /><circle cx="21" cy="21" r="4" fill="#6d43cc" /><circle cx="43" cy="21" r="4" fill="#6d43cc" /><circle cx="32" cy="32" r="4" fill="#6d43cc" /><circle cx="21" cy="43" r="4" fill="#6d43cc" /><circle cx="43" cy="43" r="4" fill="#6d43cc" /></svg><span>Roll the<br>dice</span></button>
+          <span class="draw-colour-dot hidden" id="draw-rolled-swatch" aria-hidden="true"></span>
           <strong id="draw-rolled">Roll to reveal a colour</strong>
           <span id="draw-turn"></span>
           <button class="button button-outline hidden" id="draw-download" type="button">Download picture</button>
@@ -65,5 +64,12 @@
       <ul class="draw-scores" id="draw-scores" aria-label="Player contributions"></ul>
     </section>
   </main>
+  <dialog id="draw-dice-overlay" class="dice-overlay draw-dice-dialog hidden" aria-labelledby="draw-dice-text">
+    <div class="dice-overlay-card">
+      <div id="draw-dice-face" class="dice-overlay-die rolling" aria-hidden="true">&#127922;</div>
+      <p id="draw-dice-text" class="dice-overlay-text" role="status" aria-live="polite">Rolling the dice...</p>
+      <button class="button button-outline" id="draw-dice-close" type="button">Back to picture</button>
+    </div>
+  </dialog>
 </body>
 </html>

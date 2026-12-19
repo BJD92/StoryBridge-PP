@@ -21,7 +21,7 @@ Draw Mode is a separate collaborative colour-by-numbers mode, reached from the a
 The host chooses one picture idea, an audience, 2-10 players and 4-30 colours (default 30).
 The studio uses full-width collapsible settings and Story Mode-style player fields. The Game Master
 can play as Player 1 using the same checkbox as Game Mode, directly below Player 1's name.
-Settings collapse when a drawing is opened and reopen after Save and Close or End.
+Settings collapse when a drawing is opened and reopen after End.
 AI generates a detailed black-and-white colouring page and automatically chooses and saves a harmonious palette of related
 hues, coordinated shades and gentle accents suited to the idea. Browser segmentation
 finds closed areas, places numbers inside them and rejects insufficient or excessively fragmented artwork.
@@ -29,8 +29,9 @@ Shared border detection and balanced graph colouring give neighbouring areas dif
 palette colour; the server rejects matching neighbours rather than accepting an invalid assignment.
 If assignment cannot be completed, preparation reports an error: prepare again or choose more colours.
 Existing saved drawings retain their original artwork and colour counts.
-Players do not see the palette: each roll reveals only its associated colour and number on the die.
-The die resets to a question mark for the next turn; already coloured areas remain visible to everyone.
+Players use the same Roll the dice button as Game Mode. They do not see the palette: each roll reveals
+its colour and number in a floating dialog, which closes after 3.8 seconds or with Back to picture.
+Ordinary fill updates do not replay the reveal. Already coloured areas remain visible to everyone.
 The service validates disjoint area masks and verifies that the stored image is the AI-generated image.
 The host reviews the picture and colours before starting; the palette is read-only, with no separate Save button.
 Show whole picture and Focus next area share one button row below the palette.
@@ -39,12 +40,18 @@ Player names and joining credentials are not sent to AI.
 Starting shuffles the original player slots. The active player rolls a numbered colour die, then fills **all**
 remaining areas of that colour. Completed colours are excluded from subsequent rolls. The picture automatically
 focuses each matching area; players tap the actual space on touch devices or click it with a mouse, without a
-separate fill button. These actions remain server-validated. All players see live progress. There is no individual winner or fixed timer; everyone can download the
+separate fill button or player view controls. A bright pink-and-white outline follows the target area's
+actual perimeter and gently pulses (steady with reduced motion). Ending a turn returns to the full picture.
+These actions remain server-validated. All players see live progress. There is no individual winner or fixed timer; everyone can download the
 finished PNG. Session length depends on artwork complexity and the number of colours.
 
-The studio shows player check-in and a shared preview, and supports Skip turn, Save and Close, End,
-and playing as Player 1. Saved drawings retain artwork, palette, shuffled order and unfinished turns for
-eight days; reactivation rotates every token and code. Active drawings expire after five inactive hours.
+The studio shows player check-in and a shared preview, and supports Skip turn, End, and playing as the named host.
+There is no Save and Close control for drawings; download the finished PNG before ending.
+Private codes use the shared join-code font and `ABCDE-FGHJK` format; the creating browser stores and restores
+displayed codes without changing the normalized hashes or encryption. Legacy saved drawings and their
+backend recovery remain supported to preserve existing progress. Active drawings expire after five inactive hours.
+After joining, Play as the host resumes that same Draw player directly, like Game Mode; otherwise it prefills
+the shared code-entry page without reusing another mode's or player's connection.
 Polling does not renew activity. Host authentication uses the existing 15-minute inactivity sign-out.
 Only one active Draw session is allowed per host; different hosts remain isolated. Other modes are not changed.
 

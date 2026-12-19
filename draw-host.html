@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="styles.css?v=draw-studio2">
   <link rel="stylesheet" href="device-guard.css?v=2">
   <link rel="stylesheet" href="game-player.css?v=adventure3">
-  <link rel="stylesheet" href="draw-mode.css?v=action-message1">
+  <link rel="stylesheet" href="draw-mode.css?v=game-controls1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=draw-errors1" defer></script>
@@ -16,8 +16,8 @@
   <script src="js/device-guard.js?v=3" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/draw-art.js?v=draw1" defer></script>
-  <script src="js/draw-board.js?v=draw1" defer></script>
-  <script src="js/draw-host.js?v=prepare-response1" defer></script>
+  <script src="js/draw-board.js?v=focus-outline1" defer></script>
+  <script src="js/draw-host.js?v=game-controls1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -48,8 +48,8 @@
     <p class="lead">Create a detailed colouring page, choose up to 30 colours and invite your group.</p>
     <p id="draw-message" role="status" aria-live="polite">Signing in...</p>
     <section class="panel active-sessions">
-      <h2>Your active and saved drawings</h2>
-      <p class="tiny-note">Save and Close preserves progress for eight days. Active sessions expire after five hours without interaction. End sessions you no longer need.</p>
+      <h2>Your drawings</h2>
+      <p class="tiny-note">Active sessions expire after five hours without interaction. End sessions you no longer need. Download the finished picture before ending.</p>
       <ul id="draw-sessions" class="active-session-list"></ul>
     </section>
     <div class="draw-workspace">
@@ -87,7 +87,7 @@
             <p class="tiny-note">Avoid private details. The idea is sent to OpenAI to create a palette and one image, with safety checks. AI preparation may incur charges even if it fails; up to six attempts per fixed hour.</p>
           </div>
           <h2 class="setup-step-heading">4. Create your drawing</h2>
-          <p class="setup-step-note">Prepare the picture, review its palette and start before sharing private player codes. Creating a new drawing ends your other active Draw Mode session, but preserves saved drawings.</p>
+          <p class="setup-step-note">Prepare the picture, review its palette and start before sharing private player codes. Creating a new drawing ends your other active Draw Mode session.</p>
           <div class="form-actions">
             <button class="button button-primary" id="draw-create" type="submit" disabled>Create drawing</button>
             <button class="button button-outline hidden" id="draw-recover" type="button">Recover last creation</button>
@@ -103,9 +103,8 @@
           <button class="button button-outline" id="draw-cancel-prepare" type="button">Clear failed preparation</button>
           <button class="button button-primary" id="draw-start" type="button">Start drawing</button>
           <button class="button button-outline" id="draw-skip" type="button">Skip turn</button>
-          <button class="button button-outline" id="draw-save" type="button">Save and Close</button>
           <button class="button button-outline" id="draw-end" type="button">End session</button>
-          <button class="button button-outline hidden" id="draw-play" type="button">Play as Player 1</button>
+          <button class="button button-outline hidden" id="draw-play" type="button">Play as host</button>
           <button class="button button-outline hidden" id="draw-download" type="button">Download picture</button>
         </div>
         <p id="draw-action-message" role="status" aria-live="polite"></p>

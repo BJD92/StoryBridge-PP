@@ -2,6 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var client, token, connection, current = null, busy = false, loading = false, connected = false, artVersion = "";
+  var shownRoll = "", diceTimer = null;
   function status(text) { $("draw-status").textContent = text; }
   var board = window.StoryBridgeDrawBoard($("draw-viewport"), $("draw-canvas"), $("draw-stage-art"),
     function (id) { act({ type: "fill", region: id }); }, status);
@@ -30,6 +31,25 @@
     });
     return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 > 0.179 ? "#000000" : "#ffffff";
   }
+  function hideDice() {
+    window.clearTimeout(diceTimer); diceTimer = null;
+    var dialog = $("draw-dice-overlay");
+    if (dialog.open) dialog.close();
+    dialog.classList.add("hidden");
+  }
+  function showDice(rolled) {
+    window.clearTimeout(diceTimer);
+    var face = $("draw-dice-face"), colour = rolled ? current.state.palette[rolled - 1] : "";
+    face.classList.toggle("rolling", !rolled); face.classList.toggle("landed", !!rolled);
+    face.textContent = rolled ? String(rolled) : "\uD83C\uDFB2";
+    face.style.background = colour; face.style.color = colour ? dieTextColour(colour) : "";
+    $("draw-dice-text").textContent = current.state.players[current.state.turn].name +
+      (rolled ? " rolled colour number " + rolled + "!" : " is rolling the dice...");
+    var dialog = $("draw-dice-overlay");
+    dialog.classList.remove("hidden");
+    if (!dialog.open) dialog.showModal();
+    if (rolled) diceTimer = window.setTimeout(hideDice, 3800);
+  }
   function render() {
     if (!current) return;
     var state = current.state, own = current.slot === state.turn;
@@ -40,11 +60,9 @@
     $("draw-roll").disabled = busy || !connected || !own || countdown > 0 || state.phase !== "roll";
     var rolled = state.phase === "colour" ? state.rolled : null;
     var colour = rolled ? state.palette[rolled - 1] : "";
-    $("draw-roll").textContent = rolled || "?";
-    $("draw-roll").style.background = colour;
-    $("draw-roll").style.color = colour ? dieTextColour(colour) : "";
-    $("draw-roll").setAttribute("aria-label", rolled ? "Rolled colour number " + rolled :
-      "Roll a colour number from 1 to " + state.palette.length);
+    $("draw-roll").title = "Roll a colour number from 1 to " + state.palette.length;
+    $("draw-rolled-swatch").style.backgroundColor = colour;
+    $("draw-rolled-swatch").classList.toggle("hidden", !rolled);
     $("draw-rolled").textContent = rolled ? "Colour " + rolled : state.phase === "finished" ?
       "Picture complete!" : "Roll to reveal a colour";
     $("draw-turn").textContent = state.phase === "finished" ? "Finished together!" : countdown ? "Next turn in " + countdown + "..." :
@@ -57,6 +75,10 @@
       item.classList.toggle("is-current", slot === state.turn && state.phase !== "finished");
       item.classList.toggle("is-own", slot === current.slot); $("draw-scores").appendChild(item);
     });
+    if (rolled) {
+      var rollKey = current.id + ":" + state.turn + ":" + rolled;
+      if (shownRoll !== rollKey) { shownRoll = rollKey; showDice(rolled); }
+    } else if (shownRoll) { shownRoll = ""; hideDice(); }
   }
   async function refresh() {
     if (loading || busy || !token) return;
@@ -88,19 +110,21 @@
     if (busy || loading || !connected || !current) return;
     busy = true; render();
     try {
+      if (action.type === "roll") showDice(null);
       var result = await client.functions.invoke("draw-ai", { body: { token: token, connection: connection, revision: current.revision, action: action } });
       if (result.error) throw new Error(await window.StoryBridge.edgeErrorMessage(result.error));
       if (!valid(result.data) || result.data.id !== current.id || result.data.slot !== current.slot) throw new Error("The colour action returned invalid data.");
       if (result.data.revision >= current.revision) current = result.data;
       render(); status(current.state.lastEvent);
     } catch (error) {
+      hideDice();
       connected = false; console.error("Could not colour the picture", error);
       status(error.message + " Reconnect to check whether the action was saved."); $("draw-reconnect").classList.remove("hidden");
     } finally { busy = false; render(); }
   }
   $("draw-roll").addEventListener("click", function () { act({ type: "roll" }); });
-  $("draw-overview").addEventListener("click", function () { board.overview(); render(); });
-  $("draw-follow").addEventListener("click", function () { board.follow(); render(); });
+  $("draw-dice-close").addEventListener("click", hideDice);
+  $("draw-dice-overlay").addEventListener("cancel", function (event) { event.preventDefault(); hideDice(); });
   $("draw-download").addEventListener("click", function () { try { board.download(); } catch (error) { status(error.message); } });
   $("draw-reconnect").addEventListener("click", function () {
     try {

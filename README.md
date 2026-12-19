@@ -238,6 +238,14 @@ For reusable tokens, apply the fixed-token SQL upgrade described below, redeploy
 
 The earlier [`supabase/game-code-expiry-upgrade.sql`](supabase/game-code-expiry-upgrade.sql) remains a prerequisite. Apply the session lifecycle upgrade below last; it supersedes fixed code deadlines and the earlier 24-hour Game Mode retention.
 
+### Device compatibility
+
+All standalone website pages require a landscape layout viewport of at least **800 × 400 CSS pixels**. Laptops, desktops, iPads and Android tablets are recommended; larger phones are usable only when their actual browser area meets that minimum. **1024 × 600 or larger** is recommended for comfortable studio editing and play. Physical display resolution and device model are not used to decide access.
+
+The shared `js/device-guard.js` and `device-guard.css` display a non-dismissible device/rotation screen, keep underlying controls inert and restore access without navigation when the layout becomes supported. Existing dialogs, form values and connections remain intact. The gate does not pause shared timers or change session expiry. Layout viewport measurements avoid mobile keyboard visual-viewport resizing. Internal reference iframes inherit the outer page's check rather than blocking on their smaller modal size. There is no unreliable browser orientation-lock/fullscreen request. Use updated browsers; viewport checks are not hardware certification.
+
+Short landscape player boards use a compact header, legend and scoreboard to leave room for the map without removing controls or player scores. Publish both new shared files, `game-player.css` and all eleven root HTML pages together. This device-policy update needs no SQL or Edge Function deployment. See `language-device-help.html` for the player-facing device list and rotation guidance.
+
 ### Session lifecycles and saved games
 
 - **Story Mode:** expires after two hours without a real host/player interaction. Polling, player presence and local timer updates do not renew it. There is no Save and Close in Story Mode.

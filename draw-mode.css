@@ -15,6 +15,7 @@
 .draw-management { min-width: 0; padding: 18px; }
 .draw-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .draw-actions .button { min-height: 44px; }
+#draw-message:empty, #draw-action-message:empty { display: none; }
 .draw-art-viewport { position: relative; flex: 1 1 auto; min-height: 240px; height: min(65vh, 700px); overflow: hidden; border: 2px solid #a79bcf; border-radius: 18px; background: #ded8ef; }
 .draw-art-stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; transition: transform 650ms ease; }
 .draw-art-stage canvas { display: block; width: 100%; height: 100%; cursor: pointer; }

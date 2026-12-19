@@ -661,6 +661,7 @@
     choiceGateMessage: choiceGateMessage,
     formatTime: formatTime,
     getClient: getClient,
+    friendlyError: friendlyError,
     watchSessionActivity: watchSessionActivity,
     activeModeSessions: activeModeSessions,
     edgeErrorMessage: edgeErrorMessage,

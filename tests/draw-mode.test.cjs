@@ -98,7 +98,7 @@ test("AI preparation verifies the host and safety-checks a palette and image wit
       if(url.endsWith("moderations"))return Response.json({results:[{flagged:false}]});
       if(url.endsWith("chat/completions"))return Response.json({choices:[{message:{content:JSON.stringify({title:"A garden",palette})}}]});
       if(url.endsWith("images/generations"))return Response.json({data:[{b64_json:"/9j/2Q=="}]});
-      assert.ok(url.endsWith("draw_generation_image"));return Response.json(null);
+      assert.ok(url.endsWith("draw_generation_image"));return new Response(null,{status:204});
     }});
   const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
     body:JSON.stringify({action:"generate",sessionId:id,concept:"An enchanted garden",players:["PrivateName"]})}));
@@ -112,22 +112,84 @@ test("AI preparation verifies the host and safety-checks a palette and image wit
   assert.equal(denied.status,401);
 });
 
-test("editable host palette inputs unlock after loading and stay locked once drawing starts",()=>{
+test("the host palette is read-only and preparation stays locked until the request finishes",async()=>{
   function node() {
-    return {children:[],value:"",classList:{toggle(){},add(){},remove(){}},appendChild(value){this.children.push(value);},
-      append(...values){this.children.push(...values);},replaceChildren(){this.children=[];},setAttribute(){},addEventListener(){},
+    return {children:[],value:"",style:{},attributes:{},classList:{toggle(){},add(){},remove(){}},appendChild(value){this.children.push(value);},
+      append(...values){this.children.push(...values);},replaceChildren(){this.children=[];},setAttribute(name,value){this.attributes[name]=value;},addEventListener(){},
       querySelectorAll(tag){return this.children.flatMap(child=>[...(child.tag===tag?[child]:[]),...(child.querySelectorAll?child.querySelectorAll(tag):[])]);}};
   }
   const nodes=new Map();
   const $=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);};
-  const document={createElement(tag){return Object.assign(node(),{tag});},createTextNode(text){return {text};}};
+  const document={createElement(tag){return Object.assign(node(),{tag});},createTextNode(text){return {text};},
+    querySelectorAll(){return [$("draw-prepare")];}};
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
   const context={$,document,busy:true,paletteKey:"",invitationKey:"",codes:{},records:()=>[],board:{render(){}},
     current:{id:"drawing",state:{title:"Picture",phase:"setup",palette:["#ff0000","#00ff00"],players:[{name:"Pip",filled:0},{name:"Ada",filled:0}],artVersion:"art"}}};
   vm.runInNewContext(source.slice(source.indexOf("  function render()"),source.indexOf("  async function open(")),context);
-  context.render();assert.ok($("draw-palette").querySelectorAll("input").every(input=>input.disabled));
-  context.busy=false;context.render();assert.ok($("draw-palette").querySelectorAll("input").every(input=>!input.disabled));
-  context.current.state.phase="roll";context.render();assert.ok($("draw-palette").querySelectorAll("input").every(input=>input.disabled));
+  context.render();assert.equal($("draw-palette").querySelectorAll("input").length,0);
+  assert.equal($("draw-palette").children.length,2);
+  assert.equal($("draw-palette").children[0].children[0].style.backgroundColor,"#ff0000");
+  context.current.state.artVersion="";context.render();assert.equal($("draw-palette").children.length,0);
+  context.current.state.artVersion="art";context.render();assert.equal($("draw-palette").children.length,2);
+  context.busy=false;context.render();assert.equal($("draw-palette").querySelectorAll("input").length,0);
+  context.current.state.phase="roll";context.render();assert.equal($("draw-palette").querySelectorAll("input").length,0);
+  let reject;
+  Object.assign(context,{busy:false,loading:false,user:{},message(text){$("draw-action-message").textContent=text;},
+    error(value){context.message(value.message);},edge:()=>new Promise((_resolve,fail)=>{reject=fail;})});
+  context.current.state.phase="setup";
+  vm.runInNewContext(source.slice(source.indexOf("  function setBusy("),source.indexOf("  function playerFields("))+
+    source.slice(source.indexOf("  async function run("),source.indexOf("  async function createCode("))+
+    source.slice(source.indexOf("  async function prepare("),source.indexOf("  async function manage(")),context);
+  const work=context.run(context.prepare);
+  assert.equal($("draw-prepare").disabled,true);
+  assert.equal($("draw-prepare").textContent,"Preparing picture...");
+  assert.equal($("draw-prepare").attributes["aria-busy"],"true");
+  context.render();assert.equal($("draw-prepare").disabled,true);
+  reject(new Error("Preparation failed."));await work;
+  assert.equal($("draw-prepare").disabled,false);assert.equal($("draw-prepare").textContent,"Prepare picture");
+  assert.equal($("draw-prepare").attributes["aria-busy"],"false");
+  assert.equal($("draw-action-message").textContent,"Preparation failed.");
+});
+
+test("prepared drawings accept empty storage acknowledgements but reject missing contexts and database failures",async()=>{
+  const {createDrawHandler}=await handler;
+  const id="11111111-1111-4111-8111-111111111111",generation="22222222-2222-4222-8222-222222222222";
+  const input=grid(),art=segment(input.data,input.width,input.height,30);art.image="/9j/2Q==";
+  const palette=Array.from({length:30},(_,i)=>`#${(i*70000).toString(16).padStart(6,"0")}`);
+  for(const [emptyContext,storageStatus,expected] of [[false,204,200],[false,503,502],[true,204,502]]) {
+    let stores=0;
+    const handle=createDrawHandler({url:"https://example.test",serviceKey:"service",anonKey:"anon",
+      fetchImpl:async(url)=>{
+        if(url.endsWith("/auth/v1/user"))return Response.json({id});
+        if(url.endsWith("draw_generation_context"))return emptyContext?new Response(null,{status:204}):Response.json({colour_count:30});
+        assert.ok(url.endsWith("draw_store_art"));stores++;return new Response(null,{status:storageStatus});
+      }});
+    const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
+      body:JSON.stringify({action:"store",sessionId:id,generation,title:"Garden",palette,art})}));
+    const result=await response.json();assert.equal(response.status,expected);
+    if(expected===200)assert.equal(result.prepared,true);else assert.equal(typeof result.error,"string");
+    assert.equal(stores,emptyContext?0:1);
+  }
+});
+
+test("drawing action messages and failures appear under the controls, while setup messages stay at the top",()=>{
+  const logs=[],nodes={"draw-message":{},"draw-action-message":{}},
+    context={$:id=>nodes[id],current:null,window:{},console:{error(...values){logs.push(values);}}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,"..","js","common.js"),"utf8"),context);
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
+  vm.runInNewContext(source.slice(source.indexOf("  function message("),source.indexOf("  var board =")),context);
+  context.message("Choose your settings.");
+  assert.equal(nodes["draw-message"].textContent,"Choose your settings.");
+  assert.equal(nodes["draw-action-message"].textContent,"");
+  context.current={id:"drawing"};context.message("AI is preparing your picture...");
+  assert.equal(nodes["draw-message"].textContent,"");
+  assert.equal(nodes["draw-action-message"].textContent,"AI is preparing your picture...");
+  context.error(new Error("Preparation failed. Try again."));
+  assert.equal(nodes["draw-action-message"].textContent,"Preparation failed. Try again.");
+  assert.equal(logs.length,1);
+  context.current=null;context.message("Drawing saved and closed.");
+  assert.equal(nodes["draw-message"].textContent,"Drawing saved and closed.");
+  assert.equal(nodes["draw-action-message"].textContent,"");
 });
 
 test("Draw player fields keep names and the Game Master choice under Player 1 when the count changes",()=>{

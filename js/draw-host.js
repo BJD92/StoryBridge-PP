@@ -3,7 +3,10 @@
   var $ = function (id) { return document.getElementById(id); };
   var client, user, current = null, busy = false, loading = false, artVersion = "", paletteKey = "", invitationKey = "";
   var codes = {}, draftKey = "storybridge.draw-draft", activityKey = "storybridge.host-last-active", lastWrite = 0, signingOut = false;
-  function message(text) { $("draw-message").textContent = text; }
+  function message(text) {
+    $("draw-message").textContent = current ? "" : text;
+    $("draw-action-message").textContent = current ? text : "";
+  }
   function error(value) { console.error("Draw studio request failed", value); message(window.StoryBridge.friendlyError(value.message)); }
   var board = window.StoryBridgeDrawBoard($("draw-viewport"), $("draw-canvas"), $("draw-stage-art"), null, message);
   function records(id) { return JSON.parse(window.localStorage.getItem("storybridge.draw-players." + id) || "[]"); }
@@ -44,30 +47,30 @@
   }
   function render() {
     if (!current) return;
+    $("draw-message").textContent = "";
     var state = current.state, setup = state.phase === "setup", finished = state.phase === "finished";
     $("draw-management").classList.remove("hidden"); $("draw-title").textContent = state.title;
-    $("draw-stage").textContent = state.lastEvent;
+    $("draw-stage").textContent = setup && !state.artVersion ? "Prepare the picture, then start drawing." : state.lastEvent;
     $("draw-prepare").disabled = busy || !setup;
     $("draw-cancel-prepare").disabled = busy || !setup;
     $("draw-start").disabled = busy || !setup || !state.artVersion;
     $("draw-skip").disabled = busy || setup || finished;
-    $("draw-palette-save").disabled = busy || !setup || !state.artVersion;
-    $("draw-palette-note").textContent = setup ? "AI suggests harmonious colours. Edit any colour, then save the palette or start. Neighbouring areas have different numbers." : "Palette locked for this drawing. Completed numbers are no longer rolled.";
+    $("draw-palette-note").textContent = !state.artVersion ? "The AI-generated palette appears automatically after preparation." :
+      setup ? "AI chooses and saves harmonious colours automatically. Neighbouring areas have different numbers." : "Palette fixed for this drawing. Completed numbers are no longer rolled.";
     $("draw-download").classList.toggle("hidden", !finished);
     var host = records(current.id)[0];
     $("draw-play").classList.toggle("hidden", setup || finished || !host || !host.host);
     if (state.artVersion) board.render(state, null);
-    var key = JSON.stringify([current.id, state.palette, setup]);
+    var palette = state.artVersion ? state.palette : [], key = JSON.stringify([current.id, palette]);
     if (paletteKey !== key) {
       paletteKey = key; $("draw-palette").replaceChildren();
-      state.palette.forEach(function (colour, index) {
-        var label = document.createElement("label"), input = document.createElement("input");
-        label.className = "draw-swatch"; label.appendChild(document.createTextNode(String(index + 1)));
-        input.type = "color"; input.value = colour; input.disabled = !setup || busy;
-        input.setAttribute("aria-label", "Colour " + (index + 1)); label.appendChild(input); $("draw-palette").appendChild(label);
+      palette.forEach(function (colour, index) {
+        var swatch = document.createElement("span"), dot = document.createElement("span");
+        swatch.className = "draw-swatch"; dot.className = "draw-colour-dot"; dot.style.backgroundColor = colour;
+        dot.setAttribute("aria-hidden", "true");
+        swatch.append(dot, document.createTextNode(String(index + 1))); $("draw-palette").appendChild(swatch);
       });
     }
-    $("draw-palette").querySelectorAll("input").forEach(function (input) { input.disabled = busy || !setup; });
     $("draw-scores").replaceChildren();
     state.players.forEach(function (player, index) {
       var row = document.createElement("li"); row.textContent = player.name + ": " + player.filled + " areas";
@@ -97,6 +100,7 @@
       current = null; $("draw-management").classList.add("hidden"); $("draw-settings").open = true; await list(); return;
     }
     var changed = !current || current.id !== id;
+    if (changed) $("draw-action-message").textContent = "";
     if (changed || artVersion !== (result.data.state.artVersion || "")) { board.clear(); artVersion = ""; }
     current = result.data; render();
     if (changed) {
@@ -156,29 +160,33 @@
       p_encrypted_token: encrypted.encryptedToken, p_token_iv: encrypted.iv });
     codes[slot] = code; $("draw-code-" + slot).textContent = code; message("Share this one-use code privately with " + player.name + ".");
   }
-  async function palette() {
-    await rpc("draw_set_palette", { p_session_id: current.id,
-      p_palette: Array.from($("draw-palette").querySelectorAll("input")).map(function (input) { return input.value; }) });
-  }
   async function prepare() {
     if (!current || current.state.phase !== "setup") return;
-    message("AI is preparing a detailed drawing and palette. This can take a couple of minutes...");
-    var result = await edge({ action: "generate", sessionId: current.id, concept: $("draw-concept").value });
-    var image = new Image();
-    await new Promise(function (resolve, reject) {
-      image.onload = resolve; image.onerror = function () { reject(new Error("The generated image could not be opened.")); };
-      image.src = "data:image/jpeg;base64," + result.image;
-    });
-    var canvas = document.createElement("canvas"); canvas.width = 1024; canvas.height = 1024;
-    var context = canvas.getContext("2d"); if (!context) throw new Error("This browser cannot prepare colouring areas.");
-    context.drawImage(image, 0, 0, 1024, 1024);
-    message("Finding enclosed areas and placing colour numbers...");
-    var art = window.StoryBridgeDrawArt.segment(context.getImageData(0, 0, 1024, 1024).data, 1024, 1024, current.colour_count);
-    var colouring = await import("./draw-colours.mjs?v=neighbour-colours1");
-    colouring.assignColours(art, current.colour_count);
-    art.image = result.image;
-    await edge({ action: "store", sessionId: current.id, generation: result.generation, title: result.title, palette: result.palette, art: art });
-    await open(current.id); await list(); message(art.regions.length + " numbered areas prepared. Review the palette, then start.");
+    $("draw-prepare").textContent = "Preparing picture...";
+    $("draw-prepare").setAttribute("aria-busy", "true");
+    try {
+      message("AI is preparing a detailed drawing and palette. This can take a couple of minutes...");
+      var result = await edge({ action: "generate", sessionId: current.id, concept: $("draw-concept").value });
+      var image = new Image();
+      await new Promise(function (resolve, reject) {
+        image.onload = resolve; image.onerror = function () { reject(new Error("The generated image could not be opened.")); };
+        image.src = "data:image/jpeg;base64," + result.image;
+      });
+      var canvas = document.createElement("canvas"); canvas.width = 1024; canvas.height = 1024;
+      var context = canvas.getContext("2d"); if (!context) throw new Error("This browser cannot prepare colouring areas.");
+      context.drawImage(image, 0, 0, 1024, 1024);
+      message("Finding enclosed areas and placing colour numbers...");
+      var art = window.StoryBridgeDrawArt.segment(context.getImageData(0, 0, 1024, 1024).data, 1024, 1024, current.colour_count);
+      var colouring = await import("./draw-colours.mjs?v=neighbour-colours1");
+      colouring.assignColours(art, current.colour_count);
+      art.image = result.image;
+      message("Saving the picture and its numbered colours...");
+      await edge({ action: "store", sessionId: current.id, generation: result.generation, title: result.title, palette: result.palette, art: art });
+      await open(current.id); await list(); message(art.regions.length + " numbered areas prepared. Review the palette, then start.");
+    } finally {
+      $("draw-prepare").textContent = "Prepare picture";
+      $("draw-prepare").setAttribute("aria-busy", "false");
+    }
   }
   async function manage(action, id) {
     id = id || current.id;
@@ -236,9 +244,8 @@
     if (!window.confirm("Clear this preparation? Do not do this while another studio tab is still preparing the picture.")) return;
     await rpc("draw_cancel_generation", { p_session_id: current.id }); message("Preparation cleared. You can prepare again.");
   }); });
-  $("draw-palette-save").addEventListener("click", function () { run(async function () { await palette(); await open(current.id); message("Palette saved."); }); });
   $("draw-start").addEventListener("click", function () { run(async function () {
-    await palette(); await rpc("draw_host_action", { p_session_id: current.id, p_action: "start" }); await open(current.id);
+    await rpc("draw_host_action", { p_session_id: current.id, p_action: "start" }); await open(current.id);
     for (var slot = 0; slot < current.state.players.length; slot++) await createCode(slot);
     await list(); message("Drawing started with shuffled turns. Share the private player codes.");
   }); });

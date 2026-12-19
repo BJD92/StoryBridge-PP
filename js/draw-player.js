@@ -64,7 +64,7 @@
     $("draw-rolled-swatch").style.backgroundColor = colour;
     $("draw-rolled-swatch").classList.toggle("hidden", !rolled);
     $("draw-rolled").textContent = rolled ? "Colour " + rolled : state.phase === "finished" ?
-      "Picture complete!" : "Roll to reveal a colour";
+      "Picture complete!" : "Roll the dice to reveal a colour";
     $("draw-turn").textContent = state.phase === "finished" ? "Finished together!" : countdown ? "Next turn in " + countdown + "..." :
       state.players[state.turn].name + "'s turn";
     $("draw-download").classList.toggle("hidden", state.phase !== "finished");
@@ -100,6 +100,7 @@
       render(); status(current.state.lastEvent);
       $("draw-studio-return").classList.toggle("hidden",
         window.sessionStorage.getItem("storybridge.draw-host-player") !== current.id || !current.state.players[current.slot].host);
+      $("draw-studio-return").href = "draw-host.html?session=" + encodeURIComponent(current.id);
     } catch (error) {
       connected = false; render(); console.error("Drawing connection failed", error);
       status(window.StoryBridge.friendlyError(error.message) + " Use Reconnect, or ask your Game Master for a fresh code.");

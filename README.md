@@ -50,8 +50,12 @@ There is no Save and Close control for drawings; download the finished PNG befor
 Private codes use the shared join-code font and `ABCDE-FGHJK` format; the creating browser stores and restores
 displayed codes without changing the normalized hashes or encryption. Legacy saved drawings and their
 backend recovery remain supported to preserve existing progress. Active drawings expire after five inactive hours.
+Each invitation has Copy code and New code buttons; copying shares the displayed, grouped code and reports
+clipboard failures without replacing it.
 After joining, Play as the host resumes that same Draw player directly, like Game Mode; otherwise it prefills
 the shared code-entry page without reusing another mode's or player's connection.
+Back to studio sits beside How to play and reopens the active drawing by session ID without ending it.
+Turn, last-action and colour information sit below the player heading; the left column contains only the dice button.
 Polling does not renew activity. Host authentication uses the existing 15-minute inactivity sign-out.
 Only one active Draw session is allowed per host; different hosts remain isolated. Other modes are not changed.
 

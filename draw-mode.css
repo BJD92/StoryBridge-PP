@@ -34,6 +34,7 @@
 .draw-invitation { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px solid #ffffff30; padding: 10px; border-radius: 12px; }
 .draw-invitation .join-code-row { min-width: 0; }
 .draw-invitation .join-code-value { overflow-wrap: anywhere; }
+.draw-invitation .button { min-height: 44px; }
 .draw-dice-dialog { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; }
 .draw-dice-dialog .dice-overlay-die:not(.landed) { font-size: 80px; }
 #draw-dice-close { margin-top: 18px; min-height: 44px; }
@@ -42,6 +43,8 @@
 .draw-player-page .game-player-panel { display: flex; flex-direction: column; min-height: 0; }
 .draw-player-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; }
 .draw-player-toolbar h1 { margin: 0; flex: 1 1 auto; font-size: clamp(20px, 2.5vw, 32px); }
+.draw-player-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; }
+.draw-player-colour { display: flex; align-items: center; gap: 6px; margin: 4px 0 10px; font-size: 13px; }
 .draw-player-layout { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 12px; flex: 1 1 auto; min-height: 0; }
 .draw-player-controls { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 18px; background: #30245f; overflow-y: auto; }
 .draw-player-controls .button:not(.game-action-button) { min-height: 44px; padding: 8px; }

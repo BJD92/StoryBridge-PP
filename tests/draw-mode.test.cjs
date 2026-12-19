@@ -115,7 +115,7 @@ test("AI preparation verifies the host and safety-checks a palette and image wit
 test("the host palette is read-only and preparation stays locked until the request finishes",async()=>{
   function node() {
     return {children:[],value:"",style:{},attributes:{},classList:{toggle(){},add(){},remove(){}},appendChild(value){this.children.push(value);},
-      append(...values){this.children.push(...values);},replaceChildren(){this.children=[];},setAttribute(name,value){this.attributes[name]=value;},addEventListener(){},
+      append(...values){this.children.push(...values);},replaceChildren(){this.children=[];},setAttribute(name,value){this.attributes[name]=value;},getAttribute(name){return this.attributes[name];},addEventListener(){},
       querySelectorAll(tag){return this.children.flatMap(child=>[...(child.tag===tag?[child]:[]),...(child.querySelectorAll?child.querySelectorAll(tag):[])]);}};
   }
   const nodes=new Map();
@@ -137,6 +137,9 @@ test("the host palette is read-only and preparation stays locked until the reque
   context.invitationKey="";context.render();
   assert.equal($("draw-play").textContent,"Play as Pip");
   assert.equal($("draw-invitations").children[0].children[1].children[0].textContent,"ABCDE-FGHJK");
+  assert.equal($("draw-invitations").children[0].querySelectorAll("button")[0].disabled,false);
+  assert.equal($("draw-invitations").children[1].querySelectorAll("button")[0].disabled,true);
+  assert.equal($("draw-invitations").children[1].querySelectorAll("button")[1].disabled,false);
   context.codes={};context.invitationKey="";context.render();
   assert.equal(context.codes[0],"ABCDE-FGHJK");
   let reject;
@@ -272,7 +275,7 @@ test("floating dice reveal the rolled colour once, with readable text and a fres
   $("draw-roll").textContent="Roll the dice";
   context.render();
   assert.equal($("draw-roll").textContent,"Roll the dice");
-  assert.equal($("draw-rolled").textContent,"Roll to reveal a colour");assert.equal($("draw-roll").disabled,false);
+  assert.equal($("draw-rolled").textContent,"Roll the dice to reveal a colour");assert.equal($("draw-roll").disabled,false);
   for(const [number,textColour] of [[1,"#000000"],[2,"#ffffff"],[3,"#000000"]]) {
     state.phase="colour";state.rolled=number;context.render();
     assert.equal($("draw-roll").textContent,"Roll the dice");
@@ -356,6 +359,38 @@ test("playing as the Draw host resumes only their matching Draw connection or pr
     assert.equal(activated.length,matches?1:0);
     assert.equal(values.get("storybridge.host-join-code"),matches?undefined:"ABCDE-FGHJK");
     context.records=()=>[{host:false,token}];await assert.rejects(context.playAsHost(),/host player is not available/);
+  }
+});
+
+test("copying drawing invitations uses the selected grouped code and reports clipboard failures",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),written=[],logs=[];
+  const context={codes:{0:"ABCDE-FGHJK",1:"LMNPQ-RSTUV"},current:{state:{players:[{name:"River"},{name:"Sky"}]}},
+    navigator:{clipboard:{writeText:async value=>written.push(value)}},console:{error:(...values)=>logs.push(values)},
+    message:text=>{context.notice=text;}};
+  vm.runInNewContext(source.slice(source.indexOf("  async function copyCode("),source.indexOf("  async function playAsHost(")),context);
+  await context.copyCode(1);assert.deepEqual(written,["LMNPQ-RSTUV"]);assert.match(context.notice,/Code copied.*Sky/);
+  context.navigator.clipboard.writeText=async()=>{throw new Error("Permission denied");};
+  await context.copyCode(0);assert.match(context.notice,/Copy wasn't available/);assert.equal(logs.length,1);
+  assert.equal(context.codes[0],"ABCDE-FGHJK");delete context.codes[0];
+  await assert.rejects(context.copyCode(0),/Create a private code before copying/);
+});
+
+test("returning to Draw studio restores the requested active session without starting another drawing",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
+  for(const active of [true,false]) {
+    const calls=[],context={current:null,URLSearchParams,
+      window:{location:{search:"?session=active-drawing&view=picture",hash:"#studio"},
+        history:{replaceState:(_state,_title,url)=>{context.cleaned=url;}}},
+      $:id=>({scrollIntoView(){calls.push(["focus",id]);}}),
+      open:async id=>{calls.push(["open",id]);context.current=active?{id}:null;},
+      message:text=>{context.notice=text;}};
+    vm.runInNewContext(source.slice(source.indexOf("  async function restoreDrawing("),source.indexOf("  async function run(")),context);
+    await context.restoreDrawing();assert.deepEqual(calls[0],["open","active-drawing"]);
+    assert.equal(context.cleaned,"draw-host.html?view=picture#studio");
+    if(active)assert.deepEqual(calls[1],["focus","draw-management"]);else assert.match(context.notice,/no longer active/);
+    context.open=async()=>{throw new Error("Access denied");};
+    await assert.rejects(context.restoreDrawing(),/Access denied/);
+    context.window.location.search="";await context.restoreDrawing();
   }
 });
 

@@ -82,7 +82,7 @@
       invitationKey = nextKey; codes = {}; $("draw-invitations").replaceChildren();
       state.players.forEach(function (player, slot) {
         var row = document.createElement("div"), name = document.createElement("strong"), codeRow = document.createElement("div"),
-          code = document.createElement("span"), button = document.createElement("button");
+          code = document.createElement("span"), button = document.createElement("button"), copy = document.createElement("button");
         row.className = "draw-invitation"; name.textContent = player.name; code.id = "draw-code-" + slot;
         codeRow.className = "join-code-row"; code.className = "join-code-value";
         var saved = records(current.id)[slot], savedCode = saved && saved.joinCode;
@@ -94,13 +94,21 @@
         }
         button.type = "button"; button.className = "button button-outline"; button.textContent = "New code";
         button.setAttribute("aria-label", "New code for " + player.name);
+        button.setAttribute("data-slot", String(slot));
+        copy.type = "button"; copy.className = "button button-outline"; copy.textContent = "Copy code";
+        copy.id = "draw-copy-code-" + slot; copy.setAttribute("data-slot", String(slot));
+        copy.setAttribute("aria-label", "Copy code for " + player.name);
+        copy.disabled = busy || setup || finished || !codes[slot];
+        copy.addEventListener("click", function () { run(function () { return copyCode(slot); }); });
         button.disabled = setup || finished || busy || !records(current.id)[slot];
         button.addEventListener("click", function () { run(function () { return createCode(slot); }); });
-        codeRow.append(code, button); row.append(name, codeRow); $("draw-invitations").appendChild(row);
+        codeRow.append(code, copy, button); row.append(name, codeRow); $("draw-invitations").appendChild(row);
       });
     }
-    $("draw-invitations").querySelectorAll("button").forEach(function (button, slot) {
-      button.disabled = busy || setup || finished || !records(current.id)[slot];
+    $("draw-invitations").querySelectorAll("button").forEach(function (button) {
+      var slot = Number(button.getAttribute("data-slot"));
+      button.disabled = busy || setup || finished || !records(current.id)[slot] ||
+        (button.id === "draw-copy-code-" + slot && !codes[slot]);
     });
   }
   async function open(id) {
@@ -161,6 +169,15 @@
       actions.append(openButton, end); row.append(info, actions); $("draw-sessions").appendChild(row);
     });
   }
+  async function restoreDrawing() {
+    var query = new URLSearchParams(window.location.search), id = query.get("session");
+    if (!id) return;
+    await open(id);
+    query.delete("session");
+    window.history.replaceState(null, "", "draw-host.html" + (query.toString() ? "?" + query.toString() : "") + (window.location.hash || ""));
+    if (current) $("draw-management").scrollIntoView({ block: "start" });
+    else message("This drawing is no longer active. Choose another drawing or create a new one.");
+  }
   async function run(action) { if (busy || loading) return; setBusy(true); try { await action(); } catch (value) { error(value); } finally { setBusy(false); } }
   async function createCode(slot) {
     var player = records(current.id)[slot]; if (!player) throw new Error("Player credentials are not available in this browser. Open the browser that created this drawing.");
@@ -179,6 +196,15 @@
       console.error("Could not save drawing invitation", storageError);
       message("The code was created but could not be saved in this browser. Copy it before leaving.");
     }
+  }
+  async function copyCode(slot) {
+    if (!codes[slot]) throw new Error("Create a private code before copying it.");
+    try { await navigator.clipboard.writeText(codes[slot]); }
+    catch (copyError) {
+      console.error("Could not copy drawing code", copyError);
+      message("Copy wasn't available. Select and copy the displayed code."); return;
+    }
+    message("Code copied. Share it privately with " + current.state.players[slot].name + ".");
   }
   async function playAsHost() {
     var player = records(current.id)[0];
@@ -316,7 +342,7 @@
     $("draw-create").disabled = false;
     $("draw-recover").classList.toggle("hidden", !window.localStorage.getItem(draftKey));
     $("draw-discard-draft").classList.toggle("hidden", !window.localStorage.getItem(draftKey));
-    await list(); message("Choose settings for your collaborative colouring picture.");
+    await list(); message("Choose settings for your collaborative colouring picture."); await restoreDrawing();
     window.setInterval(async function () {
       var last = Number(window.localStorage.getItem(activityKey));
       if (last && Date.now() - last > 15 * 60 * 1000) { signOut(true).catch(error); return; }

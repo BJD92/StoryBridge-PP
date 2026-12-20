@@ -605,6 +605,18 @@
     }
   }
 
+  async function signOutHost(client) {
+    var cleanup = await client.rpc("host_end_active_sessions");
+    if (cleanup.error) throw new Error("Couldn't close all active sessions. Sign-out has not completed. " +
+      friendlyError(cleanup.error.message));
+    if (!cleanup.data || !["story", "game", "draw"].every(function (mode) {
+      return Number.isSafeInteger(cleanup.data[mode]) && cleanup.data[mode] >= 0;
+    })) throw new Error("The server did not confirm session cleanup. Sign-out has not completed; try again.");
+    var result = await client.auth.signOut();
+    if (result.error) throw new Error("Your unsaved sessions have closed, but sign-out failed. " +
+      friendlyError(result.error.message));
+  }
+
   function toast(message) {
     var element = document.getElementById("toast");
     if (!element) return;
@@ -650,6 +662,7 @@
 
   window.StoryBridge = {
     updateConnectionStatus: updateConnectionStatus,
+    signOutHost: signOutHost,
     chapterNames: chapterNames,
     chapterCount: chapterCount,
     chapterName: chapterName,

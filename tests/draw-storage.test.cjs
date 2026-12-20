@@ -234,4 +234,83 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
     [custom.id,owner,customGeneration,JSON.stringify(customSettings.colours),JSON.stringify(customArt)]);
   await identity("authenticated",owner);
   assert.equal((await one("select colour_count from public.draw_sessions where id=$1",[custom.id])).colour_count,4);
+
+  await t.test("sign-out closes every unsaved mode, preserves saves and isolates other hosts",async()=>{
+    const upgrade=fs.readFileSync(path.join(__dirname,"..","supabase","host-sign-out.sql"),"utf8");
+    await db.exec("reset role");await db.exec(upgrade);await db.exec(upgrade);
+    const logoutOwner=crypto.randomUUID(),unaffectedOwner=crypto.randomUUID();
+    await one("insert into auth.users(id) values($1),($2)",[logoutOwner,unaffectedOwner]);
+    const storyId=crypto.randomUUID(),storyPlayer=crypto.randomUUID(),foreignStory=crypto.randomUUID();
+    await one(`insert into public.adventure_sessions(id,parent_id,child_token_hash,hero,concept,tone)
+      values($1,$2,$3,'River','A forest','wonder')`,[storyId,logoutOwner,hash(token())]);
+    await one(`insert into public.adventure_sessions(id,parent_id,child_token_hash,hero,concept,tone)
+      values($1,$2,$3,'Sky','A garden','wonder')`,[foreignStory,unaffectedOwner,hash(token())]);
+    await one(`insert into public.adventure_participants(id,session_id,slot,label,child_token_hash,connection_hash,connection_expires_at)
+      values($1,$2,0,'River',$3,$4,clock_timestamp()+interval '2 minutes')`,[storyPlayer,storyId,hash(token()),hash(token())]);
+    await one(`insert into public.adventure_join_codes(participant_id,code_hash,encrypted_token,token_iv,expires_at)
+      values($1,$2,$3,$4,clock_timestamp()+interval '1 hour')`,[storyPlayer,hash(token()),"a".repeat(160),"b".repeat(24)]);
+    const activeGame=crypto.randomUUID(),savedGame=crypto.randomUUID(),foreignGame=crypto.randomUUID();
+    for(const [id,userId,saved] of [[activeGame,logoutOwner,false],[savedGame,logoutOwner,true],[foreignGame,unaffectedOwner,false]]) {
+      await one("insert into public.game_sessions(id,parent_id,state) values($1,$2,$3::jsonb)",
+        [id,userId,JSON.stringify({phase:"roll",players:[{name:"River"},{name:"Sky"}],turn:0})]);
+      if(saved)await one("update public.game_sessions set saved_until=clock_timestamp()+interval '8 days' where id=$1",[id]);
+      await one("insert into public.game_players(session_id,slot,token_hash) values($1,0,$2)",[id,hash(token())]);
+      await one("insert into public.game_assets(session_id,map_image,stone_image) values($1,decode('ffd8aabbffd9','hex'),decode('ffd8ccddffd9','hex'))",[id]);
+    }
+    const activeDraw=crypto.randomUUID(),savedDraw=crypto.randomUUID(),foreignDraw=crypto.randomUUID();
+    for(const [id,userId,saved] of [[activeDraw,logoutOwner,false],[savedDraw,logoutOwner,true],[foreignDraw,unaffectedOwner,false]]) {
+      await one(`insert into public.draw_sessions(id,parent_id,concept,audience,colour_count,state,saved_until)
+        values($1,$2,'A garden','children',4,$3::jsonb,case when $4 then clock_timestamp()+interval '8 days' end)`,
+        [id,userId,JSON.stringify({phase:"roll",players:[{name:"River"},{name:"Sky"}],turn:0}),saved]);
+      const playerId=crypto.randomUUID();
+      await one(`insert into public.draw_players(id,session_id,slot,token_hash,connection_hash,connection_expires_at)
+        values($1,$2,0,$3,$4,clock_timestamp()+interval '2 minutes')`,[playerId,id,hash(token()),hash(token())]);
+      await one(`insert into public.draw_join_codes(player_id,code_hash,encrypted_token,token_iv,expires_at)
+        values($1,$2,$3,$4,clock_timestamp()+interval '1 hour')`,[playerId,hash(token()),"a".repeat(160),"b".repeat(24)]);
+      await one("insert into public.draw_generation_jobs(session_id,generation,expires_at) values($1,$2,clock_timestamp()+interval '1 hour')",
+        [id,crypto.randomUUID()]);
+    }
+    const snapshots=async()=>({
+      stories:(await db.query("select * from public.adventure_sessions where id=$1",[foreignStory])).rows,
+      games:(await db.query("select * from public.game_sessions where id=any($1::uuid[]) order by id",[[savedGame,foreignGame]])).rows,
+      gamePlayers:(await db.query("select * from public.game_players where session_id=any($1::uuid[]) order by id",[[savedGame,foreignGame]])).rows,
+      gameAssets:(await db.query("select * from public.game_assets where session_id=any($1::uuid[]) order by session_id",[[savedGame,foreignGame]])).rows,
+      draws:(await db.query("select * from public.draw_sessions where id=any($1::uuid[]) order by id",[[savedDraw,foreignDraw]])).rows,
+      drawPlayers:(await db.query("select * from public.draw_players where session_id=any($1::uuid[]) order by id",[[savedDraw,foreignDraw]])).rows,
+      drawCodes:(await db.query("select * from public.draw_join_codes where player_id in (select id from public.draw_players where session_id=any($1::uuid[])) order by player_id",[[savedDraw,foreignDraw]])).rows
+    });
+    const before=await snapshots();
+    await db.exec(`create function public.reject_test_signout() returns trigger language plpgsql as $$
+      begin
+        if new.ended and new.id::text=tg_argv[0] then raise exception 'Injected cleanup failure'; end if;
+        return new;
+      end;
+    $$;
+    create trigger reject_test_signout before update on public.game_sessions
+      for each row execute function public.reject_test_signout('${activeGame}');`);
+    await identity("authenticated",logoutOwner);
+    await assert.rejects(one("select public.host_end_active_sessions()"),/Injected cleanup failure/);
+    await db.exec("reset role");
+    assert.equal((await one("select ended from public.adventure_sessions where id=$1",[storyId])).ended,false);
+    assert.notEqual((await one("select connection_hash from public.adventure_participants where id=$1",[storyPlayer])).connection_hash,null);
+    await db.exec("drop trigger reject_test_signout on public.game_sessions; drop function public.reject_test_signout();");
+    await identity("anon");
+    await assert.rejects(one("select public.host_end_active_sessions()"),/permission denied/);
+    await identity("authenticated");
+    await assert.rejects(one("select public.host_end_active_sessions()"),/Host authentication required/);
+    await identity("authenticated",logoutOwner);
+    assert.deepEqual((await one("select public.host_end_active_sessions() as result")).result,{story:1,game:1,draw:1});
+    assert.deepEqual((await one("select public.host_end_active_sessions() as result")).result,{story:0,game:0,draw:0});
+    await db.exec("reset role");
+    assert.deepEqual(await snapshots(),before);
+    assert.equal((await one("select ended from public.adventure_sessions where id=$1",[storyId])).ended,true);
+    assert.equal((await one("select connection_hash from public.adventure_participants where id=$1",[storyPlayer])).connection_hash,null);
+    assert.equal((await one("select count(*)::integer as n from public.adventure_join_codes where participant_id=$1",[storyPlayer])).n,0);
+    assert.equal((await one("select ended from public.game_sessions where id=$1",[activeGame])).ended,true);
+    for(const table of ["game_players","game_assets"])assert.equal((await one(`select count(*)::integer as n from public.${table} where session_id=$1`,[activeGame])).n,0);
+    assert.equal((await one("select ended from public.draw_sessions where id=$1",[activeDraw])).ended,true);
+    assert.equal((await one("select connection_hash from public.draw_players where session_id=$1",[activeDraw])).connection_hash,null);
+    assert.equal((await one("select count(*)::integer as n from public.draw_join_codes where player_id in (select id from public.draw_players where session_id=$1)",[activeDraw])).n,0);
+    assert.equal((await one("select count(*)::integer as n from public.draw_generation_jobs where session_id=$1",[activeDraw])).n,0);
+  });
 });

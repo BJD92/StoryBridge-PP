@@ -7,6 +7,17 @@ page uses HTTPS and `window.isSecureContext` is true; otherwise it shows an unlo
 **Unsecure Connection** indicator. It stays hidden before sign-in. This checks browser
 connection security, not backend availability, server-side authentication or app security.
 
+Host sign-out, including the automatic 15-minute inactivity sign-out, closes all unsaved
+Story Master, Game Master and Draw Master sessions owned by that account. Saved Game
+Master games and legacy saved drawings are preserved. Cleanup runs atomically on the
+server before Supabase sign-out; a cleanup failure is shown and does not clear the login.
+Player connections and unused codes close with the sessions. Game assets are removed
+by the existing end operation; Story and Draw retention cleanup remains scheduled.
+Apply [`supabase/host-sign-out.sql`](supabase/host-sign-out.sql) to the same project
+after the existing session, Game and Draw upgrades, **before** publishing the updated
+three studio pages and `js/common.js`, `js/host.js`, `js/game-host.js`, `js/draw-host.js`.
+No Edge Function deployment is needed. There is no fallback to sign-out without cleanup.
+
 **Where Stories Connect.** StoryBridge Studio is a collaborative adventure website with a private Host portal and separate Player pages. Responsive layouts adapt to laptop, tablet, and phone viewports. The Studio requires Supabase Auth; players join through individual private codes or links and cannot access the studio without an account. Database row-level security protects sessions, and private-link RPC functions only expose the story fields required by each session.
 
 Reopening an active Story adventure renews host activity using the same checked heartbeat as host interaction. A failed heartbeat is reported rather than silently treating the reopening as successful.

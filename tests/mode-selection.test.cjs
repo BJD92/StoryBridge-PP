@@ -68,6 +68,63 @@ test("sign-in offers a mode choice without interrupting an already selected Stor
   assert.match(html, /href="game-host\.html">Game Master<\/a>/);
 });
 
+test("all studios close unsaved sessions before manual or idle sign-out and allow retry after failure", async () => {
+  for (const mode of ["story", "game", "draw"]) {
+    const file = mode === "story" ? "host.js" : mode + "-host.js";
+    const source = fs.readFileSync(path.join(__dirname, "..", "js", file), "utf8");
+    const start = source.indexOf("  async function signOut(timedOut)");
+    const end = source.indexOf(mode === "story" ? "  async function init()" :
+      mode === "game" ? '  $("game-return-modes").addEventListener' : '  $("draw-sign-out").addEventListener', start);
+    assert.ok(start >= 0 && end > start);
+    for (const timedOut of [false, true]) {
+      const calls = [], messages = [], nodes = new Map();
+      const storage = new Map([["activity", "1"], ["saved-game-credentials", "keep"]]);
+      let fail = true;
+      const context = {
+        signingOut: false, characterBusy: false, storyModeSelected: false,
+        user: { id: "host" }, currentSession: null, client: {},
+        activityKey: "activity", timeoutNoticeKey: "storybridge.host-timed-out",
+        $: id => {
+          if (!nodes.has(id)) nodes.set(id, {});
+          return nodes.get(id);
+        },
+        setBusy() {}, renderDiscussionNotes() {}, flushDiscussionNotes: async () => true,
+        setMessage(id, text) { messages.push([id, text]); },
+        navigate() { calls.push("navigate"); },
+        console: { error() {} },
+        window: {
+          StoryBridge: { async signOutHost() {
+            calls.push("cleanup-and-sign-out");
+            if (fail) throw new Error("Cleanup failed");
+          }},
+          localStorage: {
+            removeItem(key) { storage.delete(key); },
+            setItem(key, value) { storage.set(key, value); }
+          },
+          location: { assign() { calls.push("navigate"); }, reload() { calls.push("navigate"); } }
+        }
+      };
+      vm.runInNewContext(source.slice(start, end) + "\nthis.perform = signOut;", context);
+      if (mode === "story") {
+        await context.perform(timedOut);
+        assert.match(messages[0][1], /Cleanup failed/);
+        assert.equal(messages[0][0], "mode-message");
+      } else await assert.rejects(context.perform(timedOut), /Cleanup failed/);
+      assert.equal(context.signingOut, false);
+      assert.equal(calls.includes("navigate"), false);
+      assert.equal(storage.get("activity"), "1");
+      fail = false;
+      calls.length = 0;
+      await context.perform(timedOut);
+      await context.perform(timedOut);
+      assert.deepEqual(calls, ["cleanup-and-sign-out", "navigate"], `${mode}: ${timedOut}`);
+      assert.equal(storage.has("activity"), false);
+      assert.equal(storage.get("saved-game-credentials"), "keep");
+      assert.equal(storage.has("storybridge.host-timed-out"), timedOut);
+    }
+  }
+});
+
 test("connection status requires HTTPS and a secure context, including on local HTTP", () => {
   for (const [protocol, isSecureContext, secure] of [
     ["https:", true, true],

@@ -1142,14 +1142,16 @@
   async function signOut(timedOut) {
     if (signingOut) return;
     signingOut = true;
-    var result = await client.auth.signOut();
-    if (result.error) {
+    setBusy(true);
+    try {
+      await window.StoryBridge.signOutHost(client);
+      window.localStorage.removeItem(activityKey);
+      if (timedOut) window.localStorage.setItem("storybridge.host-timed-out", "1");
+      window.location.assign("host.html");
+    } catch (error) {
       signingOut = false;
-      throw result.error;
-    }
-    window.localStorage.removeItem(activityKey);
-    if (timedOut) window.localStorage.setItem("storybridge.host-timed-out", "1");
-    window.location.assign("host.html");
+      throw error;
+    } finally { setBusy(false); }
   }
   $("game-return-modes").addEventListener("click", returnToModes);
   $("game-confirm").addEventListener("keydown", function (event) {
@@ -1200,6 +1202,7 @@
       if (result.error) throw result.error;
     }, showError);
     window.setInterval(function () {
+      if (signingOut) return;
       var time = Number(window.localStorage.getItem(activityKey)) || 0;
       if (time && Date.now() - time > idleLimit) signOut(true).catch(showError);
       else if (current && !busy && !document.hidden) openGame(current.id).catch(showError);

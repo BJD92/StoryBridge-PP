@@ -11,13 +11,13 @@
   <link rel="stylesheet" href="draw-mode.css?v=master-names1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=master-names1" defer></script>
+  <script src="js/common.js?v=host-sign-out1" defer></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/device-guard.js?v=3" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/draw-art.js?v=draw1" defer></script>
   <script src="js/draw-board.js?v=draw-education1" defer></script>
-  <script src="js/draw-host.js?v=master-names1" defer></script>
+  <script src="js/draw-host.js?v=host-sign-out1" defer></script>
 </head>
 <body class="dark-theme draw-host-page">
   <header class="topbar">
@@ -26,7 +26,7 @@
       <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
       <a class="button button-outline" href="how-to-play.html?from=draw-studio&amp;mode=draw&amp;v=master-names1" data-reference-title="How to Play: Draw Master">How to play</a>
       <button class="button button-outline" id="draw-return" type="button">Mode selection</button>
-      <button class="button button-outline" id="draw-sign-out" type="button">Sign out</button>
+      <button class="button button-outline" id="draw-sign-out" type="button" title="Sign out and end all unsaved sessions across all modes">Sign out</button>
       <a class="button button-outline" href="language-device-help.html?from=draw-studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
       <section class="service-status" aria-label="Service status">
         <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" hidden>Service Status</button>

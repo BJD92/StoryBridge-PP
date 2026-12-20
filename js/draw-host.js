@@ -470,11 +470,14 @@
   }
   async function signOut(timedOut) {
     if (signingOut) return; signingOut = true;
-    var result = await client.auth.signOut();
-    if (result.error) { signingOut = false; throw result.error; }
-    window.localStorage.removeItem(activityKey);
-    if (timedOut) window.localStorage.setItem("storybridge.host-timed-out", "1");
-    navigate("host.html");
+    setBusy(true);
+    try {
+      await window.StoryBridge.signOutHost(client);
+      window.localStorage.removeItem(activityKey);
+      if (timedOut) window.localStorage.setItem("storybridge.host-timed-out", "1");
+      navigate("host.html");
+    } catch (value) { signingOut = false; throw value; }
+    finally { setBusy(false); }
   }
   $("draw-sign-out").addEventListener("click", function () { run(function () { return signOut(false); }); });
   $("draw-return").addEventListener("click", function () { run(async function () {
@@ -517,6 +520,7 @@
     $("draw-discard-draft").classList.toggle("hidden", !window.localStorage.getItem(draftKey));
     await list(); message("Choose settings for your collaborative colouring picture."); await restoreDrawing();
     window.setInterval(async function () {
+      if (signingOut) return;
       var last = Number(window.localStorage.getItem(activityKey));
       if (last && Date.now() - last > 15 * 60 * 1000) { signOut(true).catch(error); return; }
       if (busy || loading || document.hidden || !current) return;

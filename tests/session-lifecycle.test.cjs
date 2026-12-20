@@ -30,6 +30,34 @@ test("activity reporting is interaction-driven, throttled, and reports failures"
   assert.deepEqual(errors, ["Offline"]);
 });
 
+test("host sign-out requires confirmed cleanup and reports which stage failed", async () => {
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), { window });
+  const calls = [];
+  let response = { data: { story: 2, game: 1, draw: 1 } };
+  let authError = null;
+  const client = {
+    async rpc(name) { calls.push(name); return response; },
+    auth: { async signOut() { calls.push("sign-out"); return { error: authError }; } }
+  };
+  await window.StoryBridge.signOutHost(client);
+  assert.deepEqual(calls, ["host_end_active_sessions", "sign-out"]);
+  for (const failure of [
+    { error: { message: "Offline" } },
+    { data: null },
+    { data: { story: 0, game: 0 } },
+    { data: { story: 0, game: 0, draw: -1 } }
+  ]) {
+    calls.length = 0;
+    response = failure;
+    await assert.rejects(window.StoryBridge.signOutHost(client), /Sign-out has not completed/);
+    assert.deepEqual(calls, ["host_end_active_sessions"]);
+  }
+  response = { data: { story: 0, game: 0, draw: 0 } };
+  authError = { message: "Authentication server unavailable" };
+  await assert.rejects(window.StoryBridge.signOutHost(client), /sessions have closed, but sign-out failed/);
+});
+
 test("authoritative Story and Game session lifecycles", {
   skip: !process.env.PGLITE_DIR && "Set PGLITE_DIR to a PGlite package directory",
 }, async t => {

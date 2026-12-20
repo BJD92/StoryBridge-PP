@@ -2516,18 +2516,32 @@
     return Boolean(last && Date.now() - last > IDLE_LIMIT_MS);
   }
 
-  async function expireSignIn() {
+  async function signOut(timedOut) {
     if (signingOut) return;
+    var messageId = storyModeSelected ? "studio-message" : user ? "mode-message" : "auth-message";
+    if (characterBusy) {
+      setMessage(messageId, "Wait for character setup to finish before signing out.");
+      return;
+    }
     signingOut = true;
+    $("sign-out").disabled = true;
+    if (currentSession) renderDiscussionNotes(currentSession);
     try {
-      if (currentSession) await flushDiscussionNotes();
-      await client.auth.signOut();
-    } catch (error) { /* sign-in is cleared locally below */ }
-    try {
+      if (!await flushDiscussionNotes()) throw new Error("Save the discussion notes before signing out.");
+      await window.StoryBridge.signOutHost(client);
       window.localStorage.removeItem(activityKey);
-      window.localStorage.setItem(timeoutNoticeKey, "1");
-    } catch (error) { /* storage unavailable */ }
-    window.location.reload();
+      if (timedOut) window.localStorage.setItem(timeoutNoticeKey, "1");
+      window.location.reload();
+    } catch (error) {
+      signingOut = false;
+      console.error("Host sign-out failed", error);
+      if (currentSession) renderDiscussionNotes(currentSession);
+      setMessage(user ? messageId : "auth-message", "Couldn't complete sign-out: " + error.message);
+    } finally { $("sign-out").disabled = false; }
+  }
+
+  async function expireSignIn() {
+    await signOut(true);
   }
 
   async function init() {    try {
@@ -2635,30 +2649,7 @@
       "Story Concept cleared. The saved adventure is unchanged." :
       "Story Concept, player names, and illustration choices cleared.");
   });
-  $("sign-out").addEventListener("click", async function () {
-    if (signingOut) return;
-    if (characterBusy) {
-      setMessage("studio-message", "Wait for character setup to finish first.");
-      return;
-    }
-    signingOut = true;
-    if (currentSession) renderDiscussionNotes(currentSession);
-    if (!await flushDiscussionNotes()) {
-      signingOut = false;
-      if (currentSession) renderDiscussionNotes(currentSession);
-      setMessage("studio-message", "Save the discussion notes before signing out.");
-      return;
-    }
-    try {
-      var result = await client.auth.signOut();
-      if (result.error) throw result.error;
-      window.location.reload();
-    } catch (error) {
-      signingOut = false;
-      if (currentSession) renderDiscussionNotes(currentSession);
-      setMessage("studio-message", "Couldn't sign out: " + error.message);
-    }
-  });
+  $("sign-out").addEventListener("click", function () { signOut(false); });
   $("concept").addEventListener("input", function () {
     previewDraft();
   });

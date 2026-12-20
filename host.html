@@ -13,9 +13,9 @@
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=master-names1" defer></script>
+  <script src="js/common.js?v=host-sign-out1" defer></script>
   <script src="js/site-reviews.js?v=5" defer></script>
-  <script src="js/host.js?v=host-guide1" defer></script>
+  <script src="js/host.js?v=host-sign-out1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -30,7 +30,7 @@
       <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
       <a class="button button-outline" id="host-how-to-play" href="how-to-play.html?from=studio&amp;v=master-names1" data-reference-title="How to Play">How to play</a>
       <button class="button button-outline hidden" id="reset-fields" type="button" aria-label="Clear story text fields" title="Clear the Story Concept and player names">Reset</button>
-      <button class="button button-outline hidden" id="sign-out" type="button">Sign out</button>
+      <button class="button button-outline hidden" id="sign-out" type="button" title="Sign out and end all unsaved sessions across all modes">Sign out</button>
       <button class="button button-outline hidden" id="return-modes" type="button" aria-label="Return to mode selection">Mode selection</button>
       <a class="button button-outline" href="language-device-help.html?from=studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
       <section class="service-status" aria-label="Service status">
@@ -100,6 +100,8 @@
       <p class="eyebrow">Host Studio</p>
       <h1 id="mode-title">Choose your adventure</h1>
       <p class="lead">Pick the way your group would like to play.</p>
+      <p class="tiny-note">Signing out, including after 15 minutes of inactivity, ends your unsaved sessions in every mode. Saved games are kept.</p>
+      <p class="form-message" id="mode-message" role="status" aria-live="polite"></p>
       <button class="button button-primary button-wide auth-switch" id="choose-story-mode" type="button">Story Master</button>
       <a class="button button-outline button-wide auth-switch" href="game-host.html">Game Master</a>
       <a class="button button-outline button-wide auth-switch" href="draw-host.html">Draw Master</a>

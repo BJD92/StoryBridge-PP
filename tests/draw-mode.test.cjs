@@ -54,6 +54,37 @@ test("fixed presets and custom palettes are canonical, bounded and distinct",asy
     {paletteId:"nature",colours}])assert.throws(()=>normaliseDrawSettings(value),/palette|colours/);
 });
 
+test("preset palettes resize from four to thirty colours and reject noncanonical replacements",async()=>{
+  const {presetColours,palettePresets,normaliseDrawSettings}=await import("../js/draw-settings.mjs");
+  for(const preset of palettePresets) {
+    for(const count of [4,10,17,30]) {
+      const colours=presetColours(preset.id,count);
+      assert.equal(colours.length,count);assert.equal(new Set(colours).size,count);
+      assert.deepEqual(normaliseDrawSettings({paletteId:preset.id,colours}).colours,colours);
+      if(count>preset.colours.length)assert.deepEqual(colours.slice(0,preset.colours.length),preset.colours);
+      else assert.ok(colours.every(colour=>preset.colours.includes(colour)));
+      assert.throws(()=>normaliseDrawSettings({paletteId:preset.id,colours:["#010203",...colours.slice(1)]}),/palette colours/);
+    }
+    for(const count of [3,31,4.5,NaN])assert.throws(()=>presetColours(preset.id,count),/4 to 30/);
+  }
+});
+
+test("edited theme ideas and resized presets reach generation settings with their mood",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),nodes=new Map();
+  const $=id=>{if(!nodes.has(id))nodes.set(id,{value:""});return nodes.get(id);};
+  const drawOptions=await import("../js/draw-settings.mjs"),context={$,drawOptions};
+  vm.runInNewContext(source.slice(source.indexOf("  function selectTheme("),source.indexOf("  function setBusy(")),context);
+  context.selectTheme("garden");assert.equal($("draw-concept").readOnly,false);
+  $("draw-concept").value="An original dragon sailing beside a waterfall";
+  $("draw-complexity").value="simple";$("draw-mood").value="playful";
+  $("draw-palette-choice").value="nature";$("draw-colour-count").value="17";
+  const settings=context.readSceneSettings();
+  assert.equal(settings.themeId,"custom");assert.equal($("draw-theme").value,"custom");
+  assert.deepEqual(settings.colours,drawOptions.presetColours("nature",17));
+  assert.equal(drawOptions.sceneIdea($("draw-concept").value,settings),
+    "An original dragon sailing beside a waterfall. Mood: playful");
+});
+
 test("thirty-colour line drawings produce closed disjoint regions with numbers inside them",async()=>{
   const input=grid(), art=segment(input.data,input.width,input.height,30), index=pixelIndex(art);
   assert.equal(art.regions.length,30);
@@ -320,10 +351,11 @@ test("new generation jobs require image screening even when the browser disables
 });
 
 test("generation and colour review preserve exact preset/custom palettes and reject browser substitutions",async()=>{
-  const {createDrawHandler}=await handler,{normaliseDrawSettings}=await import("../js/draw-settings.mjs");
+  const {createDrawHandler}=await handler,{normaliseDrawSettings,presetColours}=await import("../js/draw-settings.mjs");
   const {assignColours}=await colouring,input=grid(),crypto=require("node:crypto");
   const id="11111111-1111-4111-8111-111111111111",generation="22222222-2222-4222-8222-222222222222",image="/9j/2Q==";
-  for(const selection of [{paletteId:"ocean"},{paletteId:"custom",colours:["#112233","#445566","#778899","#aabbcc"]}]) {
+  for(const selection of [{paletteId:"ocean"},{paletteId:"nature",colours:presetColours("nature",17)},
+    {paletteId:"custom",colours:["#112233","#445566","#778899","#aabbcc"]}]) {
     for(const substituted of [false,true]) {
       const settings=normaliseDrawSettings(selection),palette=settings.colours,calls=[],stores=[];
       const art=assignColours(segment(input.data,input.width,input.height,palette.length),palette.length);art.image=image;
@@ -595,9 +627,11 @@ test("opening a drawing collapses settings once, and closing it restores setup",
     source.slice(source.indexOf("  async function open("),source.indexOf("  async function list("))+
     source.slice(source.indexOf("  async function manage("),source.indexOf("  async function create(")),context);
   await context.open("drawing");assert.equal($("draw-settings").open,false);
-  assert.equal($("draw-theme").value,"garden");assert.equal($("draw-complexity").value,"simple");
-  assert.equal($("draw-subject").value,"A dragon");assert.equal($("draw-setting").value,"A waterfall");
+  assert.equal($("draw-theme").value,"custom");assert.equal($("draw-complexity").value,"simple");
+  assert.match($("draw-concept").value,/Main subject: A dragon.*Setting: A waterfall/);
+  assert.equal($("draw-mood").value,"calm");
   $("draw-settings").open=true;await context.open("drawing");assert.equal($("draw-settings").open,true);
+  assert.equal(($("draw-concept").value.match(/Main subject:/g)||[]).length,1);
   for(const action of ["end"]) {
     $("draw-settings").open=false;await context.manage(action,"drawing");
     assert.equal(context.current,null);assert.equal($("draw-settings").open,true);

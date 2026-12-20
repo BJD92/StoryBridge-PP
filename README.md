@@ -22,17 +22,22 @@ Device and cloud narration use a slightly slower pace; the result depends on the
 ### Draw options and original-artwork preview
 
 The host can choose six generic themes or a custom idea. Surprise Me selects another catalogue theme locally,
-without an AI request; only Prepare picture generates an image. Optional subject, setting and mood fields
-are treated as data and screened along with the idea. Simple, Standard and Detailed complexity target
+without an AI request; only Prepare picture generates an image. Theme ideas remain editable; edits switch
+to a custom idea so the server screens and uses the actual text. Subject and setting belong in Picture idea,
+with optional Mood directly underneath. Older saved scene details are restored into the idea without duplication.
+Simple, Standard and Detailed complexity target
 larger/fewer, moderate and existing detailed spaces respectively, without changing the colour count.
 Detailed remains the default for old sessions. The server accepts at most 120/240/500 regions respectively;
 AI targets are guidance, not guarantees, and failures never trigger paid automatic regeneration.
 Settings are retained with successful session artwork; new generation jobs remain temporary.
 
 Before preparation, the palette dropdown offers AI chooses, Nature, Ocean, Soft Pastels, Bright & Bold and
-Warm Earth. Fixed palettes display numbered swatches and set their own colour count. Custom palette opens
-colour pickers for 4-30 distinct exact colours; Cancel keeps the previous selection. AI chooses leaves the
-count editable and retains object-aware automatic palette generation. Fixed/custom colours and their order
+Warm Earth. Presets display numbered swatches and adapt to any chosen count from 4-30: smaller counts select
+evenly across the original palette, while larger counts retain it and add lighter/darker shades.
+The server independently verifies the exact resized palette. Custom palette offers a visual grid of 255
+distinct colours, without visible hex codes; select a numbered palette slot, then its shade.
+Add/Remove controls set the custom count and Cancel keeps the previous selection.
+AI chooses retains object-aware automatic palette generation. Preset/custom colours and their order
 are enforced during generation, review and storage; AI assigns the nearest appropriate available shade
 without replacing them. A restrictive palette may give approximate object colours. The preparation's
 selected count is used for segmentation and stored only with successful artwork, so failed replacement

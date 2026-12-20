@@ -15,11 +15,54 @@ export const palettePresets = Object.freeze([
   { id: "earth", label: "Warm Earth", colours: ["#d3ab78", "#a7744f", "#72513d", "#d47756", "#b6ad72", "#6e8753", "#a8c6cd", "#eee4d1"] },
 ].map(value => Object.freeze({ ...value, colours: Object.freeze(value.colours) })));
 
+function colourRgb(colour) {
+  return [1, 3, 5].map(offset => parseInt(colour.slice(offset, offset + 2), 16));
+}
+
+function rgbHex(channels) {
+  return "#" + channels.map(value => value.toString(16).padStart(2, "0")).join("");
+}
+
+export function colourDescription(colour) {
+  const [red, green, blue] = colourRgb(colour);
+  return `Red ${red}, green ${green}, blue ${blue}`;
+}
+
+const gridColours = Array.from({ length: 216 }, (_, index) =>
+  rgbHex([Math.floor(index / 36) * 51, Math.floor(index / 6) % 6 * 51, index % 6 * 51]));
+for (let index = 1; index <= 39; index++) {
+  let value = Math.round(index * 255 / 40);
+  while (gridColours.includes(rgbHex([value, value, value]))) value++;
+  gridColours.push(rgbHex([value, value, value]));
+}
+export const colourGrid = Object.freeze(gridColours);
+
+export function presetColours(id, count) {
+  const preset = palettePresets.find(value => value.id === id);
+  if (!preset) throw new Error("Choose a valid colour palette.");
+  const size = count === undefined ? preset.colours.length : count;
+  if (!Number.isInteger(size) || size < 4 || size > 30) throw new Error("Choose 4 to 30 palette colours.");
+  if (size <= preset.colours.length) {
+    return Array.from({ length: size }, (_, index) => preset.colours[Math.floor(index * preset.colours.length / size)]);
+  }
+  const colours = [...preset.colours], seen = new Set(colours);
+  for (const amount of [0.25, 0.5, 0.75]) {
+    for (const target of [255, 0]) {
+      for (const base of preset.colours) {
+        const shade = rgbHex(colourRgb(base).map(value => Math.round(value + (target - value) * amount)));
+        if (!seen.has(shade)) { seen.add(shade); colours.push(shade); }
+        if (colours.length === size) return colours;
+      }
+    }
+  }
+  throw new Error("Could not create enough distinct palette shades. Choose another palette.");
+}
+
 export function paletteColours(value) {
   if (!Array.isArray(value) || value.length < 4 || value.length > 30 ||
       value.some(colour => typeof colour !== "string" || !/^#[a-f0-9]{6}$/i.test(colour)) ||
       new Set(value.map(colour => colour.toLowerCase())).size !== value.length) {
-    throw new Error("Choose 4 to 30 different six-digit palette colours.");
+    throw new Error("Choose 4 to 30 different valid palette colours.");
   }
   return value.map(colour => colour.toLowerCase());
 }
@@ -60,10 +103,12 @@ export function normaliseDrawSettings(value = {}) {
   } else {
     const preset = palettePresets.find(palette => palette.id === result.paletteId);
     if (!preset) throw new Error("Choose a valid colour palette.");
-    if (!Array.isArray(result.colours) || (result.colours.length && JSON.stringify(paletteColours(result.colours)) !== JSON.stringify(preset.colours))) {
-      throw new Error("The preset palette colours cannot be changed. Choose Custom palette instead.");
+    if (!Array.isArray(result.colours)) throw new Error("Choose valid palette colours.");
+    const colours = presetColours(preset.id, result.colours.length || preset.colours.length);
+    if (result.colours.length && JSON.stringify(paletteColours(result.colours)) !== JSON.stringify(colours)) {
+      throw new Error("The preset palette colours must match the chosen count. Choose Custom palette to change them.");
     }
-    result.colours = [...preset.colours];
+    result.colours = colours;
   }
   return result;
 }

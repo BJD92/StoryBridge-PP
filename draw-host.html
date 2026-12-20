@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="styles.css?v=draw-studio2">
   <link rel="stylesheet" href="device-guard.css?v=2">
   <link rel="stylesheet" href="game-player.css?v=adventure3">
-  <link rel="stylesheet" href="draw-mode.css?v=draw-options1">
+  <link rel="stylesheet" href="draw-mode.css?v=draw-align1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/common.js?v=draw-errors1" defer></script>
@@ -17,7 +17,7 @@
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/draw-art.js?v=draw1" defer></script>
   <script src="js/draw-board.js?v=draw-notice1" defer></script>
-  <script src="js/draw-host.js?v=draw-palettes1" defer></script>
+  <script src="js/draw-host.js?v=draw-grid1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -58,7 +58,7 @@
         <form id="draw-create-form">
           <h2 class="setup-step-heading">1. Choose your audience and colours</h2>
           <p class="setup-step-note">Choose who the picture is for and how many numbered colours to use.</p>
-          <div class="field-grid">
+          <div class="field-grid draw-audience-colours">
             <div class="field">
               <label class="field-label" for="draw-audience">Who is the picture for?</label>
               <select id="draw-audience"><option value="children">Children (5-15)</option><option value="adult">Adults (16+)</option></select>
@@ -66,6 +66,7 @@
             <div class="field">
               <label class="field-label" for="draw-colour-count">How many colours? (4-30)</label>
               <input id="draw-colour-count" type="number" min="4" max="30" step="1" value="30" required>
+              <p class="tiny-note" id="draw-colour-count-note">Choose any count from 4 to 30. Preset palettes adapt to your count.</p>
             </div>
           </div>
           <div class="field-grid">
@@ -79,7 +80,7 @@
             </div>
           </div>
           <div id="draw-palette-preview" class="draw-palette" aria-label="Selected palette colours"></div>
-          <p class="tiny-note" id="draw-palette-choice-note">AI chooses object-appropriate colours using your colour count. Fixed and custom palettes set their own count.</p>
+          <p class="tiny-note" id="draw-palette-choice-note">AI chooses object-appropriate colours using your colour count. Preset palettes adapt to your count.</p>
           <h2 class="setup-step-heading">2. Add your players</h2>
           <p class="setup-step-note">Enter a different name for every player. To play along, select the Game Master option under Player 1.</p>
           <section class="player-setup" aria-labelledby="draw-player-setup-title">
@@ -115,26 +116,13 @@
           <div class="field">
             <label class="field-label" for="draw-concept">Picture idea</label>
             <textarea id="draw-concept" maxlength="400" rows="3" required placeholder="A dragon tending a magical garden"></textarea>
-            <p class="tiny-note">Use original characters and unbranded scenes; famous characters, logos, copied artwork and named-artist imitation may be blocked. AI safety and original-artwork risk checks can make mistakes and do not guarantee legal clearance. Names and private codes are not sent to AI; avoid personal details in the idea or optional scene settings. Selecting themes and Surprise Me is free of AI calls. Prepare picture requests one image and includes planning and visual review, which may incur charges even on failure. Up to six attempts per fixed hour; no automatic regeneration.</p>
+            <p class="tiny-note">Themes provide a starting idea you can edit. Include the subject and setting here; use fictional details, not personal information.</p>
           </div>
-          <details class="draw-scene-options">
-            <summary>Customise your scene (optional)</summary>
-            <p class="tiny-note">Leave these blank to follow the theme. Use fictional subjects and places, not children's names or personal details.</p>
-            <div class="field-grid">
-              <div class="field">
-                <label class="field-label" for="draw-subject">Main subject</label>
-                <input id="draw-subject" type="text" maxlength="50" placeholder="A friendly dragon" autocomplete="off">
-              </div>
-              <div class="field">
-                <label class="field-label" for="draw-setting">Setting</label>
-                <input id="draw-setting" type="text" maxlength="60" placeholder="A garden beside a waterfall" autocomplete="off">
-              </div>
-              <div class="field">
-                <label class="field-label" for="draw-mood">Mood</label>
-                <select id="draw-mood"><option value="">Follow the theme</option><option value="calm">Calm</option><option value="playful">Playful</option><option value="adventurous">Adventurous</option></select>
-              </div>
-            </div>
-          </details>
+          <div class="field">
+            <label class="field-label" for="draw-mood">Mood (optional)</label>
+            <select id="draw-mood"><option value="">Follow the theme</option><option value="calm">Calm</option><option value="playful">Playful</option><option value="adventurous">Adventurous</option></select>
+          </div>
+          <p class="tiny-note"><strong>Copyright Disclaimer:</strong> Use original characters and unbranded scenes; famous characters, logos, copied artwork and named-artist imitation may be blocked. AI safety and original-artwork risk checks can make mistakes and do not guarantee legal clearance. Names and private codes are not sent to AI; avoid personal details in the idea. Selecting themes and Surprise Me is free of AI calls. Prepare picture requests one image and includes planning and visual review, which may incur charges even on failure. Up to six attempts per fixed hour; no automatic regeneration.</p>
           <h2 class="setup-step-heading">4. Create your drawing</h2>
           <p class="setup-step-note">Prepare the picture, review its palette and start before sharing private player codes. Creating a new drawing ends your other active Draw Mode session.</p>
           <div class="form-actions">
@@ -175,6 +163,8 @@
     <h2 id="draw-custom-palette-title">Custom palette</h2>
     <p>Choose 4-30 different colours. These exact colours will be used for the picture; AI still matches them to its objects.</p>
     <div class="draw-custom-colours" id="draw-custom-colours"></div>
+    <p id="draw-custom-selection" aria-live="polite">Choose a palette colour, then pick its shade from the grid.</p>
+    <div class="draw-colour-grid" id="draw-custom-colour-grid" role="group" aria-label="255 colour choices"></div>
     <p id="draw-custom-palette-message" role="status" aria-live="polite"></p>
     <div class="draw-actions">
       <button class="button button-outline" id="draw-custom-add" type="button">Add colour</button>

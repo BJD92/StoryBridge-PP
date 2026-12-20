@@ -1,8 +1,8 @@
 html.guide-document { scrollbar-width: auto; scroll-padding-top: 85px; }
 .reference-embedded .topbar, .reference-embedded .guide-end { display: none; }
-.how-to-play-document[data-guide-mode="story"] [data-guide-section="game"],
-.how-to-play-document[data-guide-mode="game"] [data-guide-section="story"],
-.how-to-play-document[data-guide-mode] [data-guide-section="combined"],
+.how-to-play-document[data-guide-mode="story"] [data-guide-section]:not([data-guide-section="story"]),
+.how-to-play-document[data-guide-mode="game"] [data-guide-section]:not([data-guide-section="game"]),
+.how-to-play-document[data-guide-mode="draw"] [data-guide-section]:not([data-guide-section="draw"]),
 .how-to-play-document:not([data-guide-mode]) .guide-mode-intro { display: none; }
 html.guide-document::-webkit-scrollbar, .guide-document body::-webkit-scrollbar { display: block; width: 10px; }
 html.language-help-document, html.how-to-play-document { overflow-y: scroll; scrollbar-color: #fff0a5 #30284f; }

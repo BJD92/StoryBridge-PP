@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171433">
   <title>How to Play - StoryBridge</title>
-  <script src="js/guide-mode.js?v=1"></script>
+  <script src="js/guide-mode.js?v=all-modes1"></script>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=ages2">
+  <link rel="stylesheet" href="styles.css?v=small-screen1">
   <link rel="stylesheet" href="device-guard.css?v=2">
   <script src="js/device-guard.js?v=3" defer></script>
-  <link rel="stylesheet" href="guide.css?v=mode-guides1">
+  <link rel="stylesheet" href="guide.css?v=all-modes1">
   <script src="js/service-status.js?v=5" defer></script>
-  <script src="js/reference-page.js?v=2" defer></script>
+  <script src="js/reference-page.js?v=all-modes1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -47,11 +47,13 @@
       <h1 data-guide-section="combined">How to play StoryBridge</h1>
       <h1 class="guide-mode-intro" data-guide-section="story">How to play Story Mode</h1>
       <h1 class="guide-mode-intro" data-guide-section="game">How to play Game Mode</h1>
-      <p data-guide-section="combined">Choose Story Mode to create an interactive story, or Game Mode to explore a themed board together.</p>
+      <h1 class="guide-mode-intro" data-guide-section="draw">How to play Draw Mode</h1>
+      <p data-guide-section="combined">Choose Story Mode to create an interactive story, Game Mode to explore a themed board, or Draw Mode to colour one shared picture together.</p>
       <p class="guide-mode-intro" data-guide-section="story">One Game Master sets the scene. Players step into the story, make choices and discover what happens next—together.</p>
       <p class="guide-mode-intro" data-guide-section="game">One Game Master prepares a themed board. Players roll, face challenges and race to the finish.</p>
+      <p class="guide-mode-intro" data-guide-section="draw">One Game Master prepares a picture. Players take turns rolling colours and filling every numbered area together.</p>
       <p class="guide-note">Scroll down to read the full guide.</p>
-      <div class="guide-pills"><span data-guide-section="story">✦ One player, or a group of 2–10</span><span data-guide-section="game">✦ 2–10 players</span><span>◷ Length varies by adventure</span><span>◇ Laptop, tablet or phone</span></div>
+      <div class="guide-pills"><span data-guide-section="story">✦ Story: 1–10 players</span><span data-guide-section="game">✦ Game: 2–10 players</span><span data-guide-section="draw">✦ Draw: 2–10 players</span><span>◷ Length varies by session</span><span>◇ Laptop, tablet or phone</span></div>
       <p class="guide-note" data-guide-section="story">The screenshots use example details. Your story and choices will be different.</p>
     </header>
 
@@ -60,19 +62,21 @@
       <a href="#get-started">Getting started</a>
       <a href="#story-mode" data-guide-section="story">Story Mode</a>
       <a href="#game-mode" data-guide-section="game">Game Mode</a>
+      <a href="#draw-mode" data-guide-section="draw">Draw Mode</a>
       <a href="#create" data-guide-section="story">Create an adventure</a>
       <a href="#join" data-guide-section="story">Invite players</a>
       <a href="#play" data-guide-section="story">Play together</a>
       <a href="#guide" data-guide-section="story">Guide the story</a>
       <a href="#reviews" data-guide-section="story">Reviews &amp; feedback</a>
       <a href="#finish" data-guide-section="story">Finish &amp; help</a>
+      <a href="#safe-play">Safe play &amp; classroom use</a>
     </nav>
 
     <section class="guide-step panel" id="get-started">
       <div class="guide-copy">
         <p class="guide-number">01 · GET READY</p>
         <h2>Sign in as the Game Master</h2>
-        <p>Open the Game Master portal and sign in. If account creation is available, choose <strong>Create a Game Master account</strong> and follow the email confirmation instructions.</p>
+        <p>The adult Game Master opens the portal and signs in, then chooses Story Mode, Game Mode or Draw Mode. To sign up, choose <strong>Create a Game Master account</strong>, enter your details and a date of birth showing you are 18 or older, then select <strong>Create account</strong>. The full Terms open in a floating dialog: scroll to the bottom, then choose <strong>I agree</strong> to continue account creation. <strong>I decline</strong> or Escape clears the details and returns to sign-in. Follow any email confirmation instructions before signing in.</p>
         <p>Players do not need accounts. Each player joins separately using their own private code.</p>
       </div>
       <figure><img src="images/guide-sign-in.png" alt="The Game Master sign-in form with email and password fields." loading="lazy"><figcaption>The Game Master sign-in screen</figcaption></figure>
@@ -169,7 +173,7 @@
     </section>
     <section class="guide-step guide-wide panel" id="game-mode" data-guide-section="game">
       <div class="guide-copy">
-        <p class="guide-number">GAME MODE · IN DEVELOPMENT</p>
+        <p class="guide-number">GAME MODE</p>
         <h2>Play a board-game adventure</h2>
         <h3>Prepare the game</h3>
         <p>Choose <strong>Game Mode</strong> after signing in. Select the audience and challenge difficulty, add 2–10 players with their names and different tokens, describe the adventure and choose a 100, 150 or 200-stone board. We suggest 100 for 2–4 players and 150 for 5–10; choose 200 for a longer game. For children, Easy is a guide for ages 5–9, Medium for 10–12 and Hard for 13–15; choose what suits your group.</p>
@@ -180,13 +184,44 @@
         <p>If Player 1 is the Game Master, share the other players' codes first, then select <strong>Play as</strong> that player. Use <strong>Return to Game Master Studio</strong> to manage the game. If you return later, you may need to create new codes.</p>
         <h3>Take turns and explore</h3>
         <p>New games shuffle the entire turn order once, keeping player numbers, characters and codes unchanged. That order repeats each round and is preserved when saved games resume; existing games keep their order. Everyone sees the rolling player's name and dice result before the piece moves. On a gold card stone, a <strong>Pick up a Card</strong> cloud points to the flashing deck. Only the landing player draws and then selects <strong>Close</strong> after reading it, completing the card and closing it for everyone; the next player must wait. Other players do not have a card Close button. Blue ! challenge stones ask a question worth 2 points. Everyone sees it, but only the active player can answer. Close it or use View challenge to reopen it. Advance 2 Spaces costs 6 points, with Yes/No confirmation, once per turn. You can use it before rolling; if unused and affordable after resolving your roll and card/challenge, a cloud offers Advance or <strong>End turn</strong>. The next player waits for that decision. Some cards change points or position. Dice must reach the finish exactly; cards and advances can carry you to it. The first player to finish wins. Older games retain their original mixed card stones.</p>
-        <p>New games have 16 challenges mixing supply-sharing maths, deduction, routes, balance puzzles, missing numbers and patterns. Answers are checked by the game, with AI-generated themed scenes that do not give the solution. Difficulty follows the selected audience and Easy/Medium/Hard setting. Challenges are drawn without repeating until the deck is exhausted. Older games keep their original cards.</p>
+        <p>New games mix supply-sharing maths, deduction, routes, balance puzzles, missing numbers and patterns, including ordering and memory puzzles. Answers are checked by the game, with AI-generated themed scenes that do not give the solution. Difficulty follows the selected audience and Easy/Medium/Hard setting. Challenges are drawn without repeating until the deck is exhausted. Older games keep their original cards.</p>
+        <h3>Puzzles, useful items and branching trails</h3>
+        <p>For ordering puzzles, tap the answers in the required order. For memory puzzles, study the symbols, press <strong>Ready</strong> to hide them, then enter the sequence. <strong>Clear</strong> starts the answer again and <strong>Submit answer</strong> checks it; there is no speed penalty.</p>
+        <p>In newly prepared adventures, a player has a one-in-four chance of finding an item after a turn in which they moved. Players hold up to three items and use at most one per turn. Tap an item in the floating tray and confirm its use: Lucky Charm rerolls the next die once, Magic Compass moves two stones before rolling, Shield protects against a backwards-movement card, and Puzzle Hint reveals a first step or removes a wrong choice. Items cannot skip unfinished cards or challenges.</p>
+        <p>At a marked junction, the active player chooses the safe route along the main board or solves a harder puzzle to unlock an orange adventure shortcut. A wrong answer continues on the main board. Unused dice movement carries onto the selected route; dice still need an exact finish. Existing adventures retain their original trails. <a href="game-player-help.html?from=home&amp;v=all-modes1" data-guide-link>Read the full Game Mode player rules</a> for item timing, puzzles, sound, narration and trail details.</p>
         <p>Anyone can close or reopen an unanswered shared challenge, without answering it for the active player. Adventure cards have no View card or separate completion button; only their owner can close them, and they cannot be reopened. In the studio preview, <strong>Back to studio</strong> dismisses only the Game Master's local card preview, leaving the players' card open; the Game Master can then skip the turn or end the game if needed. New games include six event cards: forward, back, gain/lose points, and two direct journeys to numbered stones. They do not trigger another card at the destination. Correct answers and wins celebrate with large central text and fireworks; wrong answers get a gentle top-of-screen message. The game-over dialog announces the winner, and the Game Master can end the game from the studio.</p>
         <p>Under the player-code box, <strong>View Children and Adult characters</strong> opens a two-column catalogue. Players tell the Game Master their choices; the studio assigns unique characters, and the server rejects duplicates. Each character's ring matches its occupied stone's border; shared stones show all occupants' colours.</p>
         <p>Age guides appear below the catalogue lists: <strong>Children 5–15</strong> and <strong>Adults 16+</strong>. The Game Master selects the game's audience. Characters float past stones along clear routes, with their rings positioned away from stone outlines. Reduced-motion settings skip travel animation. All player boards show a large central name-and-turn announcement, after any correct-answer celebration and never over the winner.</p>
         <p>New games use a reusable set of ten tokens for each audience. Existing games keep their original icons or illustrated characters. The player scoreboard shows everyone's picture or symbol, points and stone, and highlights the current turn or winner. Open <strong>How to play</strong> on the player page for game rules without leaving the board. The map opens in overview and follows the latest move; use <strong>Show whole map</strong> or <strong>Focus latest move</strong> to change the view. The Studio shows player check-ins and recent live activity; connections can take up to two minutes to show as offline, and activity can be missed between updates.</p>
         <h3>Manage or finish a game</h3>
-        <p>The Game Master can skip a turn, release a player's connection or end a game. <strong>Save and Close</strong> preserves a started game's map, cards, scores and current turn, disconnects everyone and closes old codes. Select <strong>Reactivate</strong> under <strong>Your active and saved adventures</strong> within eight days, then share the new codes. Reactivation does not regenerate AI content. Save or end any other active game first. Saved adventures expire after eight days if not reactivated. If preparation fails, the game can also be ended from this list. To return to mode selection, choose <strong>Game Mode</strong> in the studio header. After confirmation, it ends all active Game Mode games and removes their maps, cards and player credentials; saved games and Story Mode adventures are unaffected.</p>
+        <p>The Game Master can skip a turn, release a player's connection or end a game. <strong>Save and Close</strong> preserves a started game's map, cards, scores, current turn, collected items, active shields, trail positions and pending route choices; it disconnects everyone and closes old codes. Select <strong>Reactivate</strong> under <strong>Your active and saved adventures</strong> within eight days, then share the new codes. Reactivation does not regenerate AI content. Save or end any other active game first. Saved adventures expire after eight days if not reactivated. If preparation fails, the game can also be ended from this list. To return to mode selection, choose <strong>Game Mode</strong> in the studio header. After confirmation, it ends all active Game Mode games and removes their maps, cards and player credentials; saved games and Story Mode adventures are unaffected.</p>
+      </div>
+    </section>
+    <section class="guide-step guide-wide panel" id="draw-mode" data-guide-section="draw">
+      <div class="guide-copy">
+        <p class="guide-number">DRAW MODE</p>
+        <h2>Colour one picture together</h2>
+        <h3>Choose the picture and players</h3>
+        <p>Choose <strong>Draw Mode</strong> after signing in. Select Children if anyone is under 16, or Adults for ages 16 and up. Add 2-10 different player nicknames; Player 1 can be the Game Master. Choose an original theme, edit its starting idea or use <strong>Surprise Me</strong>. Describe the subject and setting in <strong>Picture idea</strong> and choose optional <strong>Mood</strong> beneath it. Simple, Standard and Detailed complexity change the scene detail, not the colour count.</p>
+        <p>Choose any count from <strong>4-30 colours</strong>. AI can choose the palette, or Nature, Ocean, Soft Pastels, Bright &amp; Bold and Warm Earth presets adapt to the count. <strong>Custom palette</strong> opens a grid of <strong>255 colours</strong>: choose a numbered slot, then its shade. Adjust the count in the main settings, not the palette dialog. Reducing it retains hidden colours for later; increasing it adds distinct shades where needed. Apply saves edits and Cancel keeps the previous palette. Themes, Surprise Me and palette selection do not call AI.</p>
+        <h3>Create, prepare and invite</h3>
+        <p>Select <strong>Create drawing</strong>, then <strong>Prepare picture</strong>. Creating a new drawing ends your other active Draw session. Preparation requests one image plus planning, safety screening and visual colour/original-artwork review; charges can apply even on failure. Up to six preparations are allowed per fixed one-hour window, with no automatic paid regeneration. Follow the error message if preparation fails, and use an original idea rather than disguising a blocked request.</p>
+        <p>Review the picture and palette in the studio; colours are chosen before preparation and are read-only afterwards. Select <strong>Start drawing</strong>, then share each player's private, one-use code for the usual <strong>Join with a player code</strong> page. Keep codes private and use <strong>New code</strong> if needed. The creating browser retains the displayed codes. If Player 1 is the Game Master, use <strong>Play as</strong> to play along; the player page can expand the Game Master Studio without leaving the drawing.</p>
+        <h3>Roll and colour every matching space</h3>
+        <p>Starting shuffles the turn order. On your turn, select <strong>Roll the dice</strong>; a floating dialog reveals your colour and number. It closes automatically, or select <strong>Back to picture</strong>. The picture focuses an unfinished area with that number. Only the active player sees the pink-and-white outline and can colour: tap the actual space on a touch screen or click it with a mouse. Fill <strong>all remaining areas with your rolled number</strong> before the turn changes. Finished colours are excluded from later rolls, and everyone sees the shared progress.</p>
+        <h3>Finish, download or end</h3>
+        <p>There is no individual winner and no fixed session length. When every area is filled, each player can choose <strong>Download drawing</strong>, <strong>View picture</strong> or <strong>Exit session</strong>. Downloads are optional and repeatable, with an AI-generation notice allowing personal, classroom and internal professional use, but not artwork resale. Downloading does not disconnect you. Exit disconnects only that player; the finished session closes after all player connections have ended or expired.</p>
+        <p>The Game Master can use <strong>Skip turn</strong> or <strong>End session</strong>. End returns all players to the code screen, normally on the next three-second update or when a backgrounded page becomes visible. There is <strong>no Save and Close</strong> for Draw Mode: download the finished picture before ending. Active drawings expire after five hours without interaction, and returning to mode selection ends active drawings. <a href="draw-player-help.html?from=home&amp;v=all-modes1" data-guide-link>Read the full Draw Mode guide</a> for connection recovery, host controls, palettes and privacy.</p>
+      </div>
+    </section>
+    <section class="guide-step guide-wide panel" id="safe-play">
+      <div class="guide-copy">
+        <h2>Safe play, classroom use and help</h2>
+        <p>All modes support adult-led personal, educational and internal professional activities. For classroom use, arrange your institution's approval, required parent or guardian permissions and adult supervision. Use non-identifying player nicknames and never enter pupil records, grades, health details or other sensitive information. Classroom permission is not a guarantee of legal compliance, curriculum alignment or learning outcomes.</p>
+        <p><strong>Copyright Disclaimer:</strong> Use original characters and unbranded scenes. Famous characters, logos, copied artwork and named-artist imitation may be blocked. AI output and automated checks can make mistakes and do not guarantee originality, ownership or legal clearance. The Game Master should review the content and guide play.</p>
+        <p>Story Mode may send player names, character details and discussion notes to AI. Game and Draw generation do not send player names or private codes, but their ideas and scene details are sent to AI. Avoid personal details in every mode. Generation and review can incur charges even on failure; each mode has its own generation and retry rules. <a href="terms.html?v=2026-12-20.2&amp;from=home" data-guide-link target="_blank" rel="noopener noreferrer">Read the full Terms and Privacy Notice</a>.</p>
+        <p>Use landscape orientation on iPads and larger tablets, or a sufficiently wide laptop window. Small or portrait tablet-sized windows can be blocked by the device check. <a href="language-device-help.html?from=home" data-guide-link>Language &amp; Devices</a> explains supported sizes, languages and browser translation.</p>
+        <p>Open How to Play from the current page to keep the session connected in its reference panel; close the panel to return. If a private code has already been used, ask the Game Master for a new one. If a connection fails, follow the page's reconnect message rather than starting another session. Game Mode alone offers Save and Close; Story and Draw do not.</p>
       </div>
     </section>
     <div class="guide-end"><a class="button button-outline reference-return" href="index.html">← Back to main screen</a> <a class="button button-primary reference-studio-link" href="host.html">Go to Game Master Studio →</a></div>

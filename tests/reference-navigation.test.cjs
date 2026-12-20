@@ -72,27 +72,99 @@ test("unsupported dialogs warn before leaving; modified clicks retain browser be
   assert.notEqual(modified.defaultPrevented, true);
 });
 
+test("home and Game Studio Terms links use the shared panel and retain their source", () => {
+  for (const [page, source] of [["index.html", "home"], ["game-host.html", "game-studio"]]) {
+    const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
+    const tag = html.match(/<a\b[^>]*href="terms\.html[^"]*"[^>]*>/)[0];
+    assert.match(tag, /data-reference-title="Terms and Privacy"/, page);
+    assert.doesNotMatch(tag, /target="_blank"/, page);
+    const app = viewer();
+    app.link.href = new URL(tag.match(/href="([^"]+)"/)[1].replaceAll("&amp;", "&"), "https://example.test/").href;
+    const event = click();
+    app.link.click(event);
+    assert.equal(event.defaultPrevented, true, page);
+    assert.equal(app.dialog.open, true, page);
+    assert.equal(new URL(app.frame.src).searchParams.get("from"), source, page);
+    app.back.click();
+    assert.equal(app.link.focused, true, page);
+  }
+});
+
+test("guide Terms links preserve the actual studio or player context", () => {
+  for (const page of ["how-to-play.html", "game-player-help.html", "draw-player-help.html"]) {
+    const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
+    const tags = [...html.matchAll(/<a\b[^>]*href="terms\.html[^"]*"[^>]*>/g)].map(match => match[0]);
+    for (const source of ["studio", "game-studio", "draw-studio", "player", "game-player", "draw-player"]) {
+      const links = tags.filter(tag => /\bdata-guide-link\b/.test(tag)).map(tag => ({
+        href: new URL(tag.match(/href="([^"]+)"/)[1].replaceAll("&amp;", "&"), "https://example.test/").href
+      }));
+      assert.equal(links.length, 1, page);
+      const version = new URL(links[0].href).searchParams.get("v");
+      const document = {
+        documentElement: { classList: { add() {} } },
+        querySelectorAll(selector) { return selector === "a[data-guide-link]" ? links : []; }
+      };
+      const window = {
+        location: { search: `?from=${source}&embedded=1`, href: `https://example.test/${page}?from=${source}&embedded=1` },
+        top: {}, self: {}
+      };
+      vm.runInNewContext(script("reference-page.js"), { document, window, URLSearchParams, URL });
+      const url = new URL(links[0].href);
+      assert.equal(url.searchParams.get("from"), source, `${page}: ${source}`);
+      assert.equal(url.searchParams.get("embedded"), "1", page);
+      assert.equal(url.searchParams.get("v"), version, page);
+    }
+  }
+});
+
 test("reference pages return to their source and reject unknown destinations", () => {
   function run(query, embedded) {
     const links = [{}, {}];
     const studio = { classList: { add(name) { this.added = name; } } };
+    const guides = [
+      { href: "https://example.test/game-player-help.html?v=all-modes1" },
+      { href: "https://example.test/draw-player-help.html?v=all-modes1" }
+    ];
     const classes = [];
     const document = {
       documentElement: { classList: { add(name) { classes.push(name); } } },
-      querySelectorAll(selector) { return selector === ".reference-return" ? links : [studio]; }
+      querySelectorAll(selector) {
+        if (selector === ".reference-return") return links;
+        if (selector === ".reference-studio-link") return [studio];
+        if (selector === "a[data-guide-link]") return guides;
+        return [];
+      }
     };
     const top = {};
-    const window = { location: { search: query }, top, self: embedded ? {} : top };
-    vm.runInNewContext(script("reference-page.js"), { document, window, URLSearchParams });
-    return { links, studio, classes };
+    const window = { location: { search: query, href: "https://example.test/how-to-play.html" + query }, top, self: embedded ? {} : top };
+    vm.runInNewContext(script("reference-page.js"), { document, window, URLSearchParams, URL });
+    return { links, studio, guides, classes };
   }
   assert.equal(run("?from=player", false).links[0].href, "story.html");
   assert.equal(run("?from=game-studio", false).links[0].href, "game-host.html");
   assert.equal(run("?from=game-player", false).links[0].href, "game-player.html");
+  assert.equal(run("?from=draw-studio", false).links[0].href, "draw-host.html");
+  assert.equal(run("?from=draw-player", false).links[0].href, "draw-player.html");
   const embedded = run("?from=studio&embedded=1", true);
   assert.equal(embedded.links[1].href, "host.html");
   assert.equal(embedded.studio.classList.added, "hidden");
   assert.deepEqual(embedded.classes, ["reference-embedded"]);
+  for (const source of ["studio", "game-studio", "draw-studio", "player", "game-player", "draw-player"]) {
+    const result = run(`?from=${source}&embedded=1`, true);
+    assert.equal(result.studio.classList.added, "hidden", source);
+    for (const link of result.guides) {
+      const url = new URL(link.href);
+      assert.equal(url.searchParams.get("from"), source);
+      assert.equal(url.searchParams.get("embedded"), "1");
+      assert.equal(url.searchParams.get("v"), "all-modes1");
+    }
+  }
+  assert.equal(run("?mode=game", false).studio.href, "game-host.html");
+  assert.equal(run("?mode=draw", false).studio.href, "draw-host.html");
+  for (const link of run("?from=__proto__&embedded=1", false).guides) {
+    assert.equal(new URL(link.href).searchParams.get("from"), "home");
+    assert.equal(new URL(link.href).searchParams.has("embedded"), false);
+  }
   assert.equal(run("?from=__proto__&embedded=1", false).links[0].href, "index.html");
   assert.deepEqual(run("?embedded=1", false).classes, []);
 });
@@ -100,7 +172,7 @@ test("reference pages return to their source and reject unknown destinations", (
 test("the game player opens a dedicated rules guide in the reference dialog", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "game-player.html"), "utf8");
   const guide = fs.readFileSync(path.join(__dirname, "..", "game-player-help.html"), "utf8");
-  assert.match(html, /href="game-player-help\.html\?from=game-player&amp;v=adventure3" data-reference-title="How to Play: Game Mode"/);
+  assert.match(html, /href="game-player-help\.html\?from=game-player&amp;v=all-modes1" data-reference-title="How to Play: Game Mode"/);
   const header = html.slice(html.indexOf('<header class="topbar">'), html.indexOf('<dialog class="reference-dialog"'));
   assert.ok(header.indexOf('id="game-narration"') < header.indexOf('data-reference-title="How to Play: Game Mode"'));
   assert.ok(header.indexOf('data-reference-title="How to Play: Game Mode"') < header.indexOf('href="story.html?join=1"'));
@@ -125,15 +197,15 @@ test("language and device help opens from each requested page without leaving it
 
 test("the home page opens How to Play in the existing reference panel", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  assert.match(html, /href="how-to-play\.html\?from=home" data-reference-title="How to Play"/);
+  assert.match(html, /href="how-to-play\.html\?from=home&amp;v=all-modes1" data-reference-title="How to Play"/);
   assert.match(html, /js\/reference-viewer\.js\?v=2/);
   assert.match(html, /id="reference-dialog"/);
 });
 
 test("studio guides select their own mode and the home guide remains combined", () => {
-  for (const [page, source, mode] of [["host.html", "studio", "story"], ["game-host.html", "game-studio", "game"]]) {
+  for (const [page, source, mode] of [["host.html", "studio", "story"], ["game-host.html", "game-studio", "game"], ["story.html", "player", "story"]]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
-    assert.ok(html.includes(`href="how-to-play.html?from=${source}&amp;mode=${mode}"`), page);
+    assert.ok(html.includes(`href="how-to-play.html?from=${source}&amp;mode=${mode}&amp;v=all-modes1"`), page);
   }
   function selectedMode(query) {
     const root = { dataset: {} };
@@ -144,6 +216,7 @@ test("studio guides select their own mode and the home guide remains combined", 
   }
   assert.equal(selectedMode("?from=studio&mode=story&embedded=1"), "story");
   assert.equal(selectedMode("?from=game-studio&mode=game&embedded=1"), "game");
+  assert.equal(selectedMode("?from=draw-studio&mode=draw&embedded=1"), "draw");
   assert.equal(selectedMode("?from=home"), undefined);
   assert.equal(selectedMode("?mode=unexpected"), undefined);
 });

@@ -1,6 +1,7 @@
 .draw-main { width: min(1500px, 100%); margin: 0 auto; padding: 14px clamp(10px, 2vw, 28px); }
 .draw-workspace { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .draw-settings { padding: clamp(20px, 2.5vw, 31px); min-width: 0; }
+.draw-settings form > .field-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .draw-settings > summary { cursor: pointer; }
 .draw-settings > summary::after { content: "+"; color: var(--muted); font-size: 20px; }
 .draw-settings[open] > summary::after { content: "\2212"; }
@@ -10,11 +11,12 @@
 #draw-surprise, #draw-custom-palette-open { min-height: 48px; width: 100%; }
 .draw-palette-dialog { width: min(800px, calc(100% - 24px)); max-height: 85vh; padding: 22px; overflow-y: auto; border: 1px solid #a79bcf; border-radius: 18px; background: #201b38; color: #f5f1ff; }
 .draw-palette-dialog::backdrop { background: #110c24b3; }
+.draw-palette-scroll { display: contents; }
 .draw-custom-colours { display: flex; flex-wrap: wrap; gap: 8px; }
 .draw-custom-colours button { min-height: 44px; color: inherit; cursor: pointer; }
 .draw-custom-colours button[aria-pressed="true"] { outline: 2px solid #ffdf89; }
-.draw-colour-grid { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 4px; }
-.draw-colour-option { min-width: 0; min-height: 28px; aspect-ratio: 1; padding: 0; border: 1px solid #ffffff80; border-radius: 4px; cursor: pointer; }
+.draw-colour-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 4px; }
+.draw-colour-option { min-width: 0; min-height: 44px; aspect-ratio: 1; padding: 0; border: 1px solid #ffffff80; border-radius: 4px; cursor: pointer; }
 .draw-colour-option[aria-pressed="true"], .draw-colour-option:focus-visible { outline: 3px solid #ffdf89; outline-offset: 1px; }
 #draw-sessions .draw-session-info { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 #draw-sessions .active-session-actions { flex: 0 0 auto; flex-wrap: wrap; max-width: 100%; }
@@ -82,8 +84,17 @@
   .draw-settings input[type="text"], .draw-settings input[type="number"], .draw-settings select { min-height: 44px; font-size: 16px; }
   #draw-player-fields .field-label { font-size: 13px; }
 }
+@media (max-width: 1100px) {
+  .draw-host-page .topbar .secure-chip { display: none; }
+  .draw-host-page .top-actions { gap: 8px; }
+}
+@media (max-width: 900px) and (max-height: 450px) {
+  .draw-host-page .topbar { gap: 8px; padding: 8px 16px; }
+  .draw-host-page .top-actions { gap: 6px; }
+  .draw-host-page .topbar .button { min-height: 44px; padding: 10px 6px; font-size: 13px; }
+  .draw-host-page .service-status-trigger, .draw-host-page .service-status summary { padding: 9px 6px; font-size: 13px; }
+}
 @media (max-width: 600px) {
-  .draw-colour-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); }
   .draw-player-page .topbar { padding: 8px 10px; gap: 8px; }
   .draw-player-page .topbar .brand { font-size: 18px; }
   .draw-player-page .topbar .button { padding: 8px; font-size: 11px; min-height: 44px; }
@@ -92,6 +103,23 @@
   .draw-main { padding: 8px; }
   .draw-player-page .game-player-panel { padding: 8px; }
   .draw-swatch { padding: 4px; }
+}
+@media (max-width: 720px), (max-width: 900px) and (max-height: 450px) {
+  .draw-palette-dialog[open] { display: flex; flex-direction: column; max-width: none; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 16px; overflow: hidden; }
+  .draw-palette-dialog > h2 { flex: 0 0 auto; margin-bottom: 8px; }
+  .draw-palette-scroll { display: block; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+  #draw-custom-selection { position: sticky; top: 0; z-index: 1; margin: 8px 0; padding: 10px 4px; background: #201b38; font-size: 13px; line-height: 1.4; }
+  .draw-palette-dialog > .draw-actions { flex: 0 0 auto; margin: 0; padding: 12px 0 env(safe-area-inset-bottom); background: #201b38; }
+}
+@media (max-width: 599px) and (orientation: portrait) {
+  .draw-player-page { height: auto; min-height: 100vh; min-height: 100dvh; overflow: auto; }
+  .draw-player-page .draw-main, .draw-player-page .game-player-panel { flex: 0 0 auto; }
+  .draw-player-layout { flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .draw-player-art { grid-column: 1; grid-row: 1; }
+  .draw-player-controls { grid-column: 1; grid-row: 2; flex-direction: row; overflow: visible; }
+  .draw-player-controls .game-action-button { flex: 1 1 auto; min-height: 72px; aspect-ratio: auto; flex-direction: row; gap: 12px; padding: 12px; font-size: 14px; }
+  .draw-player-controls .game-action-picture { width: 40px; height: 40px; }
+  .draw-player-art .draw-art-viewport { flex: 0 0 auto; height: clamp(260px, 70vw, 380px); }
 }
 @media (max-height: 450px) {
   .draw-player-toolbar h1 { font-size: 18px; }

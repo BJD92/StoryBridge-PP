@@ -21,7 +21,17 @@
     link.href = destination.href;
     link.textContent = destination.label;
   });
-  if (source === "studio" || source === "game-studio") {
-    document.querySelectorAll(".reference-studio-link").forEach(function (link) { link.classList.add("hidden"); });
-  }
+  var mode = params.get("mode");
+  var studios = { story: "host.html", game: "game-host.html", draw: "draw-host.html" };
+  document.querySelectorAll(".reference-studio-link").forEach(function (link) {
+    if (Object.prototype.hasOwnProperty.call(studios, mode)) link.href = studios[mode];
+    if (source === "studio" || source === "game-studio" || source === "draw-studio" ||
+        source === "player" || source === "game-player" || source === "draw-player") link.classList.add("hidden");
+  });
+  document.querySelectorAll("a[data-guide-link]").forEach(function (link) {
+    var url = new URL(link.href, window.location.href);
+    url.searchParams.set("from", Object.prototype.hasOwnProperty.call(destinations, source) ? source : "home");
+    if (params.get("embedded") === "1" && window.self !== window.top) url.searchParams.set("embedded", "1");
+    link.href = url.href;
+  });
 }());

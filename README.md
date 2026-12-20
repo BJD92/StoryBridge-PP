@@ -36,6 +36,12 @@ Warm Earth. Presets display numbered swatches and adapt to any chosen count from
 evenly across the original palette, while larger counts retain it and add lighter/darker shades.
 The server independently verifies the exact resized palette. Custom palette offers a visual grid of 255
 distinct colours, without visible hex codes; select a numbered palette slot, then its shade.
+Swatches use at least 44px touch targets; the grid adapts to the available width and scrolls on smaller screens.
+On smaller screens the palette actions stay visible and the selected colour stays above the scrolling grid.
+Secondary header actions move into More and return to their original positions on larger screens.
+Optional long setup guidance is expandable; privacy, copyright and generation-risk notices remain visible.
+Focused form fields are scrolled into view when needed, including visual-viewport keyboard resizing.
+Portrait Draw player layouts place the picture above large colouring controls; larger layouts are unchanged.
 The main colour-count field remains editable for custom colours; the dialog follows that count and only
 edits shades. Reducing the count keeps extra colours available when it is increased again, and increasing
 beyond the saved palette adds distinct editable grid shades. Cancel keeps the previous selection.
@@ -232,7 +238,7 @@ Apply [`supabase/signup-phone.sql`](supabase/signup-phone.sql) to copy optional 
 
 The sign-up page uses the same neutral confirmation message for new email addresses and known duplicate-account responses. This does not control Supabase's direct authentication API; verify its deployed responses, email-confirmation settings and rate limits separately before public launch.
 
-The welcome page and Studio open [`how-to-play.html`](how-to-play.html) in an in-page reference panel, so an active adventure stays connected. Publish `guide.css`, `js/reference-page.js`, `js/reference-viewer.js` and the `images/guide-*.png` screenshots with the page.
+The welcome page opens [`how-to-play.html`](how-to-play.html) with Story, Game and Draw Mode instructions. Story studio/player and Game studio links select their own mode; Game and Draw players and the Draw studio keep their detailed guides. Help opens in the existing in-page reference panel so the outer session stays connected. Links between guide pages preserve the originating page and embedded presentation; player sources hide studio-entry links. The shared guide includes signup consent, classroom/privacy guidance and the differences between saving and ending each mode. Publish `how-to-play.html`, `game-player-help.html`, `draw-player-help.html`, `guide.css`, `js/guide-mode.js`, `js/reference-page.js` and all seven updated home/studio/player pages together. No backend, authentication or subscription changes are needed. Keep `js/reference-viewer.js` and the existing `images/guide-*.png` screenshots with the website.
 
 `index.html` is the welcome page, `host.html` is the authenticated Game Master Studio, and `story.html` is the shared code-entry and Story Mode player page. Game Mode opens its separate board after code entry. Each player receives their own code when the adventure is created. Send the code privately; the player opens **Join with a player code** and enters it. The welcome page's **Share join page** button shares the general join page; players also need their own codes. Codes can be used once and follow the active adventure until it ends. Story Mode expires after two hours without interaction; Game Mode expires after five hours without interaction, or closes when saved. **New code** replaces the previous code for that player. If a code expires, is used, or a connection fails after redemption, ask the Game Master for a new one. The Player page offers **Continue last adventure** on the same browser after joining by code; clearing browser storage removes this option.
 
@@ -393,7 +399,7 @@ For the shared-dialog/feedback release, apply [`supabase/game-feedback-upgrade.s
 
 For the current owner-only card Close/full-turn-order release, apply [`supabase/game-card-close-order-upgrade.sql`](supabase/game-card-close-order-upgrade.sql) **after** the feedback upgrade, then redeploy only `game-ai` and publish the website files listed above. Do not create games or resume play until all three parts are updated and every open player/studio page has reloaded. The migration preserves existing orders, progress, credentials and expiry; it only reopens previously dismissed unfinished cards so their owner can complete them. It adds a new-game shuffle trigger and aligns Start/Skip and card notice permissions. It is transactional and can be reapplied. Do not reapply earlier Game start/skip/notice migrations afterwards. No Story AI deployment or additional Story Mode SQL change is required.
 
-The How to Play button in each studio opens its mode-specific guide. The home page opens the combined guide for both modes.
+The How to Play button in each studio opens its mode-specific guide. The home page opens the combined guide for all three modes.
 
 For the current long-board update, publish `index.html`, `host.html`, `story.html`, `terms.html`, `game-host.html`, `game-player.html`, `how-to-play.html`, `guide.css`, `game-host.css`, `game-player.css`, `js/host.js`, `js/game-host.js`, `js/game-player.js`, `js/game-board.js` and `js/guide-mode.js` together, after applying the SQL upgrade and deploying `game-ai` described below.
 

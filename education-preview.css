@@ -13,6 +13,9 @@
 .site-preview .preview-features { padding-left: 22px; margin: 18px 0 24px; }
 .site-preview .preview-features li { margin-bottom: 8px; }
 .site-preview .preview-card .button { min-height: 48px; max-width: 100%; white-space: normal; text-align: center; margin: 4px 0; }
+.site-preview .preview-editions { align-items: stretch; grid-auto-rows: 1fr; }
+.site-preview .preview-editions > .preview-card { display: flex; flex-direction: column; }
+.site-preview .preview-editions > .preview-card > .button { align-self: flex-start; margin-top: auto; }
 .site-preview .preview-educational { border-top: 4px solid #6de8d4; }
 .site-preview .preview-personal { border-top: 4px solid #ac8cff; }
 .site-preview .preview-educational .button-primary { background: linear-gradient(120deg, #167868, #1f607e); box-shadow: 0 7px 22px #12394352; }

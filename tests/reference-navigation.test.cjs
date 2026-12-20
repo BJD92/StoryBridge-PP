@@ -218,10 +218,10 @@ test("every player opens unfiltered help without losing their return context", (
 });
 
 test("language and device help opens from each requested page without leaving it", () => {
-  for (const [page, source] of [["index.html", "welcome"], ["personal.html", "home"], ["host.html", "studio"], ["story.html", "player"], ["game-host.html", "game-studio"]]) {
+  for (const [page, source, prefix = ""] of [["index.html", "welcome"], ["personal.html", "home"], ["host.html", "studio"], ["story.html", "player"], ["game-host.html", "game-studio"], ["education/index.html", "educational-home", "../"]]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
     const header = html.slice(html.indexOf('<header class="topbar'), html.indexOf("<main"));
-    assert.ok(header.includes(`href="language-device-help.html?from=${source}" data-reference-title="Language &amp; Device Help"`), page);
+    assert.ok(header.includes(`href="${prefix}language-device-help.html?from=${source}" data-reference-title="Language &amp; Device Help"`), page);
     assert.match(html, /js\/reference-viewer\.js\?v=2/);
     assert.match(html, /id="reference-dialog"/);
   }
@@ -244,15 +244,23 @@ test("public edition entrance preserves Personal access and cannot launch Educat
   assert.match(entry, /href="education\/index\.html">Explore Educational Mode/);
   assert.match(personal, /href="host\.html">Open Studio/);
   assert.match(personal, /href="story\.html\?join=1">Join with a player code/);
+  const personalHeader = personal.slice(personal.indexOf('<header class="topbar'), personal.indexOf("<main"));
+  assert.match(personalHeader, /href="index\.html">Choose experience/);
+  assert.doesNotMatch(personalHeader, /href="(?:our-story|admin)\.html"/);
+  const educationalHeader = educational.slice(educational.indexOf('<header class="topbar'), educational.indexOf("<main"));
+  assert.match(educationalHeader, /href="\.\.\/index\.html">Choose experience/);
+  assert.doesNotMatch(educationalHeader, /href="\.\.\/personal\.html"/);
   for (const html of [entry, educational]) {
     assert.doesNotMatch(html, /(?:href|src)="[^"]*(?:preview\.html|education-preview\.mjs)/);
     assert.ok(html.includes("In Development - Available Soon"));
   }
-  const buttons = [...educational.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)];
+  const educationalMain = educational.slice(educational.indexOf("<main"), educational.indexOf("</main>"));
+  const buttons = [...educationalMain.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)];
   assert.equal(buttons.length, 3);
   for (const [, attributes] of buttons) assert.match(attributes, /\bdisabled\b/);
   assert.doesNotMatch(educational, /<form\b/);
-  assert.match(educational, /connect-src 'none'/);
+  assert.match(educational, /connect-src https:\/\/status\.supabase\.com https:\/\/status\.openai\.com https:\/\/www\.githubstatus\.com;/);
+  assert.match(educational, /form-action 'none'/);
 });
 
 test("studio guides select their own mode while home and host login guides remain combined", () => {

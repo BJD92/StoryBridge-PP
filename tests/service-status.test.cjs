@@ -72,7 +72,7 @@ function harness(responses, supportsDialog = true) {
 const healthy = () => ({status: {indicator: "none", description: "All Systems Operational"}});
 
 test("every page loads the service status control in its top ribbon", () => {
-  for (const page of ["index.html", "personal.html", "host.html", "story.html", "admin.html", "our-story.html", "how-to-play.html", "terms.html"]) {
+  for (const page of ["index.html", "personal.html", "education/index.html", "host.html", "story.html", "admin.html", "our-story.html", "how-to-play.html", "terms.html"]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
     const topbar = html.indexOf('<header class="topbar');
     const status = html.indexOf('id="service-status-summary"');

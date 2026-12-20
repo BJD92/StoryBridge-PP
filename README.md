@@ -9,6 +9,14 @@ so existing studio/player URLs and account storage do not change. Existing globa
 brand/home links now open the chooser; the Story sign-in/player Back to main screen
 buttons and reference pages with `from=home` return to the Personal homepage.
 Reference pages also accept `from=welcome` and `from=educational-home`.
+The edition cards have equal dimensions, including when stacked on smaller screens,
+with their action buttons aligned at the bottom. Personal and Educational headers
+both offer **Choose experience**; Our Story and Admin Portal remain on the chooser
+rather than the Personal homepage, and Educational does not have a direct Personal button.
+Educational also provides the shared **Language & Devices** panel and **Service Status**
+dialog, moving these into **More** on smaller screens. Its CSP permits only the three
+official status-provider origins for connections and same-origin reference frames;
+Educational forms and backend account/game connections remain blocked.
 
 Educational Mode opens [`education/index.html`](education/index.html), labelled
 **In Development - Available Soon**. Its host access, school setup and player joining
@@ -20,12 +28,27 @@ unchanged; this announcement does not require renewed consent.
 For the manual website release, copy `index.html`, `personal.html`,
 `education/index.html`, `education-preview.css`, `host.html`, `story.html`,
 `js/reference-page.js`, `terms.html`, `how-to-play.html`, `language-device-help.html`,
-`game-player-help.html` and `draw-player-help.html`, retaining their directories.
+`game-player-help.html`, `draw-player-help.html` and `js/small-screen.js`, retaining their directories.
 The existing shared styles, images and other scripts are already published.
 There is no database or Edge Function deployment for this release.
 **Do not publish `preview.html`, `education-preview.html` or
 `js/education-preview.mjs` with this coming-soon release.** Their sample workflows
 remain local. The educational prototype tests are local as well.
+
+Copy `.gitignore` into the Git publishing folder before staging a whole-directory
+copy. It excludes the two local demo HTML pages, `js/education-preview.mjs` and
+`tests/education-preview.test.cjs`, but keeps the production `education-preview.css`
+and `education/index.html`. Ignore rules prevent Git from staging untracked copies;
+they do not prevent the files being copied or remove files already tracked.
+For any already-tracked demo files, run this once **in the Git publishing repository**,
+then commit the index removals together with `.gitignore`:
+
+```powershell
+git rm --cached --ignore-unmatch -- preview.html education-preview.html js/education-preview.mjs tests/education-preview.test.cjs
+```
+
+This keeps the local files on disk. Continue excluding the Supabase folder from the
+manual publication copy; these rules do not change the backend publication workflow.
 
 ## Local Educational design preview (In Development - Available Soon)
 

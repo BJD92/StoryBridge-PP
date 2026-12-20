@@ -2,3 +2,9 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Local Educational demo; the production education-preview.css stays included.
+/preview.html
+/education-preview.html
+/js/education-preview.mjs
+/tests/education-preview.test.cjs

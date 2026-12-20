@@ -1,7 +1,33 @@
 # StoryBridge Studio
 
+## Educational design preview (In Development)
+
+Open [`preview.html`](preview.html) to review a shared Personal/Educational entrance.
+Personal Mode still opens `index.html`; the new entrance is not the
+published homepage. [`education-preview.html`](education-preview.html) contains a
+self-contained visual prototype: sample school requests and administrator approval,
+sample host access, five host seats including the school administrator, invitation
+acceptance/removal, and a 30-player lobby with illustrative screens for all three modes.
+Pending invitations count towards the five seats. Hosts cannot start an empty lobby;
+joining closes when an activity starts. Players enter the demo code `CLASS30` and a
+fictional first name or nickname, wait for the host, and make a sample choice.
+
+Use fictional information only. Everything is held in memory within one browser tab
+and resets on refresh or **Reset educational demo**. Player joining does not work
+between tabs or devices. These screens do not create accounts, authenticate users,
+send invitations, call AI, connect to Supabase or change production data. Their CSP
+blocks connection requests and form submissions. Visible sample administration
+navigation is not security; real organisation permissions and authentication remain
+unimplemented. No payment or subscription setup is included.
+To explore the complete workflow: submit a sample school request, approve it in
+**Admin review**, choose **School Admin** in **Host access**, then open a classroom
+from **School workspace**. Use **Player preview** to join in the same tab and return
+to **Classroom lobby** to start the sample activity.
+
 The studios and modes are named **Story Master**, **Game Master** and **Draw Master**.
 The main-screen **Open Studio** button leads to the shared host sign-in and mode chooser.
+The Personal welcome screen gives the main logo more space and uses a smaller
+adventure heading, without the previous group eyebrow or Host introduction.
 After sign-in, each studio shows a locked **Secure Connection** indicator only when the
 page uses HTTPS and `window.isSecureContext` is true; otherwise it shows an unlocked
 **Unsecure Connection** indicator. It stays hidden before sign-in. This checks browser

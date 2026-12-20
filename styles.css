@@ -93,9 +93,19 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .auth-switch { margin-top: 12px; }
 .tiny-note { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 16px 0 0; }
 .tiny-note a { color: inherit; text-decoration: underline; }
-.terms-check { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; font-size: 12px; line-height: 1.45; color: var(--muted); cursor: pointer; }
-#auth-form .terms-check input { width: 20px; height: 20px; flex: 0 0 20px; margin: 1px 0 0; padding: 0; accent-color: #70ebd8; }
-.terms-check a { color: inherit; text-decoration: underline; }
+.signup-terms-dialog { width: min(850px, calc(100% - 24px)); max-width: none; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: clamp(16px, 3vw, 26px); overflow: hidden; border: 1px solid #8277b7; border-radius: 18px; background: #201b38; color: #f5f0ff; }
+.signup-terms-dialog:not([open]) { display: none; }
+.signup-terms-dialog[open] { display: flex; flex-direction: column; }
+.signup-terms-dialog::backdrop { background: #090719c9; }
+.signup-terms-dialog > h2 { margin: 0 0 10px; }
+#signup-terms-instructions { margin: 0 0 12px; font-size: 14px; line-height: 1.5; }
+.signup-terms-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; height: min(58vh, 600px); height: min(58dvh, 600px); padding: 12px; border: 1px solid #8277b7; border-radius: 12px; font-size: 14px; line-height: 1.6; }
+.signup-terms-content .panel { margin-bottom: 12px; padding: 16px; }
+.signup-terms-content h1 { font-size: 24px; }
+.signup-terms-content h2 { font-size: 20px; }
+.signup-terms-content a { color: inherit; text-decoration: underline; }
+.signup-terms-actions { display: flex; flex-wrap: wrap; gap: 10px; flex: 0 0 auto; }
+.signup-terms-actions .button { min-height: 44px; }
 .form-message { color: #9c4a37; font-size: 11px; line-height: 1.5; min-height: 16px; margin: 7px 0; }
 .form-message.success { color: var(--green-dark); }
 .studio-workspace { display: flex; flex-direction: column; gap: 10px; min-height: 0; }

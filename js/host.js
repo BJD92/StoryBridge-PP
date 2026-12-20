@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var TERMS_VERSION = "2026-12-18.4";
+  var TERMS_VERSION = "2026-12-20.2";
   var stageSignature = "";
   var stageChimeOn = true;
   var stageAudio = null;
@@ -11,6 +11,10 @@
   var user = null;
   var authMode = "sign-in";
   var authBusy = false;
+  var signupTermsResolve = null;
+  var signupTermsRequest = 0;
+  var signupTermsLoaded = false;
+  var signupTermsReachedEnd = false;
   var currentSession = null;
   var childToken = "";
   var childParticipants = [];
@@ -2131,6 +2135,78 @@
     }
   }
 
+  function updateSignupTermsScroll() {
+    var content = $("signup-terms-content");
+    if (!signupTermsLoaded || !$("signup-terms-dialog").open) return;
+    if (content.clientHeight > 0 && content.scrollTop + content.clientHeight >= content.scrollHeight - 2) {
+      signupTermsReachedEnd = true;
+    }
+    $("signup-terms-agree").disabled = !signupTermsReachedEnd;
+    setMessage("signup-terms-status", signupTermsReachedEnd ?
+      "You have reached the end. Choose I agree to create your account, or I decline to return to sign in." :
+      "Scroll to the bottom of the Terms to enable I agree.", signupTermsReachedEnd);
+  }
+
+  async function loadSignupTerms(request) {
+    var response = await fetch("terms.html?v=" + encodeURIComponent(TERMS_VERSION), { cache: "no-store" });
+    if (request !== signupTermsRequest) return;
+    if (!response.ok) throw new Error("The Terms request failed (HTTP " + response.status + ").");
+    var html = await response.text();
+    if (request !== signupTermsRequest) return;
+    var parsed = new DOMParser().parseFromString(html, "text/html");
+    var content = parsed.querySelector("main.guide-main");
+    var version = content && content.querySelector(".guide-hero .eyebrow");
+    if (!version || version.textContent.trim() !== "Version " + TERMS_VERSION) {
+      throw new Error("The current Terms version could not be verified.");
+    }
+    var copy = document.importNode(content, true);
+    copy.querySelectorAll("script, style, iframe, object, embed, form").forEach(function (element) { element.remove(); });
+    copy.className = "signup-terms-copy";
+    $("signup-terms-content").replaceChildren(copy);
+    $("signup-terms-content").scrollTop = 0;
+    signupTermsLoaded = true;
+    updateSignupTermsScroll();
+  }
+
+  function requestSignupTerms() {
+    var dialog = $("signup-terms-dialog");
+    if (typeof dialog.showModal !== "function") throw new Error("Use an up-to-date browser to review the required Terms before signing up.");
+    if (signupTermsResolve) throw new Error("The Terms are already being reviewed.");
+    var request = ++signupTermsRequest;
+    signupTermsLoaded = false;
+    signupTermsReachedEnd = false;
+    $("signup-terms-agree").disabled = true;
+    $("signup-terms-content").replaceChildren("Loading the full Terms...");
+    setMessage("signup-terms-status", "Loading the Terms. Your account has not been created.");
+    dialog.showModal();
+    $("signup-terms-content").focus();
+    return new Promise(function (resolve) {
+      signupTermsResolve = resolve;
+      loadSignupTerms(request).catch(function (error) {
+        if (request !== signupTermsRequest) return;
+        console.error("Could not load signup Terms", error);
+        setMessage("signup-terms-status", "Couldn't load the current Terms. Your account has not been created. Choose I decline to return to sign in, then try signing up again.");
+      });
+    });
+  }
+
+  function finishSignupTerms(agree) {
+    if (!signupTermsResolve) return;
+    if (agree && (!signupTermsLoaded || !signupTermsReachedEnd)) {
+      setMessage("signup-terms-status", "Load the current Terms and scroll to the bottom before agreeing.");
+      return;
+    }
+    var resolve = signupTermsResolve;
+    signupTermsResolve = null;
+    signupTermsRequest++;
+    signupTermsLoaded = false;
+    signupTermsReachedEnd = false;
+    $("signup-terms-agree").disabled = true;
+    $("signup-terms-dialog").close();
+    $("signup-terms-content").replaceChildren();
+    resolve(agree);
+  }
+
   async function authenticate(event) {
     event.preventDefault();
     if (authBusy || !client) return;
@@ -2153,8 +2229,6 @@
         if (!isValidBirthDate(dateOfBirth)) throw new Error("Please enter your date of birth.");
         if (!isAdult(dateOfBirth)) throw new Error("Game Masters must be 18 or older to create an account.");
         metadata.date_of_birth = dateOfBirth;
-        if (!$("accept-terms").checked) throw new Error("Please accept the Terms of Use and Privacy Notice to create an account.");
-        metadata.accepted_terms_version = TERMS_VERSION;
       }
       if (authMode === "sign-up" && mobileNumber) {
         var digits = mobileNumber.replace(/\D/g, "");
@@ -2163,6 +2237,15 @@
           throw new Error("Please enter a valid mobile number including the country code, e.g. +64 21 123 4567.");
         }
         metadata.phone = mobileNumber;
+      }
+      if (authMode === "sign-up") {
+        if (!await requestSignupTerms()) {
+          setAuthMode("sign-in");
+          ["email", "password", "first-name", "last-name", "mobile-number", "date-of-birth"].forEach(function (id) { $(id).value = ""; });
+          $("email").focus();
+          return;
+        }
+        metadata.accepted_terms_version = TERMS_VERSION;
       }
       var result = authMode === "sign-up" ?
         await client.auth.signUp({
@@ -2191,7 +2274,6 @@
         $("last-name").value = "";
         $("mobile-number").value = "";
         $("date-of-birth").value = "";
-        $("accept-terms").checked = false;
         setMessage("auth-message", "If an account can be created, check your email for a confirmation link, then sign in.", true);
         return;
       }
@@ -2241,7 +2323,7 @@
     $("password").value = "";
     $("signup-fields").classList.toggle("hidden", !signingUp);
     $("date-of-birth").max = todayString();
-    ["first-name", "last-name", "date-of-birth", "mobile-number", "accept-terms"].forEach(function (id) {
+    ["first-name", "last-name", "date-of-birth", "mobile-number"].forEach(function (id) {
       $(id).disabled = !signingUp;
     });
     $("sign-in").textContent = signingUp ? "Create account" : "Sign in";
@@ -2500,6 +2582,17 @@
   }
 
   $("auth-form").addEventListener("submit", authenticate);
+  $("signup-terms-content").addEventListener("scroll", updateSignupTermsScroll);
+  window.addEventListener("resize", updateSignupTermsScroll);
+  $("signup-terms-agree").addEventListener("click", function () { finishSignupTerms(true); });
+  $("signup-terms-decline").addEventListener("click", function () { finishSignupTerms(false); });
+  $("signup-terms-dialog").addEventListener("cancel", function (event) { event.preventDefault(); finishSignupTerms(false); });
+  $("signup-terms-dialog").addEventListener("keydown", function (event) {
+    if (event.key === "Escape") { event.preventDefault(); finishSignupTerms(false); }
+  });
+  $("signup-terms-dialog").addEventListener("close", function () {
+    if (!$("signup-terms-dialog").open && signupTermsResolve) finishSignupTerms(false);
+  });
   $("choose-story-mode").addEventListener("click", function () {
     storyModeSelected = true;
     setAuthenticated(Boolean(user));

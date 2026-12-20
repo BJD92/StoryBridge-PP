@@ -16,8 +16,8 @@
   <script src="js/device-guard.js?v=3" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/draw-art.js?v=draw1" defer></script>
-  <script src="js/draw-board.js?v=draw-notice1" defer></script>
-  <script src="js/draw-host.js?v=draw-grid1" defer></script>
+  <script src="js/draw-board.js?v=draw-education1" defer></script>
+  <script src="js/draw-host.js?v=draw-custom-count1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -161,14 +161,12 @@
   </main>
   <dialog class="draw-palette-dialog" id="draw-custom-palette" aria-labelledby="draw-custom-palette-title">
     <h2 id="draw-custom-palette-title">Custom palette</h2>
-    <p>Choose 4-30 different colours. These exact colours will be used for the picture; AI still matches them to its objects.</p>
+    <p>Set the number of colours in the main settings, then choose a different shade for each numbered slot here. These exact colours will be used for the picture; AI still matches them to its objects.</p>
     <div class="draw-custom-colours" id="draw-custom-colours"></div>
     <p id="draw-custom-selection" aria-live="polite">Choose a palette colour, then pick its shade from the grid.</p>
     <div class="draw-colour-grid" id="draw-custom-colour-grid" role="group" aria-label="255 colour choices"></div>
     <p id="draw-custom-palette-message" role="status" aria-live="polite"></p>
     <div class="draw-actions">
-      <button class="button button-outline" id="draw-custom-add" type="button">Add colour</button>
-      <button class="button button-outline" id="draw-custom-remove" type="button">Remove last colour</button>
       <button class="button button-primary" id="draw-custom-apply" type="button">Use this palette</button>
       <button class="button button-outline" id="draw-custom-cancel" type="button">Cancel</button>
     </div>

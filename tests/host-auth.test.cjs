@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function harness(auth, rpc) {
+function harness(auth, rpc, options = {}) {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const marker = '  $("auth-form").addEventListener("submit", authenticate);';
   assert.ok(source.includes(marker));
@@ -12,13 +12,32 @@ function harness(auth, rpc) {
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
       value: "", textContent: "", disabled: false,
+      open: false, scrollTop: 0, clientHeight: 250, scrollHeight: 2000,
+      showModal() { this.open = true; }, close() { this.open = false; },
+      focus() {}, replaceChildren(...children) { this.children = children; },
       classList: {toggle() {}}
     });
     return elements.get(id);
   }
+  const fetches = [];
+  const termsHtml = options.termsHtml === undefined ? fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8") : options.termsHtml;
   const context = {
     URL,
-    document: {getElementById: element},
+    document: {getElementById: element, importNode: node => node},
+    DOMParser: class {
+      parseFromString(html) {
+        const version = /Version ([^<]+)</.exec(html);
+        const main = html.includes('<main class="guide-main">') ? {
+          querySelector: () => version ? {textContent: "Version " + version[1]} : null,
+          querySelectorAll: () => []
+        } : null;
+        return {querySelector: () => main};
+      }
+    },
+    fetch: async (url, settings) => {
+      fetches.push({url, settings});
+      return options.fetchTerms ? options.fetchTerms() : {ok: true, text: async () => termsHtml};
+    },
     window: {location: {origin: "https://example.test", pathname: "/game/host.html"}, setInterval() { return 1; }}
   };
   vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
@@ -26,6 +45,15 @@ function harness(auth, rpc) {
     window.testAuth = {
       setup: function (api, rpc) { client = {auth: api, rpc: rpc || (async function () { return {data: true, error: null}; })}; },
       submit: authenticate,
+      termsPending: function () { return signupTermsResolve !== null; },
+      termsLoaded: function () { return signupTermsLoaded; },
+      agreeTerms: function () { finishSignupTerms(true); },
+      declineTerms: function () { finishSignupTerms(false); },
+      scrollTerms: updateSignupTermsScroll,
+      scrollTermsToEnd: function () {
+        $("signup-terms-content").scrollTop = $("signup-terms-content").scrollHeight - $("signup-terms-content").clientHeight;
+        updateSignupTermsScroll();
+      },
       heartbeat: sendHeartbeat,
       setHostUser: function (value) { user = value; },
       switchMode: switchAuthMode,
@@ -42,8 +70,7 @@ function harness(auth, rpc) {
   element("first-name").value = " Ada ";
   element("last-name").value = " Lovelace ";
   element("date-of-birth").value = "1985-04-12";
-  element("accept-terms").checked = true;
-  return {api: context.window.testAuth, element, window: context.window};
+  return {api: context.window.testAuth, element, window: context.window, fetches};
 }
 
 test("invalid dice and challenge counts report errors", () => {
@@ -79,8 +106,15 @@ test("changing story language confirms and only keeps the new language after end
   assert.equal(select.disabled, false);
 });
 
-function submit(api) {
-  return api.submit({preventDefault() {}});
+async function submit(api) {
+  const result = api.submit({preventDefault() {}});
+  if (api.termsPending()) {
+    for (let index = 0; index < 20 && !api.termsLoaded(); index++) await Promise.resolve();
+    assert.equal(api.termsLoaded(), true);
+    api.scrollTermsToEnd();
+    api.agreeTerms();
+  }
+  return result;
 }
 
 test("reopened adventures use the same checked heartbeat as host interaction", async () => {
@@ -305,7 +339,7 @@ test("sign-up requires a date of birth showing the Game Master is 18 or older", 
   assert.equal(request.options.data.date_of_birth, `${year - 18}-01-01`);
   const terms = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
   assert.ok(terms.includes(`Version ${request.options.data.accepted_terms_version}<`));
-  for (const page of ["index.html", "host.html", "story.html"]) {
+  for (const page of ["index.html", "host.html", "story.html", "game-host.html", "game-player-help.html"]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
     const links = html.match(/terms\.html\?v=[^"&]+/g) || [];
     assert.ok(links.length > 0);
@@ -313,14 +347,92 @@ test("sign-up requires a date of birth showing the Game Master is 18 or older", 
   }
 });
 
-test("sign-up requires accepting the terms", async () => {
+test("sign-up waits for loaded Terms, scrolling to the bottom and explicit agreement", async () => {
+  let calls = 0, request;
+  const mock = harness({signUp: async value => {
+    calls++; request = value;
+    return {data: {user: {identities: [{}]}, session: null}, error: null};
+  }});
+  mock.api.switchMode();
+  const result = mock.api.submit({preventDefault() {}});
+  assert.equal(mock.element("signup-terms-dialog").open, true);
+  mock.api.agreeTerms();
+  assert.equal(calls, 0);
+  for (let index = 0; index < 20 && !mock.api.termsLoaded(); index++) await Promise.resolve();
+  assert.equal(mock.api.termsLoaded(), true);
+  assert.equal(mock.element("signup-terms-agree").disabled, true);
+  mock.api.agreeTerms(); assert.equal(calls, 0);
+  mock.element("signup-terms-content").scrollTop = 100;
+  mock.api.scrollTerms(); assert.equal(mock.element("signup-terms-agree").disabled, true);
+  await mock.api.submit({preventDefault() {}});
+  assert.equal(mock.fetches.length, 1);
+  mock.api.scrollTermsToEnd();
+  assert.equal(mock.element("signup-terms-agree").disabled, false);
+  assert.equal(calls, 0);
+  mock.api.agreeTerms(); await result;
+  assert.equal(calls, 1);
+  assert.equal(mock.element("signup-terms-dialog").open, false);
+  assert.ok(mock.fetches[0].url.endsWith(request.options.data.accepted_terms_version));
+});
+
+test("declining signup Terms clears all entered details and returns to sign in without creating an account", async () => {
   let calls = 0;
   const mock = harness({signUp: async () => { calls++; }});
   mock.api.switchMode();
-  mock.element("accept-terms").checked = false;
-  await submit(mock.api);
+  mock.element("password").value = "example-password";
+  mock.element("mobile-number").value = "+44 7700 900123";
+  const result = mock.api.submit({preventDefault() {}});
+  mock.api.declineTerms(); await result;
   assert.equal(calls, 0);
-  assert.match(mock.element("auth-message").textContent, /accept the Terms/i);
+  assert.equal(mock.element("signup-terms-dialog").open, false);
+  assert.equal(mock.element("sign-in").textContent, "Sign in");
+  for (const id of ["email", "password", "first-name", "last-name", "date-of-birth", "mobile-number"]) {
+    assert.equal(mock.element(id).value, "");
+  }
+  assert.equal(mock.element("first-name").disabled, true);
+  assert.equal(mock.element("auth-switch").disabled, false);
+});
+
+test("unavailable, malformed or outdated Terms cannot approve signup", async () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
+  for (const options of [{fetchTerms: async () => ({ok: false, status: 503})},
+    {termsHtml: "<html>Not the Terms</html>"}, {termsHtml: html.replace(/Version [^<]+</, "Version 2000-01-01.1<")}]) {
+    let calls = 0;
+    const mock = harness({signUp: async () => { calls++; }}, undefined, options);
+    mock.api.switchMode();
+    const result = mock.api.submit({preventDefault() {}});
+    for (let index = 0; index < 20; index++) await Promise.resolve();
+    assert.equal(mock.api.termsLoaded(), false);
+    assert.match(mock.element("signup-terms-status").textContent, /Couldn't load the current Terms/);
+    mock.api.scrollTermsToEnd(); mock.api.agreeTerms();
+    assert.equal(mock.element("signup-terms-agree").disabled, true);
+    assert.equal(calls, 0);
+    mock.api.declineTerms(); await result;
+  }
+});
+
+test("a stale Terms response cannot unlock a reopened signup dialog", async () => {
+  let completeFirst, calls = 0;
+  const mock = harness({signUp: async () => { calls++; }}, undefined, {
+    fetchTerms: () => new Promise(resolve => { completeFirst = resolve; })
+  });
+  mock.api.switchMode();
+  const first = mock.api.submit({preventDefault() {}});
+  const stale = completeFirst;
+  mock.api.declineTerms(); await first;
+  mock.api.switchMode();
+  mock.element("first-name").value = "Preview";
+  mock.element("last-name").value = "Host";
+  mock.element("date-of-birth").value = "1985-04-12";
+  const second = mock.api.submit({preventDefault() {}});
+  stale({ok: true, text: async () => fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8")});
+  for (let index = 0; index < 20; index++) await Promise.resolve();
+  assert.equal(mock.api.termsLoaded(), false);
+  assert.equal(mock.element("signup-terms-agree").disabled, true);
+  assert.equal(mock.api.termsPending(), true);
+  mock.api.scrollTermsToEnd(); mock.api.agreeTerms();
+  assert.equal(calls, 0);
+  mock.api.declineTerms(); await second;
 });
 
 test("sign-up rejects whitespace-only names without calling the provider", async () => {

@@ -30,11 +30,19 @@
     var id = $("draw-theme").value;
     if (id !== "custom" && $("draw-concept").value.trim() !== drawOptions.drawingIdea("", id)) $("draw-theme").value = "custom";
   }
+  function customPaletteColours(count) {
+    if (!Number.isInteger(count) || count < 4 || count > 30) throw new Error("Choose 4 to 30 palette colours.");
+    var colours = customColours.slice(0, count);
+    drawOptions.colourGrid.forEach(function (colour) {
+      if (colours.length < count && colours.indexOf(colour) === -1) colours.push(colour);
+    });
+    return drawOptions.paletteColours(colours);
+  }
   function readSceneSettings() {
     updateIdeaTheme();
     var id = $("draw-palette-choice").value;
     return drawOptions.normaliseDrawSettings({ themeId: $("draw-theme").value, complexity: $("draw-complexity").value,
-      mood: $("draw-mood").value, paletteId: id, colours: id === "custom" ? customColours :
+      mood: $("draw-mood").value, paletteId: id, colours: id === "custom" ? customPaletteColours(Number($("draw-colour-count").value)) :
         id === "ai" ? [] : drawOptions.presetColours(id, Number($("draw-colour-count").value)) });
   }
   function restoreSceneSettings(value, concept) {
@@ -53,18 +61,17 @@
   }
   function updatePaletteChoice() {
     var id = $("draw-palette-choice").value, count = Number($("draw-colour-count").value);
-    $("draw-colour-count").readOnly = id === "custom";
+    $("draw-colour-count").readOnly = false;
     $("draw-colour-count-note").textContent = id === "custom" ?
-      "Custom palette sets the count. Use Add colour or Remove last colour in its dialog." :
+      "Choose any count from 4 to 30. Custom palette shows that many slots; reducing the count keeps your extra colours for later." :
       "Choose any count from 4 to 30. Preset palettes adapt to your count.";
-    if (id !== "ai" && id !== "custom" && (!Number.isInteger(count) || count < 4 || count > 30)) {
+    if (!Number.isInteger(count) || count < 4 || count > 30) {
       $("draw-palette-preview").replaceChildren();
       $("draw-palette-choice-note").textContent = "Choose 4 to 30 whole colours to preview this palette.";
       updateComplexityNote(); return;
     }
-    var settings = drawOptions.normaliseDrawSettings({ paletteId: id, colours: id === "custom" ? customColours :
+    var settings = drawOptions.normaliseDrawSettings({ paletteId: id, colours: id === "custom" ? customPaletteColours(count) :
       id === "ai" ? [] : drawOptions.presetColours(id, count) });
-    if (id === "custom") $("draw-colour-count").value = settings.colours.length;
     $("draw-palette-preview").replaceChildren();
     settings.colours.forEach(function (colour, index) {
       var swatch = document.createElement("span"), dot = document.createElement("span");
@@ -100,7 +107,6 @@
       button.addEventListener("click", function () { selectDraftColour(index); });
       $("draw-custom-colours").appendChild(button);
     });
-    $("draw-custom-add").disabled = paletteDraft.length >= 30; $("draw-custom-remove").disabled = paletteDraft.length <= 4;
     selectDraftColour(Math.min(selectedColour, paletteDraft.length - 1));
   }
   function renderColourGrid() {
@@ -118,7 +124,8 @@
   }
   function openCustomPalette() {
     var preset = drawOptions.palettePresets.find(function (value) { return value.id === $("draw-palette-choice").value; });
-    paletteDraft = preset ? drawOptions.presetColours(preset.id, Number($("draw-colour-count").value)) : customColours.slice();
+    paletteDraft = preset ? drawOptions.presetColours(preset.id, Number($("draw-colour-count").value)) :
+      customPaletteColours(Number($("draw-colour-count").value));
     selectedColour = 0;
     $("draw-custom-palette-message").textContent = ""; renderPaletteDraft(); $("draw-custom-palette").showModal();
   }
@@ -433,15 +440,11 @@
   $("draw-colour-count").addEventListener("input", function () { try { updatePaletteChoice(); } catch (value) { error(value); } });
   $("draw-palette-choice").addEventListener("change", function () { try { updatePaletteChoice(); } catch (value) { error(value); } });
   $("draw-custom-palette-open").addEventListener("click", function () { try { openCustomPalette(); } catch (value) { error(value); } });
-  $("draw-custom-add").addEventListener("click", function () {
-    if (paletteDraft.length >= 30) return;
-    paletteDraft.push(drawOptions.colourGrid.find(function (colour) { return paletteDraft.indexOf(colour) === -1; }));
-    selectedColour = paletteDraft.length - 1; renderPaletteDraft();
-  });
-  $("draw-custom-remove").addEventListener("click", function () { if (paletteDraft.length > 4) { paletteDraft.pop(); renderPaletteDraft(); } });
   $("draw-custom-apply").addEventListener("click", function () {
     try {
-      customColours = drawOptions.paletteColours(paletteDraft); $("draw-palette-choice").value = "custom";
+      var chosen = drawOptions.paletteColours(paletteDraft);
+      customColours = chosen.concat(customColours.slice(chosen.length).filter(function (colour) { return chosen.indexOf(colour) === -1; }));
+      $("draw-palette-choice").value = "custom";
       updatePaletteChoice(); $("draw-custom-palette").close();
     } catch (value) { console.error("Could not apply custom palette", value); $("draw-custom-palette-message").textContent = value.message; }
   });

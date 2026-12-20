@@ -72,8 +72,8 @@ test("unsupported dialogs warn before leaving; modified clicks retain browser be
   assert.notEqual(modified.defaultPrevented, true);
 });
 
-test("home and Game Studio Terms links use the shared panel and retain their source", () => {
-  for (const [page, source] of [["index.html", "home"], ["game-host.html", "game-studio"]]) {
+test("entry, Personal home and Game Studio Terms links use the shared panel and retain their source", () => {
+  for (const [page, source] of [["index.html", "welcome"], ["personal.html", "home"], ["game-host.html", "game-studio"]]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
     const tag = html.match(/<a\b[^>]*href="terms\.html[^"]*"[^>]*>/)[0];
     assert.match(tag, /data-reference-title="Terms and Privacy"/, page);
@@ -141,6 +141,9 @@ test("reference pages return to their source and reject unknown destinations", (
     return { links, studio, guides, classes };
   }
   assert.equal(run("?from=player", false).links[0].href, "story.html");
+  assert.equal(run("?from=home", false).links[0].href, "personal.html");
+  assert.equal(run("?from=welcome", false).links[0].href, "index.html");
+  assert.equal(run("?from=educational-home", false).links[0].href, "education/index.html");
   assert.equal(run("?from=game-studio", false).links[0].href, "game-host.html");
   assert.equal(run("?from=game-studio", false).links[0].textContent, "← Back to Game Master Studio");
   assert.equal(run("?from=game-player", false).links[0].href, "game-player.html");
@@ -168,7 +171,7 @@ test("reference pages return to their source and reject unknown destinations", (
     assert.equal(new URL(link.href).searchParams.get("from"), "home");
     assert.equal(new URL(link.href).searchParams.has("embedded"), false);
   }
-  assert.equal(run("?from=__proto__&embedded=1", false).links[0].href, "index.html");
+  assert.equal(run("?from=__proto__&embedded=1", false).links[0].href, "personal.html");
   assert.deepEqual(run("?embedded=1", false).classes, []);
 });
 
@@ -215,7 +218,7 @@ test("every player opens unfiltered help without losing their return context", (
 });
 
 test("language and device help opens from each requested page without leaving it", () => {
-  for (const [page, source] of [["index.html", "home"], ["host.html", "studio"], ["story.html", "player"], ["game-host.html", "game-studio"]]) {
+  for (const [page, source] of [["index.html", "welcome"], ["personal.html", "home"], ["host.html", "studio"], ["story.html", "player"], ["game-host.html", "game-studio"]]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
     const header = html.slice(html.indexOf('<header class="topbar'), html.indexOf("<main"));
     assert.ok(header.includes(`href="language-device-help.html?from=${source}" data-reference-title="Language &amp; Device Help"`), page);
@@ -224,11 +227,32 @@ test("language and device help opens from each requested page without leaving it
   }
 });
 
-test("the home page opens How to Play in the existing reference panel", () => {
-  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  assert.match(html, /href="how-to-play\.html\?from=home&amp;v=master-names1" data-reference-title="How to Play"/);
-  assert.match(html, /js\/reference-viewer\.js\?v=2/);
-  assert.match(html, /id="reference-dialog"/);
+test("the entry and Personal home open How to Play in the existing reference panel", () => {
+  for (const [page, source] of [["index.html", "welcome"], ["personal.html", "home"]]) {
+    const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
+    assert.ok(html.includes(`href="how-to-play.html?from=${source}&amp;v=master-names1" data-reference-title="How to Play"`));
+    assert.match(html, /js\/reference-viewer\.js\?v=2/);
+    assert.match(html, /id="reference-dialog"/);
+  }
+});
+
+test("public edition entrance preserves Personal access and cannot launch Educational sample workflows", () => {
+  const entry = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const personal = fs.readFileSync(path.join(__dirname, "..", "personal.html"), "utf8");
+  const educational = fs.readFileSync(path.join(__dirname, "..", "education", "index.html"), "utf8");
+  assert.match(entry, /href="personal\.html">Explore Personal Mode/);
+  assert.match(entry, /href="education\/index\.html">Explore Educational Mode/);
+  assert.match(personal, /href="host\.html">Open Studio/);
+  assert.match(personal, /href="story\.html\?join=1">Join with a player code/);
+  for (const html of [entry, educational]) {
+    assert.doesNotMatch(html, /(?:href|src)="[^"]*(?:preview\.html|education-preview\.mjs)/);
+    assert.ok(html.includes("In Development - Available Soon"));
+  }
+  const buttons = [...educational.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)];
+  assert.equal(buttons.length, 3);
+  for (const [, attributes] of buttons) assert.match(attributes, /\bdisabled\b/);
+  assert.doesNotMatch(educational, /<form\b/);
+  assert.match(educational, /connect-src 'none'/);
 });
 
 test("studio guides select their own mode while home and host login guides remain combined", () => {

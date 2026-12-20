@@ -7,7 +7,9 @@
   }
 
   var destinations = {
-    home: { href: "index.html", label: "← Back to main screen" },
+    home: { href: "personal.html", label: "← Back to main screen" },
+    welcome: { href: "index.html", label: "Back to mode selection" },
+    "educational-home": { href: "education/index.html", label: "Back to Educational Mode" },
     studio: { href: "host.html", label: "← Back to Story Master Studio" },
     "game-studio": { href: "game-host.html", label: "← Back to Game Master Studio" },
     player: { href: "story.html", label: "← Back to player page" },

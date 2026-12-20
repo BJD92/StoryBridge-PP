@@ -339,7 +339,7 @@ test("sign-up requires a date of birth showing the Host is 18 or older", async (
   assert.equal(request.options.data.date_of_birth, `${year - 18}-01-01`);
   const terms = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
   assert.ok(terms.includes(`Version ${request.options.data.accepted_terms_version}<`));
-  for (const page of ["index.html", "host.html", "story.html", "game-host.html", "game-player-help.html"]) {
+  for (const page of ["index.html", "personal.html", "host.html", "story.html", "game-host.html", "game-player-help.html"]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
     const links = html.match(/terms\.html\?v=[^"&]+/g) || [];
     assert.ok(links.length > 0);

@@ -1,10 +1,36 @@
 # StoryBridge Studio
 
-## Educational design preview (In Development)
+## Personal and Educational entrances
 
-Open [`preview.html`](preview.html) to review a shared Personal/Educational entrance.
-Personal Mode still opens `index.html`; the new entrance is not the
-published homepage. [`education-preview.html`](education-preview.html) contains a
+[`index.html`](index.html) is the public experience chooser. Personal Mode opens
+[`personal.html`](personal.html), the former homepage with its existing studio,
+player joining, sharing, reviews and help. Both remain at the same directory level
+so existing studio/player URLs and account storage do not change. Existing global
+brand/home links now open the chooser; the Story sign-in/player Back to main screen
+buttons and reference pages with `from=home` return to the Personal homepage.
+Reference pages also accept `from=welcome` and `from=educational-home`.
+
+Educational Mode opens [`education/index.html`](education/index.html), labelled
+**In Development - Available Soon**. Its host access, school setup and player joining
+buttons are disabled. Capacities describe planned features, not an available service.
+The public pages do not link to the interactive educational prototype, create
+Educational accounts or offer payments. Existing Terms version `2026-12-20.2` remains
+unchanged; this announcement does not require renewed consent.
+
+For the manual website release, copy `index.html`, `personal.html`,
+`education/index.html`, `education-preview.css`, `host.html`, `story.html`,
+`js/reference-page.js`, `terms.html`, `how-to-play.html`, `language-device-help.html`,
+`game-player-help.html` and `draw-player-help.html`, retaining their directories.
+The existing shared styles, images and other scripts are already published.
+There is no database or Edge Function deployment for this release.
+**Do not publish `preview.html`, `education-preview.html` or
+`js/education-preview.mjs` with this coming-soon release.** Their sample workflows
+remain local. The educational prototype tests are local as well.
+
+## Local Educational design preview (In Development - Available Soon)
+
+Open [`preview.html`](preview.html) locally for the interactive sample entrance.
+[`education-preview.html`](education-preview.html) contains a
 self-contained visual prototype: sample school requests and administrator approval,
 sample host access, five host seats including the school administrator, invitation
 acceptance/removal, and a 30-player lobby with illustrative screens for all three modes.
@@ -14,7 +40,8 @@ fictional first name or nickname, wait for the host, and make a sample choice.
 
 Use fictional information only. Everything is held in memory within one browser tab
 and resets on refresh or **Reset educational demo**. Player joining does not work
-between tabs or devices. These screens do not create accounts, authenticate users,
+between tabs or devices. Leaving the interactive demo for either homepage also
+resets its sample state. These screens do not create accounts, authenticate users,
 send invitations, call AI, connect to Supabase or change production data. Their CSP
 blocks connection requests and form submissions. Visible sample administration
 navigation is not security; real organisation permissions and authentication remain

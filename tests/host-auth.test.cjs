@@ -319,7 +319,7 @@ test("sign-up validates optional mobile numbers and does not disclose existing e
   }
 });
 
-test("sign-up requires a date of birth showing the Game Master is 18 or older", async () => {
+test("sign-up requires a date of birth showing the Host is 18 or older", async () => {
   let signUps = 0;
   const year = new Date().getFullYear();
   for (const [value, message] of [["", /date of birth/i], [`${year - 17}-01-01`, /18 or older/i]]) {

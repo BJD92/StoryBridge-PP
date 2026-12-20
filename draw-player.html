@@ -5,25 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StoryBridge - Collaborative Colouring</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=small-screen1">
+  <link rel="stylesheet" href="styles.css?v=master-names1">
   <link rel="stylesheet" href="device-guard.css?v=2">
   <link rel="stylesheet" href="game-player.css?v=draw-controls1">
-  <link rel="stylesheet" href="draw-mode.css?v=small-screen1">
+  <link rel="stylesheet" href="draw-mode.css?v=master-names1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=draw-errors1" defer></script>
+  <script src="js/common.js?v=master-names1" defer></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/device-guard.js?v=3" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/draw-art.js?v=draw1" defer></script>
   <script src="js/draw-board.js?v=draw-education1" defer></script>
-  <script src="js/draw-player.js?v=ended-session1" defer></script>
+  <script src="js/draw-player.js?v=master-names1" defer></script>
 </head>
 <body class="dark-theme draw-player-page">
   <header class="topbar">
-    <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt=""><span>StoryBridge<small>Draw Mode</small></span></a>
+    <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt=""><span>StoryBridge<small>Draw Master</small></span></a>
     <div class="top-actions">
-      <a class="button button-outline" href="draw-player-help.html?from=draw-player&amp;v=all-modes1" data-reference-title="How to Play: Draw Mode">How to play</a>
+      <a class="button button-outline" href="draw-player-help.html?from=draw-player&amp;v=master-names1" data-reference-title="How to Play: Draw Master">How to play</a>
       <button class="button button-outline hidden" id="draw-download" type="button">Download picture</button>
       <button class="button button-outline" id="draw-leave" type="button">Leave drawing</button>
       <section class="service-status" aria-label="Service status">
@@ -43,11 +43,11 @@
   </dialog>
   <main class="draw-main">
     <details class="panel draw-host-studio hidden" id="draw-host-studio">
-      <summary>Game Master Studio <small>Expand to manage this drawing</small></summary>
+      <summary>Draw Master Studio <small>Expand to manage this drawing</small></summary>
       <div class="draw-actions">
         <a class="button button-outline" id="draw-studio-return" href="draw-host.html">Open studio page</a>
       </div>
-      <iframe id="draw-host-studio-frame" title="Active Draw Mode studio" loading="lazy"></iframe>
+      <iframe id="draw-host-studio-frame" title="Active Draw Master studio" loading="lazy"></iframe>
     </details>
     <section class="panel game-player-panel">
       <div class="draw-player-toolbar">

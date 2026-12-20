@@ -146,7 +146,7 @@
       $("draw-host-studio").classList.remove("hidden");
     } catch (error) {
       resetHostStudio(); console.error("Could not verify Draw studio access", error);
-      status("Could not verify studio access. You can keep colouring; check your Game Master sign-in.");
+      status("Could not verify studio access. You can keep colouring; check your Draw Master sign-in.");
     }
   }
   function toggleHostStudio() {
@@ -195,7 +195,7 @@
     } catch (error) {
       if (handleClosedDrawing(error)) return;
       connected = false; render(); console.error("Drawing connection failed", error);
-      status(window.StoryBridge.friendlyError(error.message) + " Use Reconnect, or ask your Game Master for a fresh code.");
+      status(window.StoryBridge.friendlyError(error.message) + " Use Reconnect, or ask your Draw Master for a fresh code.");
       $("draw-reconnect").classList.remove("hidden");
     } finally { loading = false; }
   }
@@ -255,5 +255,5 @@
       if (result.error) throw result.error;
     }, function (error) { console.error("Drawing activity failed", error); status("Could not keep the drawing active. " + error.message); });
   }
-  init().catch(function (error) { console.error("Draw Mode could not start", error); status(error.message); });
+  init().catch(function (error) { console.error("Draw Master could not start", error); status(error.message); });
 }());

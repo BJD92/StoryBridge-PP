@@ -863,7 +863,7 @@
       });
       if (result.error && result.error.code === "PGRST202") {
         window.localStorage.removeItem(draftKey);
-        throw new Error("The Game Mode fixed-token database upgrade is not installed yet.");
+        throw new Error("The Game Master fixed-token database upgrade is not installed yet.");
       }
       if (result.error || result.data !== draft.id) {
         $("game-recovery").classList.remove("hidden");
@@ -1084,14 +1084,14 @@
     try {
       var sessions = await window.StoryBridge.activeModeSessions(client, "game", user.id);
       if (sessions.length && !await confirmGame("Return to mode selection?", "Returning to game mode selection will end all " + sessions.length +
-          " active Game Mode game(s) for everyone and remove their maps, cards and player credentials.", "End games and return")) return;
+          " active Game Master game(s) for everyone and remove their maps, cards and player credentials.", "End games and return")) return;
       for (var session of sessions) {
         if (!await finishGame(session.id)) {
           throw new Error("A game ended, but its saved links couldn't be cleared from this browser.");
         }
       }
       if ((await window.StoryBridge.activeModeSessions(client, "game", user.id)).length) {
-        throw new Error("Another Game Mode game is active. Check it and try again.");
+        throw new Error("Another Game Master game is active. Check it and try again.");
       }
       window.location.assign("host.html");
     } catch (error) {
@@ -1185,8 +1185,10 @@
     user = result.data.session.user;
     var last = Number(window.localStorage.getItem(activityKey)) || 0;
     if (last && Date.now() - last > idleLimit) { await signOut(true); return; }
+    window.StoryBridge.updateConnectionStatus(true);
     touchActivity(true);
     client.auth.onAuthStateChange(function (_event, session) {
+      window.StoryBridge.updateConnectionStatus(Boolean(session && session.user.id === user.id));
       if (!session || session.user.id !== user.id) window.location.assign("host.html");
     });
     ["pointerdown", "keydown", "touchstart"].forEach(function (name) {

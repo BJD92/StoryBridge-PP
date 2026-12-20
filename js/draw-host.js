@@ -156,7 +156,7 @@
         var hostLabel = document.createElement("label"), checkbox = document.createElement("input");
         hostLabel.className = "game-host-player-choice"; checkbox.type = "checkbox";
         checkbox.id = "draw-host-playing"; checkbox.checked = hostSelected;
-        hostLabel.append(checkbox, document.createTextNode("Player 1 is the Game Master and will play too"));
+        hostLabel.append(checkbox, document.createTextNode("Player 1 is the Draw Master and will play too"));
         row.appendChild(hostLabel);
       }
       $("draw-player-fields").appendChild(row);
@@ -408,7 +408,7 @@
   $("draw-create-form").addEventListener("submit", function (event) {
     event.preventDefault(); run(async function () {
       if (window.localStorage.getItem(draftKey)) throw new Error("Recover the previous creation before creating another drawing.");
-      if (current && !window.confirm("Creating a drawing ends your current active Draw Mode session. Continue?")) return;
+      if (current && !window.confirm("Creating a drawing ends your current active Draw Master session. Continue?")) return;
       var draft = { id: window.crypto.randomUUID(), concept: $("draw-concept").value.trim(), audience: $("draw-audience").value,
         settings: readSceneSettings(),
         count: Number($("draw-colour-count").value), players: Array.from($("draw-player-fields").querySelectorAll('input[type="text"]')).map(function (input, slot) {
@@ -505,8 +505,12 @@
     if (!auth.data.session) { navigate("host.html"); return; } user = auth.data.session.user;
     var last = Number(window.localStorage.getItem(activityKey));
     if (last && Date.now() - last > 15 * 60 * 1000) { await signOut(true); return; }
+    window.StoryBridge.updateConnectionStatus(true);
     touch();
-    client.auth.onAuthStateChange(function (_event, session) { if (!session || session.user.id !== user.id) navigate("host.html"); });
+    client.auth.onAuthStateChange(function (_event, session) {
+      window.StoryBridge.updateConnectionStatus(Boolean(session && session.user.id === user.id));
+      if (!session || session.user.id !== user.id) navigate("host.html");
+    });
     document.addEventListener("pointerdown", touch, { passive: true }); document.addEventListener("keydown", touch);
     $("draw-create").disabled = false;
     $("draw-recover").classList.toggle("hidden", !window.localStorage.getItem(draftKey));

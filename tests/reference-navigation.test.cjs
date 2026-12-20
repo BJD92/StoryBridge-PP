@@ -122,8 +122,8 @@ test("reference pages return to their source and reject unknown destinations", (
     const links = [{}, {}];
     const studio = { classList: { add(name) { this.added = name; } } };
     const guides = [
-      { href: "https://example.test/game-player-help.html?v=all-modes1" },
-      { href: "https://example.test/draw-player-help.html?v=all-modes1" }
+      { href: "https://example.test/game-player-help.html?v=master-names1" },
+      { href: "https://example.test/draw-player-help.html?v=master-names1" }
     ];
     const classes = [];
     const document = {
@@ -142,11 +142,14 @@ test("reference pages return to their source and reject unknown destinations", (
   }
   assert.equal(run("?from=player", false).links[0].href, "story.html");
   assert.equal(run("?from=game-studio", false).links[0].href, "game-host.html");
+  assert.equal(run("?from=game-studio", false).links[0].textContent, "← Back to Game Master Studio");
   assert.equal(run("?from=game-player", false).links[0].href, "game-player.html");
   assert.equal(run("?from=draw-studio", false).links[0].href, "draw-host.html");
+  assert.equal(run("?from=draw-studio", false).links[0].textContent, "Back to Draw Master Studio");
   assert.equal(run("?from=draw-player", false).links[0].href, "draw-player.html");
   const embedded = run("?from=studio&embedded=1", true);
   assert.equal(embedded.links[1].href, "host.html");
+  assert.equal(embedded.links[1].textContent, "← Back to Story Master Studio");
   assert.equal(embedded.studio.classList.added, "hidden");
   assert.deepEqual(embedded.classes, ["reference-embedded"]);
   for (const source of ["studio", "game-studio", "draw-studio", "player", "game-player", "draw-player"]) {
@@ -156,7 +159,7 @@ test("reference pages return to their source and reject unknown destinations", (
       const url = new URL(link.href);
       assert.equal(url.searchParams.get("from"), source);
       assert.equal(url.searchParams.get("embedded"), "1");
-      assert.equal(url.searchParams.get("v"), "all-modes1");
+      assert.equal(url.searchParams.get("v"), "master-names1");
     }
   }
   assert.equal(run("?mode=game", false).studio.href, "game-host.html");
@@ -172,10 +175,10 @@ test("reference pages return to their source and reject unknown destinations", (
 test("the game player opens a dedicated rules guide in the reference dialog", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "game-player.html"), "utf8");
   const guide = fs.readFileSync(path.join(__dirname, "..", "game-player-help.html"), "utf8");
-  assert.match(html, /href="game-player-help\.html\?from=game-player&amp;v=all-modes1" data-reference-title="How to Play: Game Mode"/);
+  assert.match(html, /href="game-player-help\.html\?from=game-player&amp;v=master-names1" data-reference-title="How to Play: Game Master"/);
   const header = html.slice(html.indexOf('<header class="topbar">'), html.indexOf('<dialog class="reference-dialog"'));
-  assert.ok(header.indexOf('id="game-narration"') < header.indexOf('data-reference-title="How to Play: Game Mode"'));
-  assert.ok(header.indexOf('data-reference-title="How to Play: Game Mode"') < header.indexOf('href="story.html?join=1"'));
+  assert.ok(header.indexOf('id="game-narration"') < header.indexOf('data-reference-title="How to Play: Game Master"'));
+  assert.ok(header.indexOf('data-reference-title="How to Play: Game Master"') < header.indexOf('href="story.html?join=1"'));
   assert.match(html, /js\/reference-viewer\.js\?v=2/);
   assert.match(html, /id="reference-dialog"/);
   assert.match(guide, /Roll the dice/);
@@ -197,7 +200,7 @@ test("language and device help opens from each requested page without leaving it
 
 test("the home page opens How to Play in the existing reference panel", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  assert.match(html, /href="how-to-play\.html\?from=home&amp;v=all-modes1" data-reference-title="How to Play"/);
+  assert.match(html, /href="how-to-play\.html\?from=home&amp;v=master-names1" data-reference-title="How to Play"/);
   assert.match(html, /js\/reference-viewer\.js\?v=2/);
   assert.match(html, /id="reference-dialog"/);
 });
@@ -205,7 +208,7 @@ test("the home page opens How to Play in the existing reference panel", () => {
 test("studio guides select their own mode and the home guide remains combined", () => {
   for (const [page, source, mode] of [["host.html", "studio", "story"], ["game-host.html", "game-studio", "game"], ["story.html", "player", "story"]]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
-    assert.ok(html.includes(`href="how-to-play.html?from=${source}&amp;mode=${mode}&amp;v=all-modes1"`), page);
+    assert.ok(html.includes(`href="how-to-play.html?from=${source}&amp;mode=${mode}&amp;v=master-names1"`), page);
   }
   function selectedMode(query) {
     const root = { dataset: {} };

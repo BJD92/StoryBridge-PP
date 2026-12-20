@@ -172,20 +172,20 @@
     var count = chapterCount(story);
     var chapter = Math.max(0, Math.min(count - 1, Number(story.chapter) || 0));
     if (!story.started) return "Start the timer to begin this story moment.";
-    if (story.host_away) return "Your Game Master has stepped away. Choices unlock when they come back.";
-    if (!story.discussion_complete) return "Discuss this story moment together. Your Game Master will continue when you're ready.";
+    if (story.host_away) return "Your Story Master has stepped away. Choices unlock when they come back.";
+    if (!story.discussion_complete) return "Discuss this story moment together. Your Story Master will continue when you're ready.";
     if (chapter === count - 1) return "Enjoy this final story moment. Players can finish when they are ready.";
     if (story.is_my_turn === false) {
       return "It's " + (story.active_turn_label || ("Player " + (activeTurnSlot(story) + 1))) +
         "'s turn to choose. Enjoy the story together!";
     }
     if (hasPendingChallenge(story)) return "Solve the chapter challenge before choosing what happens next.";
-    if (story.choice_override) return "Your Game Master unlocked this choice. Choose how the adventure continues.";
+    if (story.choice_override) return "Your Story Master unlocked this choice. Choose how the adventure continues.";
     var remaining = secondsUntilNextChoice(story);
     if (remaining > 0) {
       if (story.paused) return "The timer is paused. Resume it to continue this moment; the choices unlock in " + formatTime(remaining) + ".";
       return "Discuss the choices with the table before they unlock (" + formatTime(remaining) +
-        " left). Your Game Master can unlock them early if the conversation finishes sooner.";
+        " left). Your Story Master can unlock them early if the conversation finishes sooner.";
     }
     return "Ready for the next choice? " + (isDiceChapter(story) ? "Roll the dice to see what happens next." : "Choose how the adventure continues.");
   }
@@ -459,7 +459,7 @@
     if (!value) return null;
     var player = JSON.parse(value);
     if (!player || !["story", "game", "draw"].includes(player.mode) || !/^[a-f0-9]{64}$/i.test(player.token)) {
-      throw new Error("The saved player session is invalid. Ask your Game Master for a new code.");
+      throw new Error("The saved player session is invalid. Ask your host for a new code.");
     }
     return player;
   }
@@ -634,7 +634,22 @@
     });
   }
 
+  function updateConnectionStatus(authenticated) {
+    var indicator = document.getElementById("host-connection-status");
+    if (!indicator) return;
+    indicator.hidden = !authenticated;
+    if (!authenticated) return;
+    var secure = window.location.protocol === "https:" && window.isSecureContext === true;
+    indicator.querySelector("[data-connection-icon]").textContent = secure ? "\uD83D\uDD12" : "\uD83D\uDD13";
+    indicator.querySelector("[data-connection-label]").textContent = secure ? "Secure Connection" : "Unsecure Connection";
+    indicator.dataset.secure = String(secure);
+    indicator.title = secure ?
+      "This page uses HTTPS and the browser reports a secure context. This is not an app security audit or a backend login check." :
+      "This page does not have a verified HTTPS secure context. Use the HTTPS site before sharing private information.";
+  }
+
   window.StoryBridge = {
+    updateConnectionStatus: updateConnectionStatus,
     chapterNames: chapterNames,
     chapterCount: chapterCount,
     chapterName: chapterName,

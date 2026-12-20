@@ -4,35 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171433">
-  <title>StoryBridge - Game Master Board Studio</title>
+  <title>StoryBridge - Game Master Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=small-screen1">
+  <link rel="stylesheet" href="styles.css?v=master-names1">
   <link rel="stylesheet" href="device-guard.css?v=2">
   <script src="js/device-guard.js?v=3" defer></script>
   <link rel="stylesheet" href="game-player.css?v=adventure3">
-  <link rel="stylesheet" href="game-host.css?v=presentation1">
+  <link rel="stylesheet" href="game-host.css?v=master-names1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
-  <script src="js/common.js?v=draw1" defer></script>
+  <script src="js/common.js?v=master-names1" defer></script>
   <script src="js/game-board.js?v=adventure3" defer></script>
-  <script src="js/game-host.js?v=adventure2" defer></script>
+  <script src="js/game-host.js?v=master-names1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar game-host-header">
     <div class="header-identity">
-      <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>StoryBridge Studio · Game Mode</small></span></a>
+      <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>Game Master Studio</small></span></a>
       <div class="header-info">
         <p><span aria-hidden="true">👥</span> 2–10 players · Game Masters 18+</p>
         <p>Age guide: Children 5–15 · Adults 16+</p>
       </div>
     </div>
     <div class="top-actions">
-      <span class="secure-chip"><span aria-hidden="true">🔒</span> Game Master Portal</span>
-      <a class="button button-outline" href="how-to-play.html?from=game-studio&amp;mode=game&amp;v=all-modes1" data-reference-title="How to Play: Game Mode">How to play</a>
+      <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
+      <a class="button button-outline" href="how-to-play.html?from=game-studio&amp;mode=game&amp;v=master-names1" data-reference-title="How to Play: Game Master">How to play</a>
       <button class="button button-outline" id="game-reset-fields" type="button" aria-label="Clear game text fields" title="Clear the game concept and player names">Reset</button>
-      <button class="button button-outline" id="game-return-modes" type="button" aria-label="Return to game mode selection">Game Mode</button>
+      <button class="button button-outline" id="game-return-modes" type="button" aria-label="Return to mode selection">Mode selection</button>
       <a class="button button-outline" href="language-device-help.html?from=game-studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
       <section class="service-status" aria-label="Service status">
         <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>
@@ -126,7 +126,7 @@
         </div>
         <p class="play-flow">Preview the board before starting. During play, follow each turn and help your players with challenges.</p>
         <section class="stage-card game-stage-card" aria-labelledby="game-management-title">
-          <span class="stage-chapter">GAME MODE</span>
+          <span class="stage-chapter">GAME MASTER</span>
           <strong class="stage-title" id="game-management-title">Your game</strong>
           <p class="stage-detail" id="game-management-status"></p>
           <p id="game-management-settings" class="tiny-note"></p>

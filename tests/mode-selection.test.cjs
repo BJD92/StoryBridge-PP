@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-test("sign-in offers a mode choice without interrupting an already selected Story Mode", () => {
+test("sign-in offers a mode choice without interrupting an already selected Story Master", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const start = source.indexOf("  var storyModeSelected = false;");
   const end = source.indexOf("  function storyValues(", start);
@@ -17,7 +17,14 @@ test("sign-in offers a mode choice without interrupting an already selected Stor
     });
     return elements.get(id);
   }
-  const context = { $: element };
+  const context = {
+    $: element,
+    window: { location: { protocol: "https:" }, isSecureContext: true },
+    document: { getElementById: element }
+  };
+  element("host-connection-status").dataset = {};
+  element("host-connection-status").querySelector = selector => element(selector);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), context);
   vm.runInNewContext(source.slice(start, end) + `
     this.signIn = () => setAuthenticated(true);
     this.signOut = () => setAuthenticated(false);
@@ -28,6 +35,8 @@ test("sign-in offers a mode choice without interrupting an already selected Stor
   assert.equal(element("studio").hidden, true);
   assert.equal(element("sign-out").hidden, false);
   assert.equal(element("return-modes").hidden, true);
+  assert.equal(element("host-connection-status").hidden, false);
+  assert.equal(element("[data-connection-label]").textContent, "Secure Connection");
   context.chooseStory();
   assert.equal(element("sign-out").hidden, true);
   assert.equal(element("return-modes").hidden, false);
@@ -35,12 +44,39 @@ test("sign-in offers a mode choice without interrupting an already selected Stor
   assert.equal(element("mode-chooser").hidden, true);
   assert.equal(element("studio").hidden, false);
   context.signOut();
+  assert.equal(element("host-connection-status").hidden, true);
   context.signIn();
   assert.equal(element("mode-chooser").hidden, false);
   assert.equal(element("studio").hidden, true);
   const html = fs.readFileSync(path.join(__dirname, "..", "host.html"), "utf8");
   assert.match(html, /id="choose-story-mode"/);
-  assert.match(html, /href="game-host\.html">Game Mode<\/a>/);
+  assert.match(html, /href="game-host\.html">Game Master<\/a>/);
+});
+
+test("connection status requires HTTPS and a secure context, including on local HTTP", () => {
+  for (const [protocol, isSecureContext, secure] of [
+    ["https:", true, true],
+    ["http:", false, false],
+    ["http:", true, false],
+    ["https:", false, false],
+    ["https:", undefined, false]
+  ]) {
+    const icon = {}, label = {};
+    const indicator = { hidden: true, dataset: {},
+      querySelector: selector => selector === "[data-connection-icon]" ? icon : label };
+    const context = {
+      window: { location: { protocol }, isSecureContext },
+      document: { getElementById: () => indicator }
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), context);
+    context.window.StoryBridge.updateConnectionStatus(true);
+    assert.equal(indicator.hidden, false);
+    assert.equal(label.textContent, secure ? "Secure Connection" : "Unsecure Connection");
+    assert.equal(icon.textContent, secure ? "\uD83D\uDD12" : "\uD83D\uDD13");
+    assert.equal(indicator.dataset.secure, String(secure));
+    context.window.StoryBridge.updateConnectionStatus(false);
+    assert.equal(indicator.hidden, true);
+  }
 });
 
 test("active-session lookup uses only the requested mode and reads every page", async () => {
@@ -78,7 +114,7 @@ test("active-session lookup uses only the requested mode and reads every page", 
   await assert.rejects(() => window.StoryBridge.activeModeSessions(failing, "story", "owner"), /Database unavailable/);
 });
 
-test("active Story Mode adventures show the first chapter title without player names or descriptions", async () => {
+test("active Story Master adventures show the first chapter title without player names or descriptions", async () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const common = fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8");
   const start = source.indexOf("  function sessionStatusText(row)");

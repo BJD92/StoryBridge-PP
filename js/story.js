@@ -148,8 +148,8 @@
     var inUse = /link already in use/i.test(message);
     showMessage(inUse ? "This player is already connected." : "Your connection has ended.",
       inUse ?
-        "Ask your Game Master to release the connection, or wait two minutes after the other device disconnects." :
-        "Your progress is saved. Tap Rejoin to carry on. If another device is using your player, ask your Game Master for help.");
+        "Ask your Story Master to release the connection, or wait two minutes after the other device disconnects." :
+        "Your progress is saved. Tap Rejoin to carry on. If another device is using your player, ask your Story Master for help.");
     $("retry-connection").classList.remove("hidden");
     return true;
   }
@@ -252,7 +252,7 @@
       "Your next story moment and its illustration are being created. It may take a little while." :
       timerAtZeroSync ? "Checking the adventure timer..." :
       story.image_safety_paused ?
-        "Oops! The AI safety check couldn't paint a picture for that idea, so the timer is paused. Ask your Game Master to reword the story a little, then resume and try again." :
+        "Oops! The AI safety check couldn't paint a picture for that idea, so the timer is paused. Ask your Story Master to reword the story a little, then resume and try again." :
       window.StoryBridge.choiceGateMessage(story);
     var canChoose = window.StoryBridge.canChoose(story);
     var showChoices = window.StoryBridge.choicesVisible(story);
@@ -328,7 +328,7 @@
     }
     $("retry-teamwork-clue").classList.toggle("hidden", !isTeamwork || !teamworkClueError);
     if (challenge && challenge.status === "skipped") {
-      $("child-challenge-question").textContent = "Your Game Master skipped this challenge.";
+      $("child-challenge-question").textContent = "Your Story Master skipped this challenge.";
       $("child-challenge-status").textContent = "Continue the story when the choice is ready.";
       return;
     }
@@ -336,7 +336,7 @@
       $("child-challenge-question").textContent = challenge.status === "failed" ?
         "This challenge couldn't be created." : "Your story challenge is being created...";
       $("child-challenge-status").textContent = challenge.status === "failed" || challengeGenerationErrorId === challenge.id ?
-        "Ask your Game Master to generate a replacement or skip it. The timer is paused." :
+        "Ask your Story Master to generate a replacement or skip it. The timer is paused." :
         "The timer is paused while you wait.";
       return;
     }
@@ -344,7 +344,7 @@
         !Array.isArray(challenge.options) || challenge.options.length !== 3 ||
         challenge.options.some(function (option) { return typeof option !== "string"; })) {
       $("child-challenge-question").textContent = "This challenge couldn't be displayed.";
-      $("child-challenge-status").textContent = "Ask your Game Master for help.";
+      $("child-challenge-status").textContent = "Ask your Story Master for help.";
       return;
     }
     if (challengeFeedbackId !== challenge.id) {
@@ -357,7 +357,7 @@
         challenge.english && challenge.english.question, story.story_language);
     }
     $("child-challenge-status").textContent = story.challenge_solved ?
-      (story.choice_override ? "Challenge solved! Your Game Master unlocked the timer." :
+      (story.choice_override ? "Challenge solved! Your Story Master unlocked the timer." :
         "Challenge solved! The story choice still follows the adventure timer.") :
       story.is_my_turn === false ?
         "It's " + (story.active_turn_label || "another player") + "'s turn to answer." :
@@ -401,7 +401,7 @@
       teamworkClueNumber = result.data.number;
     } catch (error) {
       if (story && story.challenge && story.challenge.id === challengeId) {
-        teamworkClueError = "Couldn't load your clue. Retry or ask your Game Master to skip the challenge.";
+        teamworkClueError = "Couldn't load your clue. Retry or ask your Story Master to skip the challenge.";
       }
     } finally {
       if (teamworkClueId === challengeId) {
@@ -483,13 +483,13 @@
         (adultAudience ? "You're ready." : "You're ready!") :
         (adultAudience ? "Ready when you are" : "Let's get everyone ready!");
       $("start-instructions").textContent = story.participant_ready ?
-        "Your Game Master will start the shared adventure. Hang tight!" :
-        "Mark yourself ready. Your Game Master will start the shared adventure.";
+        "Your Story Master will start the shared adventure. Hang tight!" :
+        "Mark yourself ready. Your Story Master will start the shared adventure.";
       $("child-start").textContent = adultAudience ?
         (story.participant_ready ? "Ready ✓" : "I'm Ready") :
         (story.participant_ready ? "✓  You're Ready!" : "✨  I'm Ready!  ✨");
       $("start-note").textContent = story.participant_ready ?
-        "Waiting for the Game Master to start" : "Let the Game Master know you're ready";
+        "Waiting for the Story Master to start" : "Let the Story Master know you're ready";
     } else {
       $("start-title").textContent = adultAudience ? "Ready to begin?" : "Ready to step inside?";
       $("start-instructions").textContent = adultAudience ?
@@ -539,7 +539,7 @@
       $("read-aloud").textContent = adultAudience ? "🔊  Read aloud" : "🔊  Read to me";
     }
     $("child-pause").textContent = story.ended ?
-      (story.ended_by_parent ? "Ended by Game Master" : "✓  Complete") :
+      (story.ended_by_parent ? "Ended by Story Master" : "✓  Complete") :
       story.paused ? (story.started ? "▶  Resume" : "▶  Start") :
       "Ⅱ  Pause";
     $("child-pause").disabled = Boolean(story.ended || story.remaining_seconds <= 0 || busy || timerAtZeroSync);
@@ -587,7 +587,7 @@
       title.textContent = story.ended_by_parent ? "Adventure ended" : "Quest complete!";
       var text = document.createElement("p");
       text.textContent = finishError || (story.ended_by_parent ?
-        "Your Game Master ended this adventure. Ask them to start a new one when you're ready." :
+        "Your Story Master ended this adventure. Ask them to start a new one when you're ready." :
         Number(story.participant_count) > 1 ?
           "You shaped the adventure together. What a journey you created." :
           "You shaped the adventure, " + story.hero + ". What a journey you created together.");
@@ -671,7 +671,7 @@
         showConnectionLost();
         return false;
       }
-      showMessage("This adventure isn't available.", "Ask your Game Master for a new player code.");
+      showMessage("This adventure isn't available.", "Ask your Story Master for a new player code.");
       return false;
     }
     if (result.data) {
@@ -1169,7 +1169,7 @@
       if (story.id === sessionId && Number(story.chapter) > previousChapter) {
         window.StoryBridge.toast("The adventure has moved on to the next story moment.");
       } else {
-        window.StoryBridge.toast(message + " Ask your Game Master for help if needed.");
+        window.StoryBridge.toast(message + " Ask your Story Master for help if needed.");
       }
       return;
     }
@@ -1719,8 +1719,8 @@
       if (result.error) throw result.error;
       if (!result.data || result.data.status === "invalid") {
         $("join-message").textContent = legacyJoin ?
-          "This Story code isn't available. Game Mode joining is not available yet." :
-          "This code isn't available. Check it or ask your Game Master for a new one.";
+          "This Story code isn't available. Game Master joining is not available yet." :
+          "This code isn't available. Check it or ask your host for a new one.";
         return;
       }
       if (result.data.status === "busy") {
@@ -1728,7 +1728,7 @@
         return;
       }
       if (result.data.status === "ambiguous") {
-        $("join-message").textContent = "This code matches more than one adventure. Ask your Game Master for a new code.";
+        $("join-message").textContent = "This code matches more than one adventure. Ask your host for a new code.";
         return;
       }
       if (result.data.status !== "ok") throw new Error("Invalid join response");
@@ -1739,7 +1739,7 @@
       var joinedPage = joinedMode === "game" ? "game-player.html" : joinedMode === "draw" ? "draw-player.html" : "story.html";
       window.location.assign(new URL(joinedPage, window.location.href).href);
     } catch (error) {
-      $("join-message").textContent = "Couldn't finish joining. Check your connection and browser storage; the code may have been used, so ask your Game Master for a new one if needed.";
+      $("join-message").textContent = "Couldn't finish joining. Check your connection and browser storage; the code may have been used, so ask your host for a new one if needed.";
     } finally {
       $("join-submit").disabled = false;
     }
@@ -1752,7 +1752,7 @@
       var savedPage = saved.mode === "game" ? "game-player.html" : saved.mode === "draw" ? "draw-player.html" : "story.html";
       window.location.assign(new URL(savedPage, window.location.href).href);
     } catch (error) {
-      $("join-message").textContent = "Couldn't open the saved adventure. Ask your Game Master for a new code.";
+      $("join-message").textContent = "Couldn't open the saved adventure. Ask your host for a new code.";
     }
   });
   $("retry-connection").addEventListener("click", function () {
@@ -1786,8 +1786,8 @@
     token = !rejectedLink && activePlayer && activePlayer.mode === "story" ? activePlayer.token : "";
     if (!token || !/^[a-f0-9]{64}$/i.test(token)) {
       showMessage("Ready for an adventure?", rejectedLink ?
-        "Private links are no longer supported. Ask your Game Master for a player code." :
-        "Ask your Game Master for your private player code.");
+        "Private links are no longer supported. Ask your host for a player code." :
+        "Ask your host for your private player code.");
       $("join-form").classList.remove("hidden");
       $("resume-adventure").classList.toggle("hidden", !window.StoryBridge.readCodePlayer(false));
       var hostCode = window.sessionStorage.getItem("storybridge.host-join-code");

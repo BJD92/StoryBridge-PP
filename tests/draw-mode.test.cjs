@@ -603,7 +603,7 @@ test("drawing action messages and failures appear under the controls, while setu
   assert.equal(nodes["draw-action-message"].textContent,"");
 });
 
-test("Draw player fields keep names and the Game Master choice under Player 1 when the count changes",()=>{
+test("Draw player fields keep names and the Draw Master choice under Player 1 when the count changes",()=>{
   function node(tag) {
     return {tag,children:[],value:"",append(...children){this.children.push(...children);},
       appendChild(child){this.children.push(child);},replaceChildren(){this.children=[];},
@@ -624,7 +624,7 @@ test("Draw player fields keep names and the Game Master choice under Player 1 wh
   assert.equal(fields.children.length,2);
   assert.equal(fields.children[0].children[1].className,"game-host-player-choice");
   assert.equal(fields.children[0].children[1].children[0].id,"draw-host-playing");
-  assert.equal(fields.children[0].children[1].children[1].text,"Player 1 is the Game Master and will play too");
+  assert.equal(fields.children[0].children[1].children[1].text,"Player 1 is the Draw Master and will play too");
   find("draw-name-0").value="River";find("draw-name-1").value="Sky";find("draw-host-playing").checked=true;
   count.value="10";context.playerFields();
   assert.equal(fields.querySelectorAll('input[type="text"]').length,10);

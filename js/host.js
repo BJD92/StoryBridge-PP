@@ -648,6 +648,7 @@
   var storyModeSelected = false;
 
   function setAuthenticated(isAuthenticated) {
+    window.StoryBridge.updateConnectionStatus(isAuthenticated);
     if (!isAuthenticated) storyModeSelected = false;
     $("auth-card").classList.toggle("hidden", isAuthenticated);
     $("mode-chooser").classList.toggle("hidden", !isAuthenticated || storyModeSelected);
@@ -853,7 +854,7 @@
       var failed = challenge.status === "failed";
       var skipped = challenge.status === "skipped";
       $("preview-challenge-question").textContent = validChallenge ? challenge.question :
-        skipped ? "The Game Master skipped this challenge." :
+        skipped ? "The Story Master skipped this challenge." :
         generating ? "Preparing a story-inspired challenge..." :
         failed ? "The AI challenge couldn't be generated." : "This challenge couldn't be displayed.";
       if (validChallenge && window.StoryBridge.isBilingualLanguage(story.story_language)) {
@@ -1129,7 +1130,7 @@
     }
     var waitingForReady = !currentSession.started && !allReady;
     $("toggle-timer").textContent = currentSession.ended ?
-      (currentSession.ended_by_parent ? "Ended by Game Master" : "Adventure complete") :
+      (currentSession.ended_by_parent ? "Ended by Story Master" : "Adventure complete") :
       currentSession.remaining_seconds <= 0 ? "Timer finished" :
       waitingForReady ? "Waiting for everyone" :
       currentSession.paused ? (currentSession.started ? "Resume timer" : "Start timer") :
@@ -1356,7 +1357,7 @@
       Number(story.chapter) < window.StoryBridge.chapterCount(story) - 1 ?
       " · " + participantNameForSlot(window.StoryBridge.activeTurnSlot(story)) + "'s turn" : "";
     $("session-status").textContent = (story.ended ?
-      (story.ended_by_parent ? "Ended by Game Master" : "Adventure complete") :
+      (story.ended_by_parent ? "Ended by Story Master" : "Adventure complete") :
       story.character_setup && !story.generated_story ? "Waiting for characters" :
       story.remaining_seconds <= 0 ? "Waiting for players to finish" :
       story.image_safety_paused ? "Paused: picture blocked by safety check" :
@@ -2072,7 +2073,7 @@
         throw new Error("The current adventure could not be verified. Refresh and try again.");
       }
       if (sessions.length && !window.confirm("Returning to game mode selection will end all " + sessions.length +
-          " active Story Mode adventure(s) for every player. Continue?")) return;
+          " active Story Master adventure(s) for every player. Continue?")) return;
       if (currentSession && sessions.some(function (session) { return session.id === currentSession.id; })) {
         var id = currentSession.id;
         endingSession = false;
@@ -2095,7 +2096,7 @@
         if (cleanupNote) throw new Error(cleanupNote.trim());
       }
       if ((await window.StoryBridge.activeModeSessions(client, "story", user.id)).length) {
-        throw new Error("Another Story Mode adventure is active. Check it and try again.");
+        throw new Error("Another Story Master adventure is active. Check it and try again.");
       }
       storyModeSelected = false;
       setAuthenticated(true);
@@ -2227,7 +2228,7 @@
       if (authMode === "sign-up") {
         var dateOfBirth = $("date-of-birth").value;
         if (!isValidBirthDate(dateOfBirth)) throw new Error("Please enter your date of birth.");
-        if (!isAdult(dateOfBirth)) throw new Error("Game Masters must be 18 or older to create an account.");
+        if (!isAdult(dateOfBirth)) throw new Error("Hosts must be 18 or older to create an account.");
         metadata.date_of_birth = dateOfBirth;
       }
       if (authMode === "sign-up" && mobileNumber) {
@@ -2327,7 +2328,7 @@
       $(id).disabled = !signingUp;
     });
     $("sign-in").textContent = signingUp ? "Create account" : "Sign in";
-    $("auth-switch").textContent = signingUp ? "Already have an account? Sign in" : "Create a Game Master account";
+    $("auth-switch").textContent = signingUp ? "Already have an account? Sign in" : "Create a Host account";
     setMessage("auth-message", "");
   }
 

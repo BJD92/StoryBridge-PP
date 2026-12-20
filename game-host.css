@@ -7,7 +7,6 @@
 .game-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .game-confirm-actions .button { min-height: 44px; }
 @media (max-width: 1100px) {
-  .game-host-header .secure-chip { display: none; }
   .game-host-header .top-actions { gap: 8px; }
 }
 .game-heading { margin-bottom: 16px; }

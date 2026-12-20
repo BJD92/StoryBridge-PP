@@ -85,7 +85,6 @@
   #draw-player-fields .field-label { font-size: 13px; }
 }
 @media (max-width: 1100px) {
-  .draw-host-page .topbar .secure-chip { display: none; }
   .draw-host-page .top-actions { gap: 8px; }
 }
 @media (max-width: 900px) and (max-height: 450px) {

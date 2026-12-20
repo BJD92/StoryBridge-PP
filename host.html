@@ -4,34 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171433">
-  <title>StoryBridge Studio - Game Master Portal</title>
+  <title>StoryBridge - Host Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=small-screen1">
+  <link rel="stylesheet" href="styles.css?v=master-names1">
   <link rel="stylesheet" href="device-guard.css?v=2">
   <script src="js/device-guard.js?v=3" defer></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
-  <script src="js/common.js?v=draw1" defer></script>
+  <script src="js/common.js?v=master-names1" defer></script>
   <script src="js/site-reviews.js?v=5" defer></script>
-  <script src="js/host.js?v=signup-education1" defer></script>
+  <script src="js/host.js?v=master-names1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
     <div class="header-identity">
       <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>StoryBridge Studio · Where Stories Connect</small></span></a>
       <div class="header-info">
-        <p><span aria-hidden="true">👥</span> 1–10 players · Game Masters 18+</p>
+        <p><span aria-hidden="true">👥</span> 1–10 players · Hosts 18+</p>
         <p>Age guide: Children 5–15 · Adults 16+</p>
       </div>
     </div>
     <div class="top-actions">
-      <span class="secure-chip"><span aria-hidden="true">🔒</span> Game Master Portal</span>
-      <a class="button button-outline" href="how-to-play.html?from=studio&amp;mode=story&amp;v=all-modes1" data-reference-title="How to Play: Story Mode">How to play</a>
+      <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
+      <a class="button button-outline" href="how-to-play.html?from=studio&amp;mode=story&amp;v=master-names1" data-reference-title="How to Play: Story Master">How to play</a>
       <button class="button button-outline hidden" id="reset-fields" type="button" aria-label="Clear story text fields" title="Clear the Story Concept and player names">Reset</button>
       <button class="button button-outline hidden" id="sign-out" type="button">Sign out</button>
-      <button class="button button-outline hidden" id="return-modes" type="button" aria-label="Return to game mode selection">Game Mode</button>
+      <button class="button button-outline hidden" id="return-modes" type="button" aria-label="Return to mode selection">Mode selection</button>
       <a class="button button-outline" href="language-device-help.html?from=studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
       <section class="service-status" aria-label="Service status">
         <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>
@@ -49,7 +49,7 @@
   </header>
 
   <dialog class="reference-dialog" id="reference-dialog" aria-labelledby="reference-title">
-    <header class="reference-header"><h2 id="reference-title"></h2><button class="button button-outline" id="reference-back" type="button">← Back to Game Master Studio</button></header>
+    <header class="reference-header"><h2 id="reference-title"></h2><button class="button button-outline" id="reference-back" type="button">← Back to Story Master Studio</button></header>
     <iframe id="reference-frame" title="Reference page"></iframe>
   </dialog>
 
@@ -67,7 +67,7 @@
   <main class="page-main">
     <section class="auth-card" id="auth-card" aria-labelledby="auth-title">
       <div class="auth-icon" aria-hidden="true">🗝️</div>
-      <p class="eyebrow">Game Master access</p>
+      <p class="eyebrow">Host access</p>
       <h1 id="auth-title">Welcome to the StoryBridge Studio.</h1>
       <p class="lead" id="auth-description">Sign in to build and run your private collaborative adventures.</p>
       <p class="tiny-note" id="auth-player-limit" style="margin:14px 0 22px">👥 Play solo, or host a multiplayer adventure with 2 to 10 players.</p>
@@ -77,7 +77,7 @@
           <input id="first-name" name="first-name" type="text" autocomplete="given-name" maxlength="100" required disabled>
           <label class="field-label" for="last-name">Last name</label>
           <input id="last-name" name="last-name" type="text" autocomplete="family-name" maxlength="100" required disabled>
-          <label class="field-label" for="date-of-birth">Date of birth <small>Game Masters must be 18 or older</small></label>
+          <label class="field-label" for="date-of-birth">Date of birth <small>Hosts must be 18 or older</small></label>
           <input id="date-of-birth" name="date-of-birth" type="date" min="1900-01-01" autocomplete="bday" required disabled>
           <label class="field-label" for="mobile-number">Mobile number <small>Optional · one account per number · include country code, e.g. +64 21 123 4567</small></label>
           <input id="mobile-number" name="mobile-number" type="tel" autocomplete="tel" maxlength="32" disabled>
@@ -91,18 +91,18 @@
         <button class="button button-primary button-wide" id="sign-in" type="submit" disabled>Sign in</button>
         <p class="tiny-note" id="auth-script-status">Secure account access is loading. If this message stays visible, refresh later or contact the site owner.</p>
       </form>
-      <button class="button button-outline button-wide auth-switch" id="auth-switch" type="button" disabled>Create a Game Master account</button>
+      <button class="button button-outline button-wide auth-switch" id="auth-switch" type="button" disabled>Create a Host account</button>
       <p class="tiny-note">Players join with private codes or links—no player accounts needed. <a href="terms.html?v=2026-12-20.2&amp;from=studio" data-reference-title="Terms and Privacy">Terms &amp; Privacy</a></p>
       <a class="button button-outline button-wide auth-switch" href="index.html">Back to main screen</a>
     </section>
 
     <section class="auth-card hidden" id="mode-chooser" aria-labelledby="mode-title">
-      <p class="eyebrow">Game Master Studio</p>
+      <p class="eyebrow">Host Studio</p>
       <h1 id="mode-title">Choose your adventure</h1>
       <p class="lead">Pick the way your group would like to play.</p>
-      <button class="button button-primary button-wide auth-switch" id="choose-story-mode" type="button">Story Mode</button>
-      <a class="button button-outline button-wide auth-switch" href="game-host.html">Game Mode</a>
-      <a class="button button-outline button-wide auth-switch" href="draw-host.html">Draw Mode</a>
+      <button class="button button-primary button-wide auth-switch" id="choose-story-mode" type="button">Story Master</button>
+      <a class="button button-outline button-wide auth-switch" href="game-host.html">Game Master</a>
+      <a class="button button-outline button-wide auth-switch" href="draw-host.html">Draw Master</a>
     </section>
 
     <section id="studio" class="hidden">
@@ -120,7 +120,7 @@
       </section>
       <div class="studio-workspace" id="studio-workspace">
         <details class="panel studio-form studio-settings" id="studio-settings" open>
-          <summary><span>Game Master Studio</span><small>Adventure settings</small></summary>
+          <summary><span>Story Master Studio</span><small>Adventure settings</small></summary>
           <form id="adventure-form">
             <h2 class="setup-step-heading">1. Choose your audience</h2>
             <p class="setup-step-note">Choose who the story is for, its difficulty and its language.</p>
@@ -155,7 +155,7 @@
             <h2 class="setup-step-heading">2. Add your players</h2>
             <p class="setup-step-note">Choose who creates the characters, then confirm who is playing.</p>
             <div class="field">
-              <label class="field-label" for="character-setup">Character creation<small>Use names and appearances entered by the Game Master, or let players create characters. If players create them, the opening is generated after everyone saves.</small></label>
+              <label class="field-label" for="character-setup">Character creation<small>Use names and appearances entered by the Story Master, or let players create characters. If players create them, the opening is generated after everyone saves.</small></label>
               <select id="character-setup">
                 <option value="no">Use player details</option>
                 <option value="yes">Players create characters</option>
@@ -197,7 +197,7 @@
               <label class="field-label" for="concept">What's the adventure about?<small>One sentence is plenty</small></label>
               <textarea id="concept" maxlength="400" required>A tiny dragon has lost the moonstone that lights up the forest.</textarea>
               <p class="tiny-note">Player and character names, character details, story ideas, discussion notes and scenes are sent to OpenAI to create the adventure. Use first names or nicknames; don't include surnames, schools, addresses, contact details, passwords or health information. Sensitive details are not automatically removed. AI usage and image-generation charges apply.</p>
-              <p class="tiny-note">⚠️ Story ideas and generated stories are checked for inappropriate content. Anything flagged is saved, reported to our support team for review, and repeated reports may lead to your Game Master account being suspended.</p>
+              <p class="tiny-note">⚠️ Story ideas and generated stories are checked for inappropriate content. Anything flagged is saved, reported to our support team for review, and repeated reports may lead to your Story Master account being suspended.</p>
             </div>
             <p class="tiny-note" id="story-copyright-disclaimer"><strong>Copyright Disclaimer:</strong> Use original characters and unbranded scenes; famous characters, logos, copied artwork and named-artist imitation may be blocked. AI safety checks and generated content can make mistakes and do not guarantee legal clearance.</p>
             <div class="field"><label class="field-label" for="story-tone">Story Feeling</label>
@@ -232,7 +232,7 @@
                 <input id="dice-count-input" type="number" min="0" step="1" value="0">
               </div>
               <div class="field">
-                <label class="field-label" for="challenge-source">Challenge source<small>AI challenges use the current story scene and may need Game Master review.</small></label>
+                <label class="field-label" for="challenge-source">Challenge source<small>AI challenges use the current story scene and may need Story Master review.</small></label>
                 <select id="challenge-source">
                   <option value="builtin">Built-in puzzles</option>
                   <option value="ai">AI-generated puzzles</option>
@@ -272,7 +272,7 @@
             <div><h2>Active adventure</h2><p class="subcopy">Guide the session and invite your players.</p></div>
           </div>
           <div class="session-controls" id="session-controls">
-            <p class="play-flow">Most chapters: read and discuss → Game Master continues → solve any challenge → player chooses or rolls when unlocked. In the final chapter, finish the discussion, then each player finishes the adventure.</p>
+            <p class="play-flow">Most chapters: read and discuss → Story Master continues → solve any challenge → player chooses or rolls when unlocked. In the final chapter, finish the discussion, then each player finishes the adventure.</p>
             <section class="stage-card" id="stage-card" data-tone="wait" aria-labelledby="stage-title" aria-live="polite">
               <div class="stage-head">
                 <span class="stage-chapter" id="stage-chapter"></span>
@@ -323,11 +323,11 @@
             </div>
             <div class="share-card">
               <strong>Invite your players</strong>
-              <p>Send each player their own private one-use code. Codes follow the active story and close when it ends. Stories expire after two hours without host or player interaction; simply leaving a page open does not keep them active. Story Mode cannot be saved and closed.</p>
+              <p>Send each player their own private one-use code. Codes follow the active story and close when it ends. Stories expire after two hours without host or player interaction; simply leaving a page open does not keep them active. Story Master cannot be saved and closed.</p>
               <div id="participant-links"></div>
             </div>
             <section class="share-card hidden" id="story-twist" aria-labelledby="story-twist-title">
-              <strong id="story-twist-title">Private Game Master surprise</strong>
+              <strong id="story-twist-title">Private Story Master surprise</strong>
               <p>Ask AI for an optional twist. Only an approved twist is sent into the next chapter; players cannot see it beforehand. AI requests incur usage charges.</p>
               <p id="story-twist-candidate"></p>
               <p id="story-twist-applied"></p>

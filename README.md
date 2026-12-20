@@ -21,7 +21,7 @@ official status-provider origins for connections and same-origin reference frame
 Educational forms and backend account/game connections remain blocked.
 
 On screens at least 1024 by 600 CSS pixels with a primary mouse or trackpad,
-supported browsers use a compact 54% presentation at normal browser zoom. This
+supported browsers use a compact 59.4% presentation at normal browser zoom. This
 includes touch-capable laptops when their primary input is a mouse or trackpad.
 Smaller screens and touch-first devices keep their existing controls. Browser zoom
 and text-size controls remain available. Reset browser zoom to 100% to see the

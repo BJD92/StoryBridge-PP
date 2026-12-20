@@ -9,6 +9,8 @@ so existing studio/player URLs and account storage do not change. Existing globa
 brand/home links now open the chooser; the Story sign-in/player Back to main screen
 buttons and reference pages with `from=home` return to the Personal homepage.
 Reference pages also accept `from=welcome` and `from=educational-home`.
+How to Play remains on the Personal homepage and studios, not the shared chooser.
+Educational guidance can be added when that module becomes available.
 The edition cards have equal dimensions, including when stacked on smaller screens,
 with their action buttons aligned at the bottom. Personal and Educational headers
 both offer **Choose experience**; Our Story and Admin Portal remain on the chooser
@@ -17,6 +19,14 @@ Educational also provides the shared **Language & Devices** panel and **Service 
 dialog, moving these into **More** on smaller screens. Its CSP permits only the three
 official status-provider origins for connections and same-origin reference frames;
 Educational forms and backend account/game connections remain blocked.
+
+The shared chooser uses `images/storybridge-experiences.jpg`, blending family
+adventure and collaborative learning. Educational uses `images/storybridge-education.jpg`,
+a connected academy landscape with group learning, books and discovery spaces.
+Both are static decorative backgrounds, with dark overlays for readable headings
+and different crops on smaller screens. Personal keeps its existing landscape.
+The two new JPEGs must be included with `index.html`, `education/index.html` and
+`education-preview.css` when publishing the background update.
 
 Educational Mode opens [`education/index.html`](education/index.html), labelled
 **In Development - Available Soon**. Its host access, school setup and player joining
@@ -29,7 +39,17 @@ For the manual website release, copy `index.html`, `personal.html`,
 `education/index.html`, `education-preview.css`, `host.html`, `story.html`,
 `js/reference-page.js`, `terms.html`, `how-to-play.html`, `language-device-help.html`,
 `game-player-help.html`, `draw-player-help.html` and `js/small-screen.js`, retaining their directories.
-The existing shared styles, images and other scripts are already published.
+The existing shared styles and other scripts are already published; include the
+two new JPEG backgrounds listed above.
+
+Our Story also uses `images/storybridge-our-story.jpg`: an original Vietnam and
+New Zealand landscape with anonymous father/daughter silhouettes joined by a
+glowing storytelling trail. On wider landscape screens it fills the background;
+on smaller or portrait screens it appears above the reading panel so neither
+figure is cropped away. Include `our-story.html`, `styles.css` and this JPEG
+when publishing that update. The article text and navigation remain unchanged.
+The existing device guard still requires tablet-sized windows to be landscape.
+
 There is no database or Edge Function deployment for this release.
 **Do not publish `preview.html`, `education-preview.html` or
 `js/education-preview.mjs` with this coming-soon release.** Their sample workflows

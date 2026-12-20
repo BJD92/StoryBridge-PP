@@ -451,6 +451,20 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 }
 .dark-theme .topbar { background: rgba(22, 20, 55, .91); border-color: #ffffff20; box-shadow: 0 8px 30px #08091f35; }
 .dark-theme .panel { background: linear-gradient(145deg, #25214f, #1d284d); border-color: #ffffff26; }
+body.our-story-home { isolation: isolate; }
+body.our-story-home::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, rgba(12, 10, 38, .4), rgba(12, 10, 38, .12) 75%),
+    url("images/storybridge-our-story.jpg") center / cover no-repeat;
+}
+@media (max-width: 1100px), (max-aspect-ratio: 3/2) {
+  body.our-story-home::before { display: none; }
+  body.our-story-home .story-page::before {
+    content: ""; display: block; flex: 0 0 auto; aspect-ratio: 1983 / 793;
+    margin-bottom: 24px; border-radius: 20px; pointer-events: none;
+    background: url("images/storybridge-our-story.jpg") center / cover no-repeat;
+  }
+}
 .dark-theme .button-primary { background: linear-gradient(130deg, #a855f7, #785cff 58%, #4f86ff); box-shadow: 0 7px 22px #7655ff52; }
 .dark-theme .button-primary:hover:not(:disabled) { background: linear-gradient(130deg, #bd72ff, #8b71ff 58%, #67a1ff); }
 .dark-theme .secure-chip { color: #d9d0ff; background: #332b67; }

@@ -227,13 +227,13 @@ test("language and device help opens from each requested page without leaving it
   }
 });
 
-test("the entry and Personal home open How to Play in the existing reference panel", () => {
-  for (const [page, source] of [["index.html", "welcome"], ["personal.html", "home"]]) {
-    const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
-    assert.ok(html.includes(`href="how-to-play.html?from=${source}&amp;v=master-names1" data-reference-title="How to Play"`));
-    assert.match(html, /js\/reference-viewer\.js\?v=2/);
-    assert.match(html, /id="reference-dialog"/);
-  }
+test("How to Play stays on Personal home rather than the edition chooser", () => {
+  const entry = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const personal = fs.readFileSync(path.join(__dirname, "..", "personal.html"), "utf8");
+  assert.doesNotMatch(entry, /href="how-to-play\.html/);
+  assert.ok(personal.includes('href="how-to-play.html?from=home&amp;v=master-names1" data-reference-title="How to Play"'));
+  assert.match(personal, /js\/reference-viewer\.js\?v=2/);
+  assert.match(personal, /id="reference-dialog"/);
 });
 
 test("public edition entrance preserves Personal access and cannot launch Educational sample workflows", () => {

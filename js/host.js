@@ -650,6 +650,12 @@
   function setAuthenticated(isAuthenticated) {
     window.StoryBridge.updateConnectionStatus(isAuthenticated);
     if (!isAuthenticated) storyModeSelected = false;
+    var howToPlay = $("host-how-to-play");
+    var guideUrl = new URL(howToPlay.href);
+    if (isAuthenticated && storyModeSelected) guideUrl.searchParams.set("mode", "story");
+    else guideUrl.searchParams.delete("mode");
+    howToPlay.href = guideUrl.href;
+    howToPlay.setAttribute("data-reference-title", isAuthenticated && storyModeSelected ? "How to Play: Story Master" : "How to Play");
     $("auth-card").classList.toggle("hidden", isAuthenticated);
     $("mode-chooser").classList.toggle("hidden", !isAuthenticated || storyModeSelected);
     $("studio").classList.toggle("hidden", !isAuthenticated || !storyModeSelected);

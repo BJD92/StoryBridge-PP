@@ -13,24 +13,33 @@ test("sign-in offers a mode choice without interrupting an already selected Stor
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
       hidden: false,
+      setAttribute(name, value) { this[name] = value; },
       classList: { toggle(_name, hidden) { elements.get(id).hidden = hidden; } },
     });
     return elements.get(id);
   }
   const context = {
     $: element,
+    URL,
     window: { location: { protocol: "https:" }, isSecureContext: true },
     document: { getElementById: element }
   };
   element("host-connection-status").dataset = {};
   element("host-connection-status").querySelector = selector => element(selector);
+  const html = fs.readFileSync(path.join(__dirname, "..", "host.html"), "utf8");
+  const guideTag = html.match(/<a\b[^>]*id="host-how-to-play"[^>]*>/)[0];
+  element("host-how-to-play").href = new URL(guideTag.match(/href="([^"]+)"/)[1].replaceAll("&amp;", "&"), "https://example.test/").href;
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), context);
   vm.runInNewContext(source.slice(start, end) + `
     this.signIn = () => setAuthenticated(true);
     this.signOut = () => setAuthenticated(false);
     this.chooseStory = () => { storyModeSelected = true; setAuthenticated(true); };
   `, context);
+  context.signOut();
+  assert.equal(new URL(element("host-how-to-play").href).searchParams.has("mode"), false);
+  assert.equal(element("host-how-to-play")["data-reference-title"], "How to Play");
   context.signIn();
+  assert.equal(new URL(element("host-how-to-play").href).searchParams.has("mode"), false);
   assert.equal(element("mode-chooser").hidden, false);
   assert.equal(element("studio").hidden, true);
   assert.equal(element("sign-out").hidden, false);
@@ -38,17 +47,23 @@ test("sign-in offers a mode choice without interrupting an already selected Stor
   assert.equal(element("host-connection-status").hidden, false);
   assert.equal(element("[data-connection-label]").textContent, "Secure Connection");
   context.chooseStory();
+  assert.equal(new URL(element("host-how-to-play").href).searchParams.get("mode"), "story");
+  assert.equal(element("host-how-to-play")["data-reference-title"], "How to Play: Story Master");
+  assert.equal(new URL(element("host-how-to-play").href).searchParams.get("from"), "studio");
+  assert.equal(new URL(element("host-how-to-play").href).searchParams.get("v"), "master-names1");
   assert.equal(element("sign-out").hidden, true);
   assert.equal(element("return-modes").hidden, false);
   context.signIn();
+  assert.equal(new URL(element("host-how-to-play").href).searchParams.get("mode"), "story");
   assert.equal(element("mode-chooser").hidden, true);
   assert.equal(element("studio").hidden, false);
   context.signOut();
+  assert.equal(new URL(element("host-how-to-play").href).searchParams.has("mode"), false);
+  assert.equal(element("host-how-to-play")["data-reference-title"], "How to Play");
   assert.equal(element("host-connection-status").hidden, true);
   context.signIn();
   assert.equal(element("mode-chooser").hidden, false);
   assert.equal(element("studio").hidden, true);
-  const html = fs.readFileSync(path.join(__dirname, "..", "host.html"), "utf8");
   assert.match(html, /id="choose-story-mode"/);
   assert.match(html, /href="game-host\.html">Game Master<\/a>/);
 });

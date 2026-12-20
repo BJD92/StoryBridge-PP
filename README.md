@@ -20,12 +20,13 @@ dialog, moving these into **More** on smaller screens. Its CSP permits only the 
 official status-provider origins for connections and same-origin reference frames;
 Educational forms and backend account/game connections remain blocked.
 
-On mouse-driven screens at least 1024 by 600 CSS pixels, supported browsers use a
-compact 67% presentation at normal browser zoom. Smaller screens and devices with
-touch input keep the existing readable controls, including hybrid devices. Browser
-zoom and text-size controls remain available. Reset the browser zoom to 100% to
-see the intended compact presentation; older browsers without CSS zoom retain the
-original layout.
+On screens at least 1024 by 600 CSS pixels with a primary mouse or trackpad,
+supported browsers use a compact 54% presentation at normal browser zoom. This
+includes touch-capable laptops when their primary input is a mouse or trackpad.
+Smaller screens and touch-first devices keep their existing controls. Browser zoom
+and text-size controls remain available. Reset browser zoom to 100% to see the
+intended compact presentation; older browsers without CSS zoom retain the original
+layout.
 
 For a manual release of the compact presentation, copy the changed HTML files,
 `styles.css`, `device-guard.css`, `education-preview.css`, `draw-mode.css`,

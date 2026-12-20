@@ -13,12 +13,9 @@
   --button-text-size: 15px;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
-@supports (zoom: .67) {
+@supports (zoom: .54) {
   @media (min-width: 1024px) and (min-height: 600px) and (hover: hover) and (pointer: fine) {
-    :root:not(.embedded-page) { --site-scale: .67; zoom: .67; }
-  }
-  @media (any-pointer: coarse) {
-    :root:not(.embedded-page) { --site-scale: 1; zoom: 1; }
+    :root:not(.embedded-page) { --site-scale: .54; zoom: .54; }
   }
 }
 * { box-sizing: border-box; }

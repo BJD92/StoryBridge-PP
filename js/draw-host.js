@@ -3,6 +3,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var client, user, current = null, busy = false, loading = false, artVersion = "", paletteKey = "", invitationKey = "";
   var codes = {}, draftKey = "storybridge.draw-draft", activityKey = "storybridge.host-last-active", lastWrite = 0, signingOut = false;
+  var drawOptions;
+  var customColours = [], paletteDraft = [];
   var embedded = window.parent !== window && new URLSearchParams(window.location.search).get("embedded") === "1";
   function navigate(page) { (embedded ? window.parent : window).location.assign(page); }
   function message(text) {
@@ -18,6 +20,63 @@
     var result = await client.functions.invoke("draw-ai", { body: body });
     if (result.error) throw new Error(await window.StoryBridge.edgeErrorMessage(result.error));
     return result.data;
+  }
+  function selectTheme(id) {
+    $("draw-theme").value = id;
+    $("draw-concept").readOnly = id !== "custom";
+    if (id !== "custom") $("draw-concept").value = drawOptions.drawingIdea("", id);
+  }
+  function readSceneSettings() {
+    return drawOptions.normaliseDrawSettings({ themeId: $("draw-theme").value, complexity: $("draw-complexity").value,
+      subject: $("draw-subject").value, setting: $("draw-setting").value, mood: $("draw-mood").value,
+      paletteId: $("draw-palette-choice").value, colours: $("draw-palette-choice").value === "custom" ? customColours : [] });
+  }
+  function restoreSceneSettings(value) {
+    var settings = drawOptions.normaliseDrawSettings(value || {});
+    selectTheme(settings.themeId);
+    $("draw-complexity").value = settings.complexity; $("draw-subject").value = settings.subject;
+    $("draw-setting").value = settings.setting; $("draw-mood").value = settings.mood;
+    if (settings.paletteId === "custom") customColours = settings.colours.slice();
+    $("draw-palette-choice").value = settings.paletteId; updatePaletteChoice();
+    updateComplexityNote();
+  }
+  function updatePaletteChoice() {
+    var id = $("draw-palette-choice").value;
+    var settings = drawOptions.normaliseDrawSettings({ paletteId: id, colours: id === "custom" ? customColours : [] });
+    $("draw-colour-count").readOnly = id !== "ai";
+    if (id !== "ai") $("draw-colour-count").value = settings.colours.length;
+    $("draw-palette-preview").replaceChildren();
+    settings.colours.forEach(function (colour, index) {
+      var swatch = document.createElement("span"), dot = document.createElement("span");
+      swatch.className = "draw-swatch"; dot.className = "draw-colour-dot"; dot.style.backgroundColor = colour;
+      swatch.setAttribute("aria-label", "Colour " + (index + 1) + ": " + colour);
+      swatch.append(dot, document.createTextNode(String(index + 1))); $("draw-palette-preview").appendChild(swatch);
+    });
+    $("draw-palette-choice-note").textContent = id === "ai" ?
+      "AI chooses object-appropriate colours using your colour count." :
+      settings.colours.length + " exact colours selected. AI matches objects to these colours without changing the palette. Choose a palette suited to your scene; matches may be approximate.";
+    updateComplexityNote();
+  }
+  function renderPaletteDraft() {
+    $("draw-custom-colours").replaceChildren();
+    paletteDraft.forEach(function (colour, index) {
+      var label = document.createElement("label"), input = document.createElement("input"), hex = document.createElement("span");
+      input.type = "color"; input.value = colour; input.setAttribute("aria-label", "Colour " + (index + 1));
+      hex.textContent = colour;
+      input.addEventListener("input", function () { paletteDraft[index] = input.value; hex.textContent = input.value; });
+      label.append(document.createTextNode("Colour " + (index + 1)), input, hex); $("draw-custom-colours").appendChild(label);
+    });
+    $("draw-custom-add").disabled = paletteDraft.length >= 30; $("draw-custom-remove").disabled = paletteDraft.length <= 4;
+  }
+  function openCustomPalette() {
+    var preset = drawOptions.palettePresets.find(function (value) { return value.id === $("draw-palette-choice").value; });
+    paletteDraft = (preset ? preset.colours : customColours).slice();
+    $("draw-custom-palette-message").textContent = ""; renderPaletteDraft(); $("draw-custom-palette").showModal();
+  }
+  function updateComplexityNote() {
+    $("draw-complexity-note").textContent = $("draw-complexity").value === "simple" && Number($("draw-colour-count").value) > 16 ?
+      "Simple keeps larger shapes, but many colours still require many areas. Fewer colours usually suit simpler pictures." :
+      "Complexity does not change your colour count. AI detail can vary; failed preparations are not automatically regenerated.";
   }
   function setBusy(value) {
     busy = value;
@@ -56,8 +115,8 @@
     $("draw-prepare").disabled = busy || !setup;
     $("draw-start").disabled = busy || !setup || !state.artVersion;
     $("draw-skip").disabled = busy || setup || finished;
-    $("draw-palette-note").textContent = !state.artVersion ? "The AI-generated palette appears automatically after preparation." :
-      setup ? "AI chooses and saves harmonious colours automatically. Neighbouring areas have different numbers." : "Palette fixed for this drawing. Completed numbers are no longer rolled.";
+    $("draw-palette-note").textContent = !state.artVersion ? "Your prepared palette appears here after preparation." :
+      setup ? "Your chosen palette is saved automatically; AI maps colours to objects. Neighbouring areas have different numbers." : "Palette fixed for this drawing. Completed numbers are no longer rolled.";
     $("draw-download").classList.toggle("hidden", !finished);
     var host = records(current.id)[0];
     $("draw-play").classList.toggle("hidden", embedded || setup || finished || !host || !host.host);
@@ -125,6 +184,8 @@
     current = result.data; render();
     if (changed) {
       $("draw-concept").value = current.concept; $("draw-colour-count").value = current.colour_count;
+      restoreSceneSettings(current.state.drawSettings);
+      $("draw-audience").value = current.audience;
       $("draw-settings").open = false;
     }
     if (current.state.artVersion && artVersion !== current.state.artVersion) {
@@ -229,7 +290,8 @@
     var result, stored = false;
     try {
       message("AI is preparing a detailed drawing and palette. This can take a couple of minutes...");
-      result = await edge({ action: "generate", sessionId: current.id, concept: $("draw-concept").value });
+      result = await edge({ action: "generate", sessionId: current.id, concept: $("draw-concept").value,
+        settings: readSceneSettings() });
       var image = new Image();
       await new Promise(function (resolve, reject) {
         image.onload = resolve; image.onerror = function () { reject(new Error("The generated image could not be opened.")); };
@@ -239,9 +301,10 @@
       var context = canvas.getContext("2d"); if (!context) throw new Error("This browser cannot prepare colouring areas.");
       context.drawImage(image, 0, 0, 1024, 1024);
       message("Finding enclosed areas and placing colour numbers...");
-      var art = window.StoryBridgeDrawArt.segment(context.getImageData(0, 0, 1024, 1024).data, 1024, 1024, current.colour_count);
+      var count = result.palette && result.palette.length;
+      var art = window.StoryBridgeDrawArt.segment(context.getImageData(0, 0, 1024, 1024).data, 1024, 1024, count);
       var colouring = await import("./draw-colours.mjs?v=object-colours1");
-      colouring.assignColours(art, current.colour_count);
+      colouring.assignColours(art, count);
       art.image = result.image;
       message("AI is matching colours to the sky, plants and objects, then saving the picture...");
       await edge({ action: "store", sessionId: current.id, generation: result.generation, title: result.title,
@@ -283,13 +346,15 @@
         return { name: player.name, host: player.host, token_hash: await window.StoryBridge.hashToken(player.token) };
       })) });
     window.localStorage.removeItem(draftKey); $("draw-recover").classList.add("hidden"); $("draw-discard-draft").classList.add("hidden");
-    await open(draft.id); await list(); message("Drawing created. Choose Prepare picture.");
+    await open(draft.id); if (draft.settings) restoreSceneSettings(draft.settings);
+    await list(); message("Drawing created. Choose Prepare picture.");
   }
   $("draw-create-form").addEventListener("submit", function (event) {
     event.preventDefault(); run(async function () {
       if (window.localStorage.getItem(draftKey)) throw new Error("Recover the previous creation before creating another drawing.");
       if (current && !window.confirm("Creating a drawing ends your current active Draw Mode session. Continue?")) return;
       var draft = { id: window.crypto.randomUUID(), concept: $("draw-concept").value.trim(), audience: $("draw-audience").value,
+        settings: readSceneSettings(),
         count: Number($("draw-colour-count").value), players: Array.from($("draw-player-fields").querySelectorAll('input[type="text"]')).map(function (input, slot) {
           return { slot: slot, name: input.value.trim(), token: window.StoryBridge.makeToken(), host: slot === 0 && $("draw-host-playing").checked };
         }) };
@@ -298,6 +363,7 @@
           new Set(draft.players.map(function (player) { return player.name.toLowerCase(); })).size !== draft.players.length) {
         throw new Error("Enter a picture idea, 4-30 colours and different names for every player.");
       }
+      drawOptions.sceneIdea(draft.concept, draft.settings);
       window.localStorage.setItem(draftKey, JSON.stringify(draft)); $("draw-recover").classList.remove("hidden"); $("draw-discard-draft").classList.remove("hidden"); await create(draft);
     });
   });
@@ -312,6 +378,31 @@
     message("Pending creation details discarded.");
   }); });
   $("draw-player-count").addEventListener("change", playerFields);
+  $("draw-theme").addEventListener("change", function () { selectTheme($("draw-theme").value); });
+  $("draw-complexity").addEventListener("change", updateComplexityNote);
+  $("draw-colour-count").addEventListener("input", updateComplexityNote);
+  $("draw-palette-choice").addEventListener("change", function () { try { updatePaletteChoice(); } catch (value) { error(value); } });
+  $("draw-custom-palette-open").addEventListener("click", openCustomPalette);
+  $("draw-custom-add").addEventListener("click", function () {
+    if (paletteDraft.length >= 30) return;
+    var seed = paletteDraft.length * 70123 + 0x446688, colour;
+    do { colour = "#" + (seed++ % 0x1000000).toString(16).padStart(6, "0"); } while (paletteDraft.indexOf(colour) !== -1);
+    paletteDraft.push(colour); renderPaletteDraft();
+  });
+  $("draw-custom-remove").addEventListener("click", function () { if (paletteDraft.length > 4) { paletteDraft.pop(); renderPaletteDraft(); } });
+  $("draw-custom-apply").addEventListener("click", function () {
+    try {
+      customColours = drawOptions.paletteColours(paletteDraft); $("draw-palette-choice").value = "custom";
+      updatePaletteChoice(); $("draw-custom-palette").close();
+    } catch (value) { console.error("Could not apply custom palette", value); $("draw-custom-palette-message").textContent = value.message; }
+  });
+  $("draw-custom-cancel").addEventListener("click", function () { $("draw-custom-palette").close(); });
+  $("draw-surprise").addEventListener("click", function () {
+    try {
+      selectTheme(drawOptions.surpriseTheme($("draw-theme").value).id);
+      message("Surprise idea selected. No image generated or AI charge incurred.");
+    } catch (value) { error(value); }
+  });
   $("draw-prepare").addEventListener("click", function () { run(prepare); });
   $("draw-start").addEventListener("click", function () { run(async function () {
     await rpc("draw_host_action", { p_session_id: current.id, p_action: "start" }); await open(current.id);
@@ -342,6 +433,20 @@
   }); });
   async function init() {
     document.body.classList.toggle("draw-embedded-studio", embedded);
+    drawOptions = await import("./draw-settings.mjs?v=draw-palettes1");
+    customColours = drawOptions.palettePresets[0].colours.slice();
+    drawOptions.palettePresets.forEach(function (palette) {
+      var option = document.createElement("option"); option.value = palette.id; option.textContent = palette.label;
+      $("draw-palette-choice").appendChild(option);
+    });
+    var customOption = document.createElement("option"); customOption.value = "custom"; customOption.textContent = "Custom colours";
+    $("draw-palette-choice").appendChild(customOption);
+    $("draw-palette-choice").disabled = false; $("draw-custom-palette-open").disabled = false;
+    drawOptions.themes.forEach(function (theme) {
+      var option = document.createElement("option"); option.value = theme.id; option.textContent = theme.label;
+      $("draw-theme").appendChild(option);
+    });
+    $("draw-theme").disabled = false; $("draw-surprise").disabled = false;
     playerFields(); client = window.StoryBridge.getClient();
     var auth = await client.auth.getSession(); if (auth.error) throw auth.error;
     if (!auth.data.session) { navigate("host.html"); return; } user = auth.data.session.user;

@@ -113,7 +113,7 @@
         paint();
         var exported = document.createElement("canvas"), fontSize = Math.min(12, art.width / 55),
           padding = Math.max(1, Math.min(16, Math.round(art.width / 64)));
-        exported.width = art.width; exported.height = art.height + Math.ceil(fontSize * 2.6 + padding * 2);
+        exported.width = art.width; exported.height = art.height + Math.ceil(fontSize * 4 + padding * 2);
         var output = exported.getContext("2d");
         if (!output) throw new Error("This browser cannot export the finished drawing.");
         output.fillStyle = "#ffffff"; output.fillRect(0, 0, exported.width, exported.height);
@@ -123,6 +123,8 @@
           exported.width - padding, art.height + padding + fontSize);
         output.fillText("For personal use only. Do not reuse for resale.",
           exported.width - padding, art.height + padding + fontSize * 2.4);
+        output.fillText("Third-party rights remain with their respective owners.",
+          exported.width - padding, art.height + padding + fontSize * 3.8);
         var link = document.createElement("a");
         link.href = exported.toDataURL("image/png");
         link.download = "storybridge-colouring.png";

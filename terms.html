@@ -84,6 +84,22 @@
       </div>
     </section>
 
+    <section class="guide-step guide-wide panel" id="draw-policy">
+      <div class="guide-copy">
+        <h2>Draw Mode: proposed artwork and privacy policy</h2>
+        <p><strong>Draft for review before commercial launch.</strong> These Draw Mode additions require legal review; the existing account terms version and acceptance process are unchanged in this preview.</p>
+        <ul>
+          <li>Use original characters and unbranded scenes. Do not request recognisable franchise characters, distinctive logos, recreations of specific artwork or imitation of a named artist. Themes, Surprise Me and custom scenes use the same server-side screening pipeline.</li>
+          <li>Automated safety and original-artwork risk checks can reject requests or pictures, including uncertain results. These checks are not a comprehensive copyright search and cannot guarantee originality, exclusivity, non-infringement or ownership.</li>
+          <li>You may choose a fixed colour palette, manually pick 4-30 colours or let AI choose colours for the picture. Fixed/custom colour values are sent to AI as part of preparation and retained with session settings. Selecting or editing a palette does not itself call AI. Fixed/custom colours are preserved, but AI's matching to objects can be imperfect.</li>
+          <li>Selecting a theme or Surprise Me does not call AI. Prepare picture sends the idea, optional subject/setting/mood, audience, complexity and colour count to OpenAI. Preparation requests one image, plus planning, safety checks and a visual colour/similarity review using the picture, a numbered region map and area coordinates. These requests may incur charges even if preparation fails. There is no automatic paid regeneration.</li>
+          <li>Player names and private codes are not included in Draw AI requests. Do not enter identifying or sensitive information in ideas or scene details; these fields are not automatically anonymised. Players do not create accounts or supply photos, microphones or contact details for Draw Mode.</li>
+          <li>Draw Mode temporarily stores the idea, settings, player nicknames, picture, palette, region geometry, review metadata and turn/connection information in the session database. It does not create a permanent artwork gallery. Host End closes connections immediately and marks the session for scheduled deletion. Active drawings expire after five hours without interaction; completed drawings are deleted after no live player connections remain. Cleanup normally runs every minute but failures can delay deletion. Older saved drawings retain their existing eight-day recovery period.</li>
+          <li>Each player may optionally download a finished PNG for personal use, not resale. Access to the service, including a subscription, does not grant permission to reproduce third-party protected material or resell generated images. The download notice does not establish copyright ownership or grant third-party rights. Copies you download, provider logs and backups can remain after a session is deleted.</li>
+          <li>If a picture appears to copy protected material or contains inappropriate content, do not use or share it. End the session and contact support with a description; avoid sending children's personal information. We may block requests or remove content, subject to applicable law.</li>
+        </ul>
+      </div>
+    </section>
     <section class="guide-step guide-wide panel" id="collect">
       <div class="guide-copy">
         <h2>4. Information we collect</h2>

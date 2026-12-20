@@ -1,0 +1,8 @@
+[functions.story-ai]
+verify_jwt = false
+
+[functions.game-ai]
+verify_jwt = false
+
+[functions.draw-ai]
+verify_jwt = false

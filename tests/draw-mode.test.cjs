@@ -5,6 +5,7 @@ const rules = import("../supabase/functions/draw-ai/rules.mjs");
 const handler = import("../supabase/functions/draw-ai/handler.mjs");
 const colouring = import("../js/draw-colours.mjs");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+const originality = {decision:"allow",category:"none"};
 
 function grid() {
   const width = 241, height = 201, data = new Uint8ClampedArray(width * height * 4).fill(255);
@@ -17,6 +18,41 @@ function game() {
   return {phase:"roll",turn:2,turnOrder:[2,0,1],rolled:null,players:[0,1,2].map(i=>({name:`Player ${i+1}`,filled:0})),
     regions:Array.from({length:60},(_,i)=>({id:i+1,colour:i%30+1,filledBy:null}))};
 }
+
+test("predefined themes resolve on the server and Surprise Me selects another idea without AI",async()=>{
+  const {themes,drawingIdea,surpriseTheme}=await import("../js/draw-settings.mjs");
+  assert.equal(drawingIdea("  My original garden  "),"My original garden");
+  for(const theme of themes) {
+    assert.equal(drawingIdea("Untrusted replacement",theme.id),theme.idea);
+    assert.notEqual(surpriseTheme(theme.id,()=>0).id,theme.id);
+  }
+  assert.throws(()=>drawingIdea("Garden","unknown"),/valid drawing theme/);
+  assert.throws(()=>drawingIdea(" "),/1 to 400/);
+  assert.throws(()=>surpriseTheme("custom",()=>1),/Could not select/);
+});
+
+test("scene settings preserve detailed defaults and constrain complexity without changing colour count",async()=>{
+  const {normaliseDrawSettings,sceneIdea,drawingDetail}=await import("../js/draw-settings.mjs");
+  const defaults=normaliseDrawSettings();
+  assert.equal(drawingDetail(defaults,30).target,150);
+  assert.equal(drawingDetail({...defaults,complexity:"simple"},30).target,60);
+  assert.equal(drawingDetail({...defaults,complexity:"standard"},30).maxAreas,240);
+  assert.match(sceneIdea("A garden",{subject:"  A dragon  ",setting:"A waterfall",mood:"calm"}),/Main subject: A dragon.*Setting: A waterfall.*Mood: calm/);
+  for(const value of [null,[],{complexity:"unlimited"},{themeId:"unknown"},{subject:"x".repeat(51)},{mood:"scary"},{players:["PrivateName"]}])
+    assert.throws(()=>normaliseDrawSettings(value),/settings/);
+  assert.throws(()=>sceneIdea("x".repeat(400),{subject:"Dragon"}),/400 characters in total/);
+});
+
+test("fixed presets and custom palettes are canonical, bounded and distinct",async()=>{
+  const {normaliseDrawSettings,palettePresets}=await import("../js/draw-settings.mjs");
+  assert.deepEqual(normaliseDrawSettings().colours,[]);
+  for(const preset of palettePresets)assert.deepEqual(normaliseDrawSettings({paletteId:preset.id}).colours,preset.colours);
+  const colours=["#AABBCC","#112233","#445566","#778899"];
+  assert.deepEqual(normaliseDrawSettings({paletteId:"custom",colours}).colours,colours.map(value=>value.toLowerCase()));
+  for(const value of [{paletteId:"unknown"},{paletteId:"ai",colours},{paletteId:"custom",colours:colours.slice(1)},
+    {paletteId:"custom",colours:[...colours,"#aabbcc"]},{paletteId:"custom",colours:[...colours,"pink"]},
+    {paletteId:"nature",colours}])assert.throws(()=>normaliseDrawSettings(value),/palette|colours/);
+});
 
 test("thirty-colour line drawings produce closed disjoint regions with numbers inside them",async()=>{
   const input=grid(), art=segment(input.data,input.width,input.height,30), index=pixelIndex(art);
@@ -95,8 +131,9 @@ test("AI preparation verifies the host and safety-checks a palette and image wit
       calls.push({url,body:options.body?JSON.parse(options.body):null});
       if(url.endsWith("/auth/v1/user"))return Response.json({id});
       if(url.endsWith("draw_begin_generation"))return Response.json({generation,colour_count:30,audience:"children"});
+      if(url.endsWith("draw_configure_generation"))return new Response(null,{status:204});
       if(url.endsWith("moderations"))return Response.json({results:[{flagged:false}]});
-      if(url.endsWith("chat/completions"))return Response.json({choices:[{message:{content:JSON.stringify({title:"A garden",palette})}}]});
+      if(url.endsWith("chat/completions"))return Response.json({choices:[{message:{content:JSON.stringify({title:"A garden",palette,originality})}}]});
       if(url.endsWith("images/generations"))return Response.json({data:[{b64_json:"/9j/2Q=="}]});
       assert.ok(url.endsWith("draw_generation_image"));return new Response(null,{status:204});
     }});
@@ -129,8 +166,9 @@ test("failed AI image requests clear their own job and report safe actionable er
       fetchImpl:async(url,options={})=>{
         if(url.endsWith("/auth/v1/user"))return Response.json({id});
         if(url.endsWith("draw_begin_generation"))return Response.json({generation,colour_count:4,audience:"children"});
+        if(url.endsWith("draw_configure_generation"))return new Response(null,{status:204});
         if(url.endsWith("moderations"))return Response.json({results:[{flagged:false}]});
-        if(url.endsWith("chat/completions"))return Response.json({choices:[{message:{content:JSON.stringify({title:"Garden",palette})}}]});
+        if(url.endsWith("chat/completions"))return Response.json({choices:[{message:{content:JSON.stringify({title:"Garden",palette,originality})}}]});
         if(url.endsWith("images/generations"))return provider?Response.json({error:provider},{status,headers:{"x-request-id":"request-test"}}):
           new Response("Unavailable",{status});
         assert.ok(url.endsWith("draw_fail_generation"));cleared.push(JSON.parse(options.body));
@@ -145,6 +183,38 @@ test("failed AI image requests clear their own job and report safe actionable er
   assert.equal(output.includes("Rejected private drawing idea"),false);
   assert.equal(output.includes("private-key"),false);
   assert.match(output,/invalid_value/);assert.match(output,/quality/);assert.match(output,/request-test/);
+});
+
+test("input screening covers custom scene details and rejects uncertain plans before any image charge",async()=>{
+  const {createDrawHandler}=await handler,id="11111111-1111-4111-8111-111111111111",
+    generation="22222222-2222-4222-8222-222222222222",palette=["#112233","#223344","#334455","#445566"];
+  for(const [concept,settings,policy,expected] of [
+    ["Kirby in a garden",{},originality,422],
+    ["A friendly creature",{subject:"Pikachu"},originality,422],
+    ["An original garden",{}, {decision:"block",category:"character"},422],
+    ["An original garden",{}, {decision:"uncertain",category:"uncertain"},422],
+    ["An original garden",{}, undefined,502],
+    ["An original garden",{},originality,200],
+  ]) {
+    const calls=[];
+    const handle=createDrawHandler({url:"https://example.test",serviceKey:"service",anonKey:"anon",openAIKey:"test",
+      fetchImpl:async(url,options={})=>{
+        calls.push(url);
+        if(url.endsWith("/auth/v1/user"))return Response.json({id});
+        if(url.endsWith("draw_begin_generation"))return Response.json({generation,colour_count:4,audience:"children"});
+        if(url.endsWith("moderations"))return Response.json({results:[{flagged:false}]});
+        if(url.endsWith("chat/completions"))return Response.json({choices:[{message:{content:JSON.stringify({title:"Garden",palette,originality:policy})}}]});
+        if(url.endsWith("images/generations"))return Response.json({data:[{b64_json:"/9j/2Q=="}]});
+        assert.ok(["draw_configure_generation","draw_generation_image","draw_fail_generation"].some(name=>url.endsWith(name)));
+        return new Response(null,{status:204});
+      }});
+    const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
+      body:JSON.stringify({action:"generate",sessionId:id,concept,settings})}));
+    assert.equal(response.status,expected);
+    assert.equal(calls.filter(url=>url.endsWith("images/generations")).length,expected===200?1:0);
+    assert.equal(calls.filter(url=>url.endsWith("chat/completions")).length,concept.startsWith("Kirby")||settings.subject?0:1);
+    assert.equal(calls.filter(url=>url.endsWith("draw_fail_generation")).length,expected!==200&&!concept.startsWith("Kirby")&&!settings.subject?1:0);
+  }
 });
 
 test("object-aware colour review is bound to the generated image and stores the reviewed palette",async t=>{
@@ -169,7 +239,7 @@ test("object-aware colour review is bound to the generated image and stores the 
           aiCalls.push(JSON.parse(options.body));
           const regions=targets.map((target,i)=>({id:i+1,target})).reverse();
           if(outcome==="duplicate-id")regions[1].id=regions[0].id;
-          return Response.json({choices:[{message:{content:JSON.stringify({palette,
+          return Response.json({choices:[{message:{content:JSON.stringify({palette,originality,
             regions:outcome==="invalid-plan"?regions.slice(1):regions})}}]});
         }
         if(url.endsWith("draw_store_art")){stores.push(JSON.parse(options.body));return new Response(null,{status:204});}
@@ -212,6 +282,85 @@ test("AI region IDs cannot be replaced by palette indices or shifted response po
     [{id:1,target:"pink"},{id:2,target:"#88bbff"}],
     ["#ff88aa","#88bbff"],
   ])assert.throws(()=>validateColourTargets(regions,2),/identify every area exactly once/);
+});
+
+test("new generation jobs require image screening even when the browser disables colour review",async t=>{
+  const {createDrawHandler}=await handler,{assignColours}=await colouring,input=grid(),crypto=require("node:crypto");
+  const id="11111111-1111-4111-8111-111111111111",generation="22222222-2222-4222-8222-222222222222";
+  const art=assignColours(segment(input.data,input.width,input.height,4),4);art.image="/9j/2Q==";
+  const palette=["#112233","#223344","#334455","#445566"],regions=art.regions.map(region=>({id:region.id,target:palette[(region.id-1)%4]}));
+  t.mock.method(console,"error",()=>{});
+  for(const outcome of ["allow","block","uncertain","missing","duplicate","wrong-image","unscreened"]) {
+    const calls=[],stores=[],context={colour_count:4,concept:"An original garden",audience:"children",
+      image_hash:crypto.createHash("sha256").update(art.image).digest("hex"),policy_version:1,input_screened:outcome!=="unscreened"};
+    const handle=createDrawHandler({url:"https://example.test",serviceKey:"service",anonKey:"anon",openAIKey:"test",
+      fetchImpl:async(url,options={})=>{
+        calls.push(url);
+        if(url.endsWith("/auth/v1/user"))return Response.json({id});
+        if(url.endsWith("draw_generation_context"))return Response.json(context);
+        if(url.endsWith("draw_begin_colour_review"))return outcome==="duplicate"?Response.json({message:"Already claimed"},{status:400}):Response.json(context);
+        if(url.endsWith("chat/completions"))return Response.json({choices:[{message:{content:JSON.stringify({palette,regions,
+          originality:outcome==="missing"?undefined:outcome==="block"?{decision:"block",category:"character"}:
+            outcome==="uncertain"?{decision:"uncertain",category:"uncertain"}:originality})}}]});
+        if(url.endsWith("draw_store_art"))stores.push(JSON.parse(options.body));
+        assert.ok(["draw_approve_art","draw_store_art","draw_fail_generation"].some(name=>url.endsWith(name)));
+        return new Response(null,{status:204});
+      }});
+    const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
+      body:JSON.stringify({action:"store",sessionId:id,generation,title:"Garden",palette,
+        art:outcome==="wrong-image"?{...art,image:"/9j/AA=="}:art,reviewColours:false})}));
+    assert.equal(response.status,outcome==="allow"?200:outcome==="missing"?502:["duplicate","wrong-image"].includes(outcome)?409:422);
+    assert.equal(stores.length,outcome==="allow"?1:0);
+    assert.equal(calls.filter(url=>url.endsWith("draw_approve_art")).length,outcome==="allow"?1:0);
+    assert.equal(calls.filter(url=>url.endsWith("draw_fail_generation")).length,["allow","duplicate"].includes(outcome)?0:1);
+    assert.equal(calls.filter(url=>url.endsWith("images/generations")).length,0);
+    assert.equal(calls.filter(url=>url.endsWith("chat/completions")).length,["duplicate","wrong-image","unscreened"].includes(outcome)?0:1);
+    if(outcome==="allow")assert.deepEqual(stores[0].p_art.screening,{version:1,input:"allowed",image:"allowed"});
+  }
+});
+
+test("generation and colour review preserve exact preset/custom palettes and reject browser substitutions",async()=>{
+  const {createDrawHandler}=await handler,{normaliseDrawSettings}=await import("../js/draw-settings.mjs");
+  const {assignColours}=await colouring,input=grid(),crypto=require("node:crypto");
+  const id="11111111-1111-4111-8111-111111111111",generation="22222222-2222-4222-8222-222222222222",image="/9j/2Q==";
+  for(const selection of [{paletteId:"ocean"},{paletteId:"custom",colours:["#112233","#445566","#778899","#aabbcc"]}]) {
+    for(const substituted of [false,true]) {
+      const settings=normaliseDrawSettings(selection),palette=settings.colours,calls=[],stores=[];
+      const art=assignColours(segment(input.data,input.width,input.height,palette.length),palette.length);art.image=image;
+      const context={colour_count:palette.length,concept:"An original garden",audience:"children",settings,
+        image_hash:crypto.createHash("sha256").update(image).digest("hex"),policy_version:1,input_screened:true};
+      const different=palette.map((_,i)=>"#"+(i+12345).toString(16).padStart(6,"0"));
+      const handle=createDrawHandler({url:"https://example.test",serviceKey:"service",anonKey:"anon",openAIKey:"test",
+        fetchImpl:async(url,options={})=>{
+          calls.push(url);
+          if(url.endsWith("/auth/v1/user"))return Response.json({id});
+          if(url.endsWith("draw_begin_generation"))return Response.json({generation,colour_count:30,audience:"children"});
+          if(url.endsWith("draw_begin_colour_review"))return Response.json(context);
+          if(url.endsWith("moderations"))return Response.json({results:[{flagged:false}]});
+          if(url.endsWith("images/generations"))return Response.json({data:[{b64_json:image}]});
+          if(url.endsWith("chat/completions")){
+            const data=JSON.parse(options.body),review=data.response_format.json_schema.name==="draw_object_colours";
+            assert.deepEqual(JSON.parse(data.messages[1].content instanceof Array?data.messages[1].content[0].text:data.messages[1].content).fixedPalette,palette);
+            return Response.json({choices:[{message:{content:JSON.stringify(review?{palette:different,originality,
+              regions:art.regions.map(region=>({id:region.id,target:palette[(region.id-1)%palette.length]}))}:
+              {title:"Garden",palette:different,originality})}}]});
+          }
+          if(url.endsWith("draw_store_art"))stores.push(JSON.parse(options.body));
+          assert.ok(["draw_configure_generation","draw_generation_image","draw_approve_art","draw_store_art","draw_fail_generation"].some(name=>url.endsWith(name)));
+          return new Response(null,{status:204});
+        }});
+      const request=body=>new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},body:JSON.stringify(body)});
+      const generated=await handle(request({action:"generate",sessionId:id,concept:"Garden",settings}));
+      assert.equal(generated.status,200);assert.deepEqual((await generated.json()).palette,palette);
+      const response=await handle(request({action:"store",sessionId:id,generation,title:"Garden",art,reviewColours:true,
+        palette:substituted?[different[0],...palette.slice(1)]:palette}));
+      assert.equal(response.status,substituted?409:200);
+      assert.equal(calls.filter(url=>url.endsWith("images/generations")).length,1);
+      assert.equal(calls.filter(url=>url.endsWith("chat/completions")).length,substituted?1:2);
+      assert.equal(stores.length,substituted?0:1);
+      if(!substituted)assert.deepEqual(stores[0].p_palette,palette);
+    }
+  }
 });
 
 test("explicit area targets select pink palette number 1 for the character and green number 10 for grass",async()=>{
@@ -303,7 +452,7 @@ test("the host palette is read-only and preparation stays locked until the reque
   context.codes={};context.invitationKey="";context.render();
   assert.equal(context.codes[0],"ABCDE-FGHJK");
   let reject;
-  Object.assign(context,{busy:false,loading:false,user:{},message(text){$("draw-action-message").textContent=text;},
+  Object.assign(context,{busy:false,loading:false,user:{},readSceneSettings:()=>({}),message(text){$("draw-action-message").textContent=text;},
     error(value){context.message(value.message);},edge:()=>new Promise((_resolve,fail)=>{reject=fail;})});
   context.current.state.phase="setup";
   vm.runInNewContext(source.slice(source.indexOf("  function setBusy("),source.indexOf("  function playerFields("))+
@@ -332,7 +481,7 @@ test("browser preparation failures automatically clear the job before unlocking 
     const context={$,
       document:{querySelectorAll:()=>[$("draw-prepare")]},console:{error(){}},
       current:{id:"drawing",state:{phase:"setup"}},user:{},busy:false,loading:false,
-      render(){},message(text){$("draw-action-message").textContent=text;},
+      render(){},readSceneSettings:()=>({}),message(text){$("draw-action-message").textContent=text;},
       error(value){context.message(value.message);},
       Image:class {set src(_value){this.onerror();}},
       edge:async body=>{
@@ -435,16 +584,19 @@ test("Draw player fields keep names and the Game Master choice under Player 1 wh
 
 test("opening a drawing collapses settings once, and closing it restores setup",async()=>{
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),nodes=new Map();
-  const $=id=>{if(!nodes.has(id))nodes.set(id,{open:true,classList:{add(){},remove(){}}});return nodes.get(id);};
-  const session={id:"drawing",concept:"Garden",colour_count:30,expires_at:"2999-01-01T00:00:00Z",
-    state:{artVersion:"",players:[{name:"River"}]}};
+  const $=id=>{if(!nodes.has(id))nodes.set(id,{open:true,replaceChildren(){},classList:{add(){},remove(){}}});return nodes.get(id);};
+  const session={id:"drawing",concept:"Garden",audience:"children",colour_count:30,expires_at:"2999-01-01T00:00:00Z",
+    state:{artVersion:"",players:[{name:"River"}],drawSettings:{themeId:"garden",complexity:"simple",subject:"A dragon",setting:"A waterfall",mood:"calm"}}};
   const query={select(){return this;},eq(){return this;},async single(){return {data:session};}};
-  const calls=[],context={$,current:null,artVersion:"",client:{from:()=>query},board:{clear(){}},render(){},
+  const calls=[],context={$,drawOptions:await import("../js/draw-settings.mjs"),current:null,artVersion:"",client:{from:()=>query},board:{clear(){}},render(){},
     async rpc(name,args){calls.push([name,args]);return [];},async list(){},message(){},
     window:{confirm:()=>true,localStorage:{removeItem(){}}}};
-  vm.runInNewContext(source.slice(source.indexOf("  async function open("),source.indexOf("  async function list("))+
+  vm.runInNewContext(source.slice(source.indexOf("  function selectTheme("),source.indexOf("  function setBusy("))+
+    source.slice(source.indexOf("  async function open("),source.indexOf("  async function list("))+
     source.slice(source.indexOf("  async function manage("),source.indexOf("  async function create(")),context);
   await context.open("drawing");assert.equal($("draw-settings").open,false);
+  assert.equal($("draw-theme").value,"garden");assert.equal($("draw-complexity").value,"simple");
+  assert.equal($("draw-subject").value,"A dragon");assert.equal($("draw-setting").value,"A waterfall");
   $("draw-settings").open=true;await context.open("drawing");assert.equal($("draw-settings").open,true);
   for(const action of ["end"]) {
     $("draw-settings").open=false;await context.manage(action,"drawing");
@@ -802,12 +954,13 @@ test("downloaded PNGs preserve the picture and add a small bottom-right AI and n
     },body:{appendChild(){}}}};
   const body=source.slice(source.indexOf("      download: function () {")+"      download: ".length,source.lastIndexOf("    };"));
   vm.runInNewContext("var download = "+body,context);context.download();
-  assert.equal(exports[0].width,1024);assert.equal(exports[0].height,1088);
+  assert.equal(exports[0].width,1024);assert.equal(exports[0].height,1104);
   assert.equal(exports[0].picture.input,canvas);assert.equal(exports[0].picture.x,0);assert.equal(exports[0].picture.y,0);
-  assert.equal(canvas.height,1024);assert.equal(exports[0].texts.length,2);
+  assert.equal(canvas.height,1024);assert.equal(exports[0].texts.length,3);
   assert.match(exports[0].texts[0].text,/This image is generated by StoryBridge's AI Engine/);
   assert.match(exports[0].texts[1].text,/personal use only.*not reuse for resale/);
-  for(const text of exports[0].texts){assert.equal(text.align,"right");assert.equal(text.font,"12px sans-serif");assert.equal(text.x,1008);assert.ok(text.y>1024&&text.y<1088);}
+  assert.match(exports[0].texts[2].text,/Third-party rights remain with their respective owners/);
+  for(const text of exports[0].texts){assert.equal(text.align,"right");assert.equal(text.font,"12px sans-serif");assert.equal(text.x,1008);assert.ok(text.y>1024&&text.y<1104);}
   assert.equal(links[0].href,"data:image/png;base64,captioned");assert.equal(links[0].download,"storybridge-colouring.png");assert.equal(links[0].removed,true);
   context.state.phase="roll";assert.throws(context.download,/Finish the picture/);
 });

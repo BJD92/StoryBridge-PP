@@ -19,6 +19,42 @@ Device and cloud narration use a slightly slower pace; the result depends on the
 
 ## Draw Mode
 
+### Draw options and original-artwork preview
+
+The host can choose six generic themes or a custom idea. Surprise Me selects another catalogue theme locally,
+without an AI request; only Prepare picture generates an image. Optional subject, setting and mood fields
+are treated as data and screened along with the idea. Simple, Standard and Detailed complexity target
+larger/fewer, moderate and existing detailed spaces respectively, without changing the colour count.
+Detailed remains the default for old sessions. The server accepts at most 120/240/500 regions respectively;
+AI targets are guidance, not guarantees, and failures never trigger paid automatic regeneration.
+Settings are retained with successful session artwork; new generation jobs remain temporary.
+
+Before preparation, the palette dropdown offers AI chooses, Nature, Ocean, Soft Pastels, Bright & Bold and
+Warm Earth. Fixed palettes display numbered swatches and set their own colour count. Custom palette opens
+colour pickers for 4-30 distinct exact colours; Cancel keeps the previous selection. AI chooses leaves the
+count editable and retains object-aware automatic palette generation. Fixed/custom colours and their order
+are enforced during generation, review and storage; AI assigns the nearest appropriate available shade
+without replacing them. A restrictive palette may give approximate object colours. The preparation's
+selected count is used for segmentation and stored only with successful artwork, so failed replacement
+preparations do not invalidate an existing picture. Choosing/editing palettes makes no AI calls.
+
+Known prohibited names are rejected before paid generation. The existing palette-planning call also returns
+a required structured original-artwork risk decision. After existing image safety moderation, the existing
+colour-review call assesses the original image for recognisable protected material while matching colours.
+Uncertain, missing or invalid screening results cannot approve new artwork. Service-only generation-specific
+input and output approvals gate image recording and storage; disabling `reviewColours` cannot bypass review
+for a new policy-version-1 job. Older in-flight jobs keep their original compatibility path, and existing
+artwork is not changed. Review metadata is diagnostic, not evidence of legal clearance.
+This adds response tokens but no new AI calls, image requests, dependencies, permanent gallery or auth/billing changes.
+The draft Draw policy in `terms.html` needs legal review and an approved terms-version rollout before launch;
+the preview does not change the existing account acceptance system.
+
+Before publishing these updates, retain the existing backend/SQL baseline, ensure no drawing preparations
+are in flight, and coordinate applying the Draw SQL and deploying the updated Draw function before the frontend.
+Do not deploy the new SQL alone while the old function is still being used to prepare drawings.
+Publish `js/draw-settings.mjs` with the changed Draw studio/player HTML, host/board scripts, Draw CSS and help.
+No production deployment or paid generation is performed by the isolated local preview.
+
 Draw Mode is a separate collaborative colour-by-numbers mode, reached from the authenticated mode chooser.
 The host chooses one picture idea, an audience, 2-10 players and 4-30 colours (default 30).
 The studio uses full-width collapsible settings and Story Mode-style player fields. The Game Master

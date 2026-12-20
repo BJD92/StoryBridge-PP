@@ -63,24 +63,38 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
   await one("select public.draw_fail_generation($1,$2,$3)",[game.id,owner,failedGeneration]);
   await one("select public.draw_generation_context($1,$2,$3)",[game.id,owner,generation]);
   const image="/9j/2Q==";
+  const settings={themeId:"custom",complexity:"detailed",subject:"",setting:"",mood:""};
+  await assert.rejects(one("select public.draw_generation_image($1,$2,$3,$4)",[game.id,owner,generation,image]),/has not passed screening/);
+  await one("select public.draw_configure_generation($1,$2,$3,$4::jsonb)",[game.id,owner,generation,JSON.stringify(settings)]);
+  await assert.rejects(one("select public.draw_configure_generation($1,$2,$3,$4::jsonb)",[game.id,owner,generation,JSON.stringify(settings)]),/already configured/);
   await assert.rejects(one("select public.draw_begin_colour_review($1,$2,$3)",[game.id,owner,generation]),/not ready/);
   await one("select public.draw_generation_image($1,$2,$3,$4)",[game.id,owner,generation,image]);
   const review=(await one("select public.draw_begin_colour_review($1,$2,$3) as v",[game.id,owner,generation])).v;
   assert.equal(review.concept,"An enchanted garden");assert.equal(review.audience,"children");
   assert.equal(review.image_hash,hash(image));
   await assert.rejects(one("select public.draw_begin_colour_review($1,$2,$3)",[game.id,owner,generation]),/already running or finished/);
+  await assert.rejects(one("select public.draw_generation_image($1,$2,$3,$4)",[game.id,owner,generation,"/9j/AA=="]),/already been recorded/);
   await assert.rejects(one("select public.draw_begin_colour_review($1,$2,$3)",[game.id,other,generation]),/expired or was closed/);
   await identity("authenticated",owner);
   await assert.rejects(one("select public.draw_begin_colour_review($1,$2,$3)",[game.id,owner,generation]),/permission denied/);
+  await assert.rejects(one("select public.draw_configure_generation($1,$2,$3,$4::jsonb)",[game.id,owner,generation,JSON.stringify(settings)]),/permission denied/);
+  await assert.rejects(one("select public.draw_approve_art($1,$2,$3)",[game.id,owner,generation]),/permission denied/);
+  await identity("anon");
+  await assert.rejects(one("select public.draw_approve_art($1,$2,$3)",[game.id,owner,generation]),/permission denied/);
   await identity("service_role");
   const palette=Array.from({length:30},(_,i)=>`#${(i*70000).toString(16).padStart(6,"0")}`);
   const art={width:600,height:30,image,regions:Array.from({length:30},(_,i)=>({id:i+1,colour:i+1,label:[i*20+5,5],
     bounds:[i*20,0,10,10],runs:Array.from({length:10},(_,y)=>[y,i*20,10])}))};
   await assert.rejects(one("select public.draw_store_art($1,$2,$3,'Garden',$4::jsonb,$5::jsonb)",
     [game.id,owner,generation,JSON.stringify(palette),JSON.stringify({...art,image:"/9j/AA=="})]),/does not match/);
+  await assert.rejects(one("select public.draw_store_art($1,$2,$3,'Garden',$4::jsonb,$5::jsonb)",
+    [game.id,owner,generation,JSON.stringify(palette),JSON.stringify(art)]),/has not passed required screening/);
+  await one("select public.draw_approve_art($1,$2,$3)",[game.id,owner,generation]);
+  await assert.rejects(one("select public.draw_approve_art($1,$2,$3)",[game.id,owner,generation]),/already approved/);
   await one("select public.draw_store_art($1,$2,$3,'Garden',$4::jsonb,$5::jsonb)",
     [game.id,owner,generation,JSON.stringify(palette),JSON.stringify(art)]);
   await identity("authenticated",owner);
+  assert.deepEqual((await one("select state->'drawSettings' as v from public.draw_sessions where id=$1",[game.id])).v,settings);
   const duplicate=[...palette];duplicate[1]=duplicate[0];
   await assert.rejects(one("select public.draw_set_palette($1,$2::jsonb)",[game.id,JSON.stringify(duplicate)]),/different/);
   await one("select public.draw_set_palette($1,$2::jsonb)",[game.id,JSON.stringify(palette)]);
@@ -202,4 +216,22 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
   const unfinished=await create();
   await db.exec("reset role");await one("select public.draw_cleanup()");
   for(const id of [legacySave.id,unfinished.id,otherGame.id])assert.equal((await db.query("select id from public.draw_sessions where id=$1",[id])).rows.length,1);
+  const custom=await create(),customSettings={...settings,paletteId:"custom",colours:palette.slice(0,4)};
+  await identity("service_role");
+  const customGeneration=(await one("select public.draw_begin_generation($1,$2) as v",[custom.id,owner])).v.generation;
+  await one("select public.draw_configure_generation($1,$2,$3,$4::jsonb)",[custom.id,owner,customGeneration,JSON.stringify(customSettings)]);
+  assert.equal((await one("select public.draw_generation_context($1,$2,$3) as v",[custom.id,owner,customGeneration])).v.colour_count,4);
+  await identity("authenticated",owner);
+  assert.equal((await one("select colour_count from public.draw_sessions where id=$1",[custom.id])).colour_count,30);
+  await identity("service_role");
+  await one("select public.draw_generation_image($1,$2,$3,$4)",[custom.id,owner,customGeneration,image]);
+  await one("select public.draw_begin_colour_review($1,$2,$3)",[custom.id,owner,customGeneration]);
+  await one("select public.draw_approve_art($1,$2,$3)",[custom.id,owner,customGeneration]);
+  const customArt={...art,regions:art.regions.slice(0,4)};
+  await assert.rejects(one("select public.draw_store_art($1,$2,$3,'Garden',$4::jsonb,$5::jsonb)",
+    [custom.id,owner,customGeneration,JSON.stringify(palette.slice(1,5)),JSON.stringify(customArt)]),/palette does not match/);
+  await one("select public.draw_store_art($1,$2,$3,'Garden',$4::jsonb,$5::jsonb)",
+    [custom.id,owner,customGeneration,JSON.stringify(customSettings.colours),JSON.stringify(customArt)]);
+  await identity("authenticated",owner);
+  assert.equal((await one("select colour_count from public.draw_sessions where id=$1",[custom.id])).colour_count,4);
 });

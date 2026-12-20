@@ -75,15 +75,16 @@ There is no database or Edge Function deployment for this release.
 remain local. The educational prototype tests are local as well.
 
 Copy `.gitignore` into the Git publishing folder before staging a whole-directory
-copy. It excludes the two local demo HTML pages, `js/education-preview.mjs` and
-`tests/education-preview.test.cjs`, but keeps the production `education-preview.css`
-and `education/index.html`. Ignore rules prevent Git from staging untracked copies;
+copy. It excludes the two local demo HTML pages, `js/education-preview.mjs`,
+`tests/education-preview.test.cjs` and `tests/education-foundation.test.cjs`, but
+keeps the production `education-preview.css` and `education/index.html`.
+Ignore rules prevent Git from staging untracked copies;
 they do not prevent the files being copied or remove files already tracked.
 For any already-tracked demo files, run this once **in the Git publishing repository**,
 then commit the index removals together with `.gitignore`:
 
 ```powershell
-git rm --cached --ignore-unmatch -- preview.html education-preview.html js/education-preview.mjs tests/education-preview.test.cjs
+git rm --cached --ignore-unmatch -- preview.html education-preview.html js/education-preview.mjs tests/education-preview.test.cjs tests/education-foundation.test.cjs
 ```
 
 This keeps the local files on disk. Continue excluding the Supabase folder from the

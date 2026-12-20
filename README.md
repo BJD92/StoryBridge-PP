@@ -49,6 +49,12 @@ on smaller or portrait screens it appears above the reading panel so neither
 figure is cropped away. Include `our-story.html`, `styles.css` and this JPEG
 when publishing that update. The article text and navigation remain unchanged.
 The existing device guard still requires tablet-sized windows to be landscape.
+The sign-off includes `images/storybridge-benjamin.jpg` in an ivory scrapbook
+frame with a wider blank bottom edge and a decorative gold photo pin, tilted
+slightly to the right of the signature. "With love, Benjamin" uses a larger,
+warm-gold cursive sign-off; the duplicate photo caption is removed. The supplied
+portrait is optimized for the web; its original attachment is unchanged. Include
+this JPEG when publishing the sign-off update, after reviewing the local preview.
 
 There is no database or Edge Function deployment for this release.
 **Do not publish `preview.html`, `education-preview.html` or

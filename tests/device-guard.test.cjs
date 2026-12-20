@@ -25,7 +25,7 @@ function app(width, height, embedded = false) {
   reserved.inert = true;
   body.append(content, reserved);
   const window = { innerWidth: width, innerHeight: height,
-    frameElement: embedded ? { id: "reference-frame" } : null,
+    frameElement: embedded ? { id: embedded === true ? "reference-frame" : embedded } : null,
     addEventListener(key, handler) { events[key] = handler; } };
   vm.runInNewContext(source, { window, document: { body, createElement: element,
     documentElement: { classList: { add: value => classes.add(value), remove: value => classes.delete(value) } } },
@@ -105,6 +105,10 @@ test("new dialogs remain intact but cannot cover or bypass the device guard", ()
 test("internal reference frames inherit the outer check and keyboard visual resizing does not block a valid layout", () => {
   const reference = app(600, 300, true);
   assert.equal(reference.guard, undefined);
+  assert.equal(reference.classes.has("embedded-page"), true);
+  const studio = app(1024, 768, "draw-studio-frame");
+  assert.equal(studio.classes.has("embedded-page"), true);
+  assert.equal(studio.guard.open, false);
   const page = app(932, 430);
   page.window.visualViewport = { width: 932, height: 180 };
   page.events.resize();

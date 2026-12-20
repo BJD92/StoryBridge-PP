@@ -20,6 +20,19 @@ dialog, moving these into **More** on smaller screens. Its CSP permits only the 
 official status-provider origins for connections and same-origin reference frames;
 Educational forms and backend account/game connections remain blocked.
 
+On mouse-driven screens at least 1024 by 600 CSS pixels, supported browsers use a
+compact 67% presentation at normal browser zoom. Smaller screens and devices with
+touch input keep the existing readable controls, including hybrid devices. Browser
+zoom and text-size controls remain available. Reset the browser zoom to 100% to
+see the intended compact presentation; older browsers without CSS zoom retain the
+original layout.
+
+For a manual release of the compact presentation, copy the changed HTML files,
+`styles.css`, `device-guard.css`, `education-preview.css`, `draw-mode.css`,
+`game-host.css`, `game-player.css`, `guide.css`, `js/device-guard.js`,
+`js/draw-board.js` and `js/game-player.js`. Preserve their directories and the
+existing exclusion of the local-only preview files.
+
 The shared chooser uses `images/storybridge-experiences.jpg`, blending family
 adventure and collaborative learning. Educational uses `images/storybridge-education.jpg`,
 a connected academy landscape with group learning, books and discovery spaces.
@@ -99,6 +112,40 @@ To explore the complete workflow: submit a sample school request, approve it in
 **Admin review**, choose **School Admin** in **Host access**, then open a classroom
 from **School workspace**. Use **Player preview** to join in the same tab and return
 to **Classroom lobby** to start the sample activity.
+
+### Educational Docker prototype (development only)
+
+`supabase/education-foundation.sql` defines private, RLS-enabled organisation,
+host membership and lobby tables. In the local prototype,
+`supabase/education-roles-development.sql` and
+`supabase/education-invitations-development.sql` add separate principal,
+school-administrator and invited-teacher roles. Only teachers can lead the
+five simultaneous classrooms per school, each with up to 30 players. Local
+invitations must be shared manually. The separate
+`supabase/education-development.sql` adds local-only verified registration,
+administrator decisions and waiting-room APIs. The ignored `education-dev/`
+folder provides prototype host, approval and player pages.
+These scripts are **not production migrations**: Personal sign-in and all
+server entry points are not yet fully separated, and the prototype needs further
+authorization, privacy, reliability and device testing. Gameplay is not included.
+Do not deploy the scripts or enable the public Educational controls yet.
+Run `tests/education-foundation.test.cjs` with `PGLITE_DIR` set to the existing
+PGlite package directory to exercise the foundation in an isolated database.
+
+The ignored local preview has separate setup instructions. It uses unencrypted
+HTTP and local Supabase ports can be exposed on all network interfaces. Use
+fictional data only, and stop the stack when not testing. It is not safe for
+real accounts, children, public networks or publication. Waiting-room access
+expires after two hours; deletion is scheduled each minute while the database
+is running and can be delayed if it is stopped. Classroom audit data is local
+test data only; a real retention policy has not been decided. The local
+The requested memory-only player-name design is not implemented:
+`supabase/education-name-protection-development.sql` currently encrypts player, staff and
+audit name fields; ending a classroom removes its active player rows and
+per-classroom key. This does not immediately erase logs, WAL or backups, and
+the local HTTP connection is not encrypted. Production HTTPS, key management
+and retention policies remain unfinished. Teacher prompt auditing and
+personal-information detection are not implemented.
 
 The studios and modes are named **Story Master**, **Game Master** and **Draw Master**.
 The main-screen **Open Studio** button leads to the shared host sign-in and mode chooser.
@@ -358,7 +405,7 @@ Apply [`supabase/signup-phone.sql`](supabase/signup-phone.sql) to copy optional 
 
 The sign-up page uses the same neutral confirmation message for new email addresses and known duplicate-account responses. This does not control Supabase's direct authentication API; verify its deployed responses, email-confirmation settings and rate limits separately before public launch.
 
-The welcome page and all three player pages open [`how-to-play.html`](how-to-play.html) with Story Master, Game Master and Draw Master instructions. Each studio selects its own mode while retaining shared getting-started, safety, privacy and device guidance. Detailed Game and Draw guides remain linked from the shared guide. Help opens in the existing in-page reference panel so the outer session stays connected. Links between guide pages preserve the originating page and embedded presentation; player sources hide studio-entry links. The shared guide includes signup consent, classroom/privacy guidance and the differences between saving and ending each mode. Publish `how-to-play.html`, `game-player-help.html`, `draw-player-help.html`, `guide.css`, `js/guide-mode.js`, `js/reference-page.js` and all seven updated home/studio/player pages together. No backend, authentication or subscription changes are needed. Keep `js/reference-viewer.js` and the existing `images/guide-*.png` screenshots with the website.
+The welcome page and all three player pages open [`how-to-play.html`](how-to-play.html) with Story Master, Game Master and Draw Master instructions. Each studio selects its own mode while retaining shared getting-started, safety, privacy and device guidance. Detailed Game and Draw guides remain linked from the shared guide. Help opens in the existing in-page reference panel so the outer session stays connected. Links between guide pages preserve the originating page and embedded presentation; player sources hide studio-entry links. The Personal guide includes signup consent, general privacy guidance and the differences between saving and ending each mode; classroom-specific guidance is not included. Publish `how-to-play.html`, `game-player-help.html`, `draw-player-help.html`, `guide.css`, `js/guide-mode.js`, `js/reference-page.js` and all seven updated home/studio/player pages together. No backend, authentication or subscription changes are needed. Keep `js/reference-viewer.js` and the existing `images/guide-*.png` screenshots with the website.
 
 `index.html` is the welcome page, `host.html` is the authenticated Studio, and `story.html` is the shared code-entry and Story Master player page. Game Master opens its separate board after code entry. Each player receives their own code when the adventure is created. Send the code privately; the player opens **Join with a player code** and enters it. The welcome page's **Share join page** button shares the general join page; players also need their own codes. Codes can be used once and follow the active adventure until it ends. Story Master expires after two hours without interaction; Game Master expires after five hours without interaction, or closes when saved. **New code** replaces the previous code for that player. If a code expires, is used, or a connection fails after redemption, ask the Host for a new one. The Player page offers **Continue last adventure** on the same browser after joining by code; clearing browser storage removes this option.
 

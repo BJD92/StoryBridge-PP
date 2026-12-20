@@ -35,7 +35,7 @@
     }
     function camera() {
       if (!art) return;
-      var bounds = viewport.getBoundingClientRect(), region = overview ? null : target();
+      var bounds = { width: viewport.clientWidth, height: viewport.clientHeight }, region = overview ? null : target();
       scale = Math.min(bounds.width / art.width, bounds.height / art.height);
       var x = art.width / 2, y = art.height / 2;
       if (region) {

@@ -251,9 +251,13 @@
     cloud.classList.toggle("hidden", !visible);
     if (!visible) return;
     var button = $(buttonId).getBoundingClientRect();
-    var layout = document.querySelector(".game-play-layout").getBoundingClientRect();
-    cloud.style.setProperty("--cloud-top", Math.max(0, button.top - layout.top + button.height / 4) + "px");
-    cloud.style.setProperty("--cloud-left", (button.right - layout.left + 12) + "px");
+    var layoutElement = document.querySelector(".game-play-layout");
+    var layout = layoutElement.getBoundingClientRect();
+    if (!layoutElement.clientWidth || !layoutElement.clientHeight) return;
+    var scaleX = layout.width / layoutElement.clientWidth;
+    var scaleY = layout.height / layoutElement.clientHeight;
+    cloud.style.setProperty("--cloud-top", Math.max(0, (button.top - layout.top + button.height / 4) / scaleY) + "px");
+    cloud.style.setProperty("--cloud-left", ((button.right - layout.left) / scaleX + 12) + "px");
   }
 
   function render() {

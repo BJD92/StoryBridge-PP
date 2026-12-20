@@ -8,3 +8,6 @@ node_modules/
 /education-preview.html
 /js/education-preview.mjs
 /tests/education-preview.test.cjs
+
+# Local-only Educational development app; never publish its test configuration.
+/education-dev/

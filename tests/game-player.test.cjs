@@ -9,6 +9,19 @@ const common = fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "u
 const token = "ab".repeat(32);
 const connection = "cd".repeat(32);
 
+test("action clouds stay beside their controls when the page is scaled", () => {
+  const styles = {};
+  const cloud = { classList: { toggle() {} }, style: { setProperty(key, value) { styles[key] = value; } } };
+  const button = { getBoundingClientRect() { return { top: 87, right: 167, height: 40.2 }; } };
+  const layout = { clientWidth: 600, clientHeight: 400,
+    getBoundingClientRect() { return { top: 20, left: 33, width: 402, height: 268 }; } };
+  const context = { $: id => id === "cloud" ? cloud : button, document: { querySelector: () => layout } };
+  vm.runInNewContext(source.slice(source.indexOf("  function placeCloud("), source.indexOf("  function ", source.indexOf("  function placeCloud(") + 1)), context);
+  context.placeCloud("cloud", "button", true);
+  assert.ok(Math.abs(parseFloat(styles["--cloud-top"]) - 115) < .001);
+  assert.ok(Math.abs(parseFloat(styles["--cloud-left"]) - 212) < .001);
+});
+
 function snapshot() {
   return {
     id: "game", revision: 0, slot: 0,

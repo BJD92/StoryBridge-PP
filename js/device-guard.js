@@ -1,6 +1,8 @@
 (function () {
   "use strict";
 
+  // Embedded pages inherit their parent's scale.
+  if (window.frameElement) document.documentElement.classList.add("embedded-page");
   // Reference dialogs inherit the outer page's device check, not their iframe size.
   if (window.frameElement && window.frameElement.id === "reference-frame") return;
 

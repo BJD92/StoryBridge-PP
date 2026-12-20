@@ -774,6 +774,17 @@ test("the glowing boundary is visible only to the active player and updates when
   context.state.regions[0].filledBy=1;context.paint();assert.equal(context.hidden,true);
 });
 
+test("the drawing camera uses layout dimensions rather than scaled screen coordinates",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-board.js"),"utf8");
+  const context={art:{width:1200,height:800},overview:true,scale:1,
+    viewport:{clientWidth:600,clientHeight:400,getBoundingClientRect(){return {width:402,height:268};}},
+    stage:{style:{}}};
+  vm.runInNewContext(source.slice(source.indexOf("    function camera()"),source.indexOf("    function paint()")),context);
+  context.camera();
+  assert.equal(context.scale,.5);
+  assert.equal(context.stage.style.transform,"translate(0px,0px) scale(0.5)");
+});
+
 test("playing as the Draw host resumes only their matching Draw connection or prefills a grouped code",async()=>{
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),token="a".repeat(64);
   for(const saved of [{mode:"draw",token},{mode:"game",token},{mode:"draw",token:"b".repeat(64)},null]) {

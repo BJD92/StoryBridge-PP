@@ -56,7 +56,7 @@
 .draw-player-page .draw-main { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
 .draw-player-page .game-player-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .draw-host-studio { flex: 0 0 auto; min-width: 0; padding: 10px 14px; }
-.draw-host-studio > summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 700; }
+.draw-host-studio > summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 600; }
 .draw-host-studio > summary small { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .draw-host-studio iframe { display: block; width: 100%; height: min(calc(72vh / var(--site-scale, 1)), 750px); min-height: 320px; border: 1px solid #ffffff30; border-radius: 12px; background: #17132c; }
 .draw-player-page.draw-studio-expanded { height: auto; min-height: calc(100vh / var(--site-scale, 1)); min-height: calc(100dvh / var(--site-scale, 1)); overflow: auto; }

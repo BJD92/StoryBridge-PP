@@ -657,6 +657,12 @@
     }).observe($("game-board-viewport"));
   }
 
+  if (window.StoryBridgePersonalChat) window.StoryBridgePersonalChat.create({
+    mode: "game", role: "player", getContext: function () {
+      return client && token && connection && current && connected && !blocked && current.state.phase !== "finished" ?
+        {client: client, id: current.id, token: token, connection: connection} : null;
+    }
+  });
   try {
     var rejectedLink = window.StoryBridge.rejectPrivatePlayerLink();
     var activePlayer = window.StoryBridge.readCodePlayer(true);

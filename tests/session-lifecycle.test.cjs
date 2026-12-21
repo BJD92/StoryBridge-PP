@@ -169,6 +169,9 @@ test("authoritative Story and Game session lifecycles", {
   const presenceUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-host-presence-upgrade.sql"), "utf8");
   await db.exec(presenceUpgrade);
   await db.exec(presenceUpgrade);
+  const generationUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-generation-status.sql"), "utf8");
+  await db.exec(generationUpgrade);
+  await db.exec(generationUpgrade);
   const turnUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-turn-flow-upgrade.sql"), "utf8");
   await db.exec(turnUpgrade);
   await db.exec(turnUpgrade);
@@ -220,6 +223,31 @@ test("authoritative Story and Game session lifecycles", {
     return (await one(`select public.${mode === "game" ? "game" : "parent"}_create_join_code($1,$2,$3,$4,$5,$6) as result`,
       [id, slot, hash(value), hash(code), "a".repeat(160), "b".repeat(24)])).result;
   }
+
+  await t.test("generation status reaches both connected players and the owning host", async () => {
+    const s = await story(), second = token(), connection = token(), secondConnection = token();
+    const generation = crypto.randomUUID();
+    await one("update public.adventure_sessions set participant_count=2,turn_order=array[0,1],started=true,discussion_complete=true where id=$1", [s.id]);
+    await one("insert into public.adventure_participants(session_id,slot,label,child_token_hash) values($1,1,'Friend',$2)", [s.id, hash(second)]);
+    const activityBefore = (await one("select last_activity_at from public.adventure_sessions where id=$1", [s.id])).last_activity_at;
+    await identity("service_role");
+    assert.equal((await one("select public.claim_story_generation($1,0,$2) as claimed", [s.id, generation])).claimed, true);
+    await identity("anon");
+    for (const [player, currentConnection] of [[s.token, connection], [second, secondConnection]]) {
+      const state = (await one("select public.get_child_adventure($1,$2) as result", [player, currentConnection])).result;
+      assert.equal(state.chapter_generation_id, generation);
+      assert.equal(state.chapter_generation_chapter, 0);
+    }
+    await identity("authenticated", owner);
+    assert.equal((await one("select chapter_generation_id from public.adventure_sessions where id=$1", [s.id])).chapter_generation_id, generation);
+    await identity("service_role");
+    assert.equal((await one("select public.release_story_generation($1,$2) as released", [s.id, generation])).released, true);
+    await db.exec("reset role");
+    assert.deepEqual((await one("select last_activity_at from public.adventure_sessions where id=$1", [s.id])).last_activity_at, activityBefore);
+    await identity("anon");
+    assert.equal((await one("select public.get_child_adventure($1,$2) as result", [second, secondConnection])).result.chapter_generation_id, null);
+    await db.exec("reset role");
+  });
 
   await t.test("Story Host presence restores choices without extending the activity lifetime", async () => {
     const s = await story(), connection = token();
@@ -747,5 +775,46 @@ test("authoritative Story and Game session lifecycles", {
     await identity("service_role"); await one("select public.purge_expired_games()");
     await db.exec("reset role");
     assert.equal(await one("select id from public.game_sessions where id=$1", [first.id]), undefined);
+  });
+
+  await t.test("chat uses the actual session schemas and clears on close or save", async () => {
+    await db.exec("reset role");
+    await db.exec("alter table auth.users add column email_confirmed_at timestamptz");
+    await db.exec(fs.readFileSync(path.join(__dirname, "..", "supabase", "draw-mode.sql"), "utf8"));
+    await db.exec(fs.readFileSync(path.join(__dirname, "..", "supabase", "personal-chat.sql"), "utf8"));
+    const host = crypto.randomUUID();
+    await one("insert into auth.users(id,email_confirmed_at) values($1,now())", [host]);
+    await one("insert into public.personal_chat_preview_hosts(user_id) values($1)", [host]);
+    const s = await story(host), g = await game(host);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set started=true where id=$1", [s.id]);
+    const draw = crypto.randomUUID(), drawToken = token();
+    await one(`insert into public.draw_sessions(id,parent_id,concept,audience,colour_count,state)
+      values($1,$2,'A garden','children',2,'{"phase":"roll","players":[{"name":"Artist"}]}')`, [draw, host]);
+    await one("insert into public.draw_players(session_id,slot,token_hash) values($1,0,$2)", [draw, hash(drawToken)]);
+    for (const [mode, id, player] of [["story", s.id, s.token], ["game", g.id, g.tokens[0]], ["draw", draw, drawToken]]) {
+      const connection = token(), request = crypto.randomUUID();
+      await identity("anon");
+      const snapshot = mode === "story" ? "get_child_adventure" : mode + "_player_snapshot";
+      await one(`select public.${snapshot}($1,$2)`, [player, connection]);
+      await assert.rejects(() => one("select public.personal_chat_list($1,$2,null,$3,$4)", [mode, id, player, connection]), /permission denied/i);
+      await identity("authenticated", host);
+      assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-1') as enabled", [mode, id])).enabled, true);
+      await identity("service_role");
+      const result = (await one("select public.personal_chat_claim($1,$2,null,$3,$4,$5) as result",
+        [mode, id, player, connection, request])).result;
+      assert.equal(result.sender_name, mode === "story" ? "River" : mode === "game" ? "Player 1" : "Artist");
+      await one("select public.personal_chat_finish($1,'Hello',false,'[]'::jsonb,null,$2,$3)", [request, player, connection]);
+      assert.equal((await one("select public.personal_chat_list($1,$2,$3,null,null) as result", [mode, id, host])).result.length, 1);
+      await identity("authenticated", host);
+      if (mode === "game") await one("select public.game_save_close($1)", [id]);
+      else if (mode === "draw") await one("select public.draw_host_action($1,'save')", [id]);
+      else {
+        await db.exec("reset role");
+        await one("update public.adventure_sessions set ended=true where id=$1", [id]);
+      }
+      await db.exec("reset role");
+      assert.equal((await one("select count(*)::int as n from public.personal_chat_messages where session_id=$1", [id])).n, 0);
+    }
   });
 });

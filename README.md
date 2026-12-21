@@ -1,5 +1,98 @@
 # StoryBridge Studio
 
+## Session chat (local preview only)
+
+The Personal Story, Game and Draw chat implementation is experimental. It is
+disabled by default in `js/config.js`; **do not deploy it or use it with children
+yet**. Safeguarding and legal review, an incident-response process, real-device
+and isolated end-to-end testing, and verification of cleanup scheduling remain
+required. The local browser tests use mocked responses and fictional messages.
+Never use a production Supabase project or real private messages for preview tests.
+
+Chat starts off for every session. Once the activity starts, the signed-in Host
+can open Chat in the studio, read the notice and choose **I understand and enable
+chat**, but only when their verified account is on the server-side preview host
+allowlist. The allowlist is empty by default, so a database administrator must
+explicitly add a test host before they can enable chat. Connected players can
+then participate in that host's session. Removing a host stops chat access and
+requires session acknowledgement again if they are later re-added; blocked
+messages remain available for safety review. The Host can turn chat off
+again: its messages are hidden but remain until the session ends or is saved,
+and are visible again if re-enabled. Re-enabling requires the notice again. Game
+Save and Close, and any supported Draw save, reset the opt-in. Current Draw
+controls do not offer Save and Close. The conversation loads the latest 100
+messages initially and can load earlier messages. It uses plain text only and
+offers no attachments or GIFs. On smaller or touch-first screens Chat opens as a
+collapsible drawer. It scrolls to the latest messages when opened or when a new
+message arrives; loading earlier messages keeps the current reading position.
+
+Every message is sent to OpenAI for moderation; screening may miss harmful content,
+block harmless messages, incur costs or be unavailable. A failed check blocks
+delivery. Ordinary messages are deleted on session end or save; expiry cleanup
+can be delayed. Flagged messages, including but not limited to explicit content,
+are retained until an authorised safety administrator reviews and deletes them.
+Session Hosts can view, but not delete, flags from their sessions in **Chat safety
+review**, even after closure. The active Host is alerted when a blocked message
+is present while chat is enabled. Viewing and deletion are audited; audit records,
+provider logs and backups may persist separately. There is no email notification.
+Reviewers should check the queue regularly and follow a written safeguarding
+procedure. The in-app acknowledgement does not replace legally required consent.
+
+`supabase/personal-chat.sql`, `supabase/functions/personal-chat/index.ts` and
+`supabase/personal-chat-schedule.sql` must be installed together only in an
+isolated test project until launch is approved. The scheduler requires `pg_cron`
+and creates its own once-per-minute job without changing existing jobs. Confirm
+that it actually runs and monitor failures and delayed expiry deletions. The
+separate safety-admin allowlist is empty by default: a privileged database
+administrator must explicitly insert a verified account UUID into
+`personal_chat_safety_admins`; site-review administrators are not automatically
+granted access. Restrict this privilege, arrange cover and monitor the review
+queue before considering launch.
+
+For isolated testing, configure the local site to use the disposable project,
+set `personalChatPreview: true` and use fictional information only. Reset it to
+`false` before publishing. The directly related Terms draft is version
+`2026-12-21.2`; changing the Terms version does not retroactively record
+acceptance by existing Hosts. A Host must acknowledge the session-specific notice
+each time chat is enabled. Obtain legal review of the Terms, parental notices,
+provider processing and any additional consent or data-processing requirements.
+
+Run `node --test tests\personal-chat.test.cjs tests\personal-chat-ui.test.cjs tests\session-lifecycle.test.cjs`
+with `PGLITE_DIR` pointing to the existing PGlite package. These tests do not
+establish production readiness.
+
+## Verified signup notifications (local implementation)
+
+The separate signup notification queues an email to the administrator when an
+account's email is first verified. It includes the verified email address and
+account creation time. It covers accounts in the same Auth project, including
+any future Educational accounts, but does not backfill existing verified
+accounts. It does not depend on session chat or a user signing in again.
+
+`supabase/signup-notifications.sql` installs a private queue and Auth trigger;
+`supabase/functions/signup-notification/index.ts` processes up to five queued
+events per run using Resend; `supabase/signup-notifications-schedule.sql` installs
+a separate one-minute job. The function requires a dedicated 64-character
+lowercase hexadecimal `SIGNUP_NOTIFICATION_SECRET`, the existing
+`RESEND_API_KEY`, and a verified `RESEND_FROM`. The scheduler requires `pg_cron`,
+`pg_net`, Vault secrets named `storybridge_signup_notify_url` (the HTTPS URL of
+this function in the intended project) and `storybridge_signup_notify_secret`
+(the same dedicated secret). The function's JWT gateway check is disabled
+because it validates that separate secret itself. Restrict access to `pg_net`:
+its request queue temporarily contains the secret. Never use a service-role key
+as the scheduler secret or put any secret in browser code.
+
+Failed sends stay queued and retry with backoff; the account email is removed
+from the queue on confirmed provider acceptance. A minimal per-account sent
+record remains until account deletion, and mailbox/provider copies can persist.
+The email provider's idempotency key reduces duplicates but cannot guarantee
+exactly-once delivery after long outages or uncertain responses. Monitor the
+queue, the function logs, the `pg_net` HTTP responses and provider delivery;
+a successful cron invocation only confirms that a request was queued. The
+privacy wording is a draft and still includes the separate, unreleased chat
+preview: review it and the required notices before publishing. Test the complete
+path with fictional accounts in an isolated project before any production change.
+
 ## Personal and Educational entrances
 
 [`index.html`](index.html) is the public experience chooser. Personal Mode opens
@@ -46,8 +139,8 @@ Educational Mode opens [`education/index.html`](education/index.html), labelled
 **In Development - Available Soon**. Its host access, school setup and player joining
 buttons are disabled. Capacities describe planned features, not an available service.
 The public pages do not link to the interactive educational prototype, create
-Educational accounts or offer payments. Existing Terms version `2026-12-20.2` remains
-unchanged; this announcement does not require renewed consent.
+Educational accounts or offer payments. The Educational announcement itself did
+not change the Terms; the separate local chat draft is described above.
 
 For the manual website release, copy `index.html`, `personal.html`,
 `education/index.html`, `education-preview.css`, `host.html`, `story.html`,
@@ -187,6 +280,8 @@ The welcome, Studio and Player pages offer **Language & Devices** help in an in-
 The Studio uses OpenAI to generate and adapt an adventure chapter by chapter. The Host chooses the story audience (Children or Adults), enters one player name or a group roster, and either selects illustration appearances or lets players create their own characters. Choose Children if anyone is under 16; Adults mode is intended for ages 16 and up and uses more nuanced themes and choices while staying non-explicit and non-graphic. Children's difficulty guidance is Easy ages 5–9, Medium ages 10–12 and Hard ages 13–15; these are guides, not restrictions. Each chapter has a choice timer that starts when the discussion is finished (3 minutes with a challenge, 2 without), and the adventure length is estimated from the chapter and challenge counts. The adventure clock runs only after each discussion is finished. Player names identify individual codes and appear as co-heroes in the shared story. AI requests run in a Supabase Edge Function; the OpenAI API key is never sent to the browser.
 
 The Host can select English, Vietnamese, te reo Māori, French, Spanish or Italian as the story language. Non-English chapters, choices, activities and challenges show an AI-generated or built-in English translation below the original; sentence-by-sentence translations are generated for story scenes. Invalid chapter translations are automatically retried up to three times without regenerating the chapter; if all attempts fail, an error is shown. Translations may contain mistakes and should be reviewed by the Host; te reo Māori content should be reviewed by a fluent speaker. Vietnamese, te reo Māori, French, Spanish and Italian word scrambles use small built-in vocabularies rather than extracting words from the scene. The interface itself remains in English. Read-aloud uses a matching voice installed on the device when available; otherwise, it can use an AI-generated OpenAI Realtime voice. The text being read is sent to OpenAI for cloud narration, may be mispronounced, and may incur extra charges. Each player is limited to 20 cloud narration sessions per hour, with a three-second minimum between requests. Read-aloud controls pause and resume playback; **Restart reading** starts the current story text again from the beginning. Changing the story language during an adventure asks for confirmation and ends it for everyone before returning to setup. Existing adventures default to English. Translation and automatic retries use additional AI requests and may incur extra charges.
+
+The site uses self-hosted Noto Sans with semibold emphasis and additional line spacing for readability, including Vietnamese accents and Māori macrons. The complete variable font comes from [Google Fonts](https://github.com/google/fonts/tree/main/ofl/notosans); its SIL Open Font License is included in `fonts/noto-sans/OFL.txt`. The approximately 2 MB font is loaded from the site and can be cached by the browser according to hosting settings; no external font service is contacted by visitors. Unsupported scripts and failed font loads fall back to device fonts, so check the intended iPad and laptop. The website and its online features still require a connection. To publish this typography update, publish `fonts/noto-sans/` including its license, `styles.css`, `game-player.css`, `game-host.css`, `draw-mode.css`, `education-preview.css`, `device-guard.css`, `guide.css`, and the updated HTML pages together; the Educational development preview also uses `education-dev/dev.css` and `education-dev/server.cjs`. The typography change itself needs no SQL. If publishing the previously updated Host pages at the same time, follow the Story Host connection migration order below first.
 
 Device and cloud narration use a slightly slower pace; the result depends on the voice. New AI-generated chapter text, discussion prompts, choices and challenges whose English text matches the original are rechecked for missed translations, except number-only answers. Names and words shared between languages can legitimately remain unchanged. This check can make an additional AI request and is not a guarantee of accuracy; previously saved translations are not automatically corrected.
 
@@ -484,6 +579,8 @@ Do not use `scripts/purge-story-images.ps1 -Delete` for routine clean-up: it del
 
 For story difficulty and staged discussion, apply the current `supabase/ai.sql`, then reapply `supabase/finish-adventure.sql` and `supabase/teamwork-challenges.sql` when no adventure is active. Deploy the updated `story-ai` Edge Function and publish the matching host, player and shared scripts and pages together. Reload open pages before starting a new adventure. Existing adventures default to Medium; updating an adventure's difficulty restarts its story. Difficulty is guidance rather than a guarantee of age suitability, especially for AI-generated content.
 
+For the shared next-chapter indicator, back up and compare the deployed `story-ai` function first, pause active adventures, then apply [`supabase/story-generation-status.sql`](supabase/story-generation-status.sql) after the existing Story upgrades. Deploy the matching `story-ai` function with its existing configuration, and publish `host.html`, `story.html`, `styles.css`, `js/common.js`, `js/host.js` and `js/story.js` together. Reload open pages. Players and the Live Player View normally learn of generation on their next three-second refresh; a status left behind by a server interruption expires after five minutes. Test with separate disposable host and player connections before production use.
+
 ## Set up AI generation
 
 1. Create an OpenAI API key in your OpenAI account and make sure API billing is enabled. Story audience, concepts, player names, illustration choices, discussion notes, scenes, activities, choices, and illustration prompts are sent to OpenAI; avoid entering sensitive information. Children mode is age-appropriate; Adults mode supports richer narrative complexity without explicit or graphic content. Creating or updating an adventure generates its first chapter illustration; each later choice generates one chapter and illustration. Image generation adds usage charges, so check current image-model pricing, monitor usage, and configure any available spending limits.
@@ -491,6 +588,7 @@ For story difficulty and staged discussion, apply the current `supabase/ai.sql`,
 
 **Safety review.** Apply [`supabase/moderation.sql`](supabase/moderation.sql) and redeploy `story-ai`. The Host's story concept, player names and twists, and every generated chapter, are checked with OpenAI moderation. Flagged content is not used, is kept in `moderation_incidents` (it is not erased when the adventure ends), shows a warning in the Studio, and is emailed to the support address. Add the secret `RESEND_API_KEY` (from resend.com), and optionally `SUPPORT_EMAIL` (defaults to `admin.storybridge@gmail.com`) and `RESEND_FROM` (defaults to Resend's test sender, which can only deliver to your own Resend account email until you verify a domain). Three flagged Host inputs suspend the account automatically. To ban manually run `select public.ban_host_by_email('host@example.com', 'reason');` in the SQL Editor, and to unban delete the row from `public.host_bans`.
 3. The current [`supabase/ai.sql`](supabase/ai.sql) configures the `story-art` bucket as private. For an existing installation, first back up and compare the deployed `story-ai` function, deploy the matching function, and publish the matching website before making the bucket private; old pages cannot load private images. When no adventure is active, apply the current SQL (or update the existing bucket's public setting to false). Check existing Storage policies do not grant anonymous or unrelated authenticated users access to `story-art`; making the bucket private does not remove permissive policies. Verify the host and connected player can view an image, another account cannot, and its former public URL is denied. Previously downloaded or cached images may remain accessible outside the app. Apply [`supabase/narration-limits.sql`](supabase/narration-limits.sql) for the cloud narration limit. GPT Image access may require OpenAI organization verification.
+
 4. Install the Supabase CLI. On Windows, first install [Scoop](https://scoop.sh) if needed, then run:
 
    ```powershell

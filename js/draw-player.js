@@ -255,5 +255,12 @@
       if (result.error) throw result.error;
     }, function (error) { console.error("Drawing activity failed", error); status("Could not keep the drawing active. " + error.message); });
   }
+  if (window.StoryBridgePersonalChat) window.StoryBridgePersonalChat.create({
+    mode: "draw", role: "player", getContext: function () {
+      return client && token && connection && current && connected && current.state.phase !== "finished" &&
+        !$("draw-host-studio").open ?
+        {client: client, id: current.id, token: token, connection: connection} : null;
+    }
+  });
   init().catch(function (error) { console.error("Draw Master could not start", error); status(error.message); });
 }());

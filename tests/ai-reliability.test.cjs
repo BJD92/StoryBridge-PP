@@ -10,6 +10,7 @@ const source = fs.readFileSync(path.join(__dirname, "..", "supabase", "functions
 
 function service(responses) {
   const calls = [];
+  const generationCalls = [];
   let handler = null;
   const context = {
     Deno: {
@@ -25,6 +26,12 @@ function service(responses) {
     crypto: {subtle: webcrypto.subtle, randomUUID: () => "11111111-1111-4111-8111-111111111111"},
     console: {error() {}, warn() {}},
     fetch: async (...args) => {
+      if (/\/rpc\/(?:claim|release)_story_generation$/.test(String(args[0]))) {
+        generationCalls.push(args);
+        const response = context.generationResponses && context.generationResponses.shift();
+        if (response instanceof Error) throw response;
+        return response || Response.json(true);
+      }
       calls.push(args);
       if (!responses.length) throw new Error("Unexpected extra request");
       const response = responses.shift();
@@ -35,6 +42,7 @@ function service(responses) {
   vm.runInNewContext(stripTypeScriptTypes(source), context);
   return {
     calls,
+    generationCalls,
     context,
     handler: () => handler,
     request: vm.runInNewContext("requestOpenAi", context),
@@ -978,6 +986,11 @@ test("a successful fallback saves and advances the story without pausing", async
   prepareImageAdvance(mock);
   const result = await mock.advance("a".repeat(64), 0, null, "owner", 0);
   assert.equal(result.chapter, 1);
+  assert.equal(mock.generationCalls.length, 2);
+  assert.match(mock.generationCalls[0][0], /claim_story_generation$/);
+  assert.match(mock.generationCalls[1][0], /release_story_generation$/);
+  assert.equal(JSON.parse(mock.generationCalls[0][1].body).p_generation_id,
+    JSON.parse(mock.generationCalls[1][1].body).p_generation_id);
   assert.equal(mock.calls.length, 7);
   assert.match(mock.calls[6][0], /advance_ai_child_option$/);
   const saved = JSON.parse(mock.calls[6][1].body);
@@ -1004,6 +1017,28 @@ test("a rejected fallback pauses rather than advancing the chapter", async () =>
     /story-related replacement was also rejected.*timer is paused/i);
   assert.equal(mock.calls.length, 6);
   assert.match(mock.calls[5][0], /pause_timer_after_image_rejection$/);
+  assert.match(mock.generationCalls[1][0], /release_story_generation$/);
+});
+
+test("an existing generation prevents another chapter request", async () => {
+  const mock = service([]);
+  prepareImageAdvance(mock);
+  mock.context.generationResponses = [Response.json(false)];
+  await assert.rejects(mock.advance("a".repeat(64), 0, null, "owner", 0), /already being created/i);
+  assert.equal(mock.calls.length, 0);
+  assert.equal(mock.generationCalls.length, 2);
+});
+
+test("an unconfirmed generation claim is cleared and does not start AI", async () => {
+  for (const response of [new TypeError("network"), new Response("not json"), Response.json(null)]) {
+    const mock = service([]);
+    prepareImageAdvance(mock);
+    mock.context.generationResponses = [response];
+    await assert.rejects(mock.advance("a".repeat(64), 0, null, "owner", 0));
+    assert.equal(mock.calls.length, 0);
+    assert.equal(mock.generationCalls.length, 2);
+    assert.match(mock.generationCalls[1][0], /release_story_generation$/);
+  }
 });
 
 test("other image errors are not reported as safety rejections", async () => {

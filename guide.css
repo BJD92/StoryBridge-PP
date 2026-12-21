@@ -26,14 +26,14 @@ html.how-to-play-document body::-webkit-scrollbar-thumb { background: #fff0a5; b
 .guide-hero h1 { font-size: clamp(36px, calc(5vw / var(--site-scale, 1)), 58px); margin: 10px 0 16px; }
 .guide-hero > p:not(.eyebrow) { color: #d7d2ef; font-size: 16px; line-height: 1.65; }
 .guide-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
-.guide-pills span { padding: 8px 12px; border: 1px solid #ffffff30; border-radius: 99px; background: #ffffff10; font-size: 12px; font-weight: 700; }
+.guide-pills span { padding: 8px 12px; border: 1px solid #ffffff30; border-radius: 99px; background: #ffffff10; font-size: 12px; font-weight: 600; }
 .guide-hero .guide-note { margin: 18px 0 0; font-size: 12px !important; color: #bcb6db !important; }
 .guide-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; padding: 16px 20px; margin-bottom: 20px; font-size: 13px; }
 .guide-nav strong { color: #ffe09a; }
 .guide-nav a { color: #dcd5ff; text-decoration: underline; text-underline-offset: 3px; }
 .guide-step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: clamp(22px, calc(4vw / var(--site-scale, 1)), 48px); margin-bottom: 20px; padding: clamp(22px, calc(4vw / var(--site-scale, 1)), 38px); scroll-margin-top: 85px; }
 .guide-wide { display: block; }
-.guide-number { color: #72edda; font-size: 11px; font-weight: 800; letter-spacing: .14em; }
+.guide-number { color: #72edda; font-size: 11px; font-weight: 600; letter-spacing: .14em; }
 .guide-copy h2 { font-size: clamp(23px, calc(2.6vw / var(--site-scale, 1)), 29px); margin: 8px 0 14px; }
 .guide-copy h3 { font-size: 16px; margin: 20px 0 6px; color: #ffdf97; }
 .guide-copy p, .guide-copy li { color: #e2def3; font-size: 14px; line-height: 1.7; }

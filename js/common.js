@@ -670,7 +670,14 @@
       "This page does not have a verified HTTPS secure context. Use the HTTPS site before sharing private information.";
   }
 
+  function chapterGenerating(story) {
+    return Boolean(story && !story.ended && story.chapter_generation_id &&
+      Number(story.chapter_generation_chapter) === Number(story.chapter) &&
+      Date.parse(story.chapter_generation_until) > Date.now());
+  }
+
   window.StoryBridge = {
+    chapterGenerating: chapterGenerating,
     updateConnectionStatus: updateConnectionStatus,
     signOutHost: signOutHost,
     chapterNames: chapterNames,

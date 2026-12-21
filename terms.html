@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#171433">
   <title>Terms of Use and Privacy Notice - StoryBridge</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=compact-layout3">
-  <link rel="stylesheet" href="device-guard.css?v=compact-layout1">
+  <link rel="stylesheet" href="styles.css?v=noto-sans1">
+  <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
-  <link rel="stylesheet" href="guide.css?v=compact-layout1">
+  <link rel="stylesheet" href="guide.css?v=soft-weights1">
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-page.js?v=edition-entry1" defer></script>
 </head>
@@ -41,7 +41,7 @@
 
   <main class="guide-main">
     <header class="guide-hero">
-      <p class="eyebrow">Version 2026-12-20.2</p>
+      <p class="eyebrow">Version 2026-12-21.2</p>
       <h1>Terms of Use and Privacy Notice</h1>
       <p>Plain-language terms for using StoryBridge, how AI is used, and what information we collect about Hosts and players.</p>
     </header>
@@ -120,6 +120,17 @@
         </ul>
       </div>
     </section>
+
+    <section class="guide-step guide-wide panel" id="session-chat">
+      <div class="guide-copy">
+        <h2>Session chat (when enabled)</h2>
+        <p>Personal sessions may offer text-only chat to connected participants and their Host. Chat starts off and the Host must enable it for each session, supervise its use and obtain any parent, guardian or organisational permissions required before children participate. The Host can turn it off during play; existing messages are hidden, but remain until the session ends or is saved and can be seen again if chat is re-enabled. Do not share names beyond nicknames, addresses, contact details, school information, passwords or other sensitive information.</p>
+        <p>Every message is sent to OpenAI for automated safety screening before it is delivered. Checks can miss harmful content or block harmless messages and do not replace adult supervision. If the check is unavailable, the message is not delivered. Screening may incur usage charges.</p>
+        <p>Ordinary chat is cleared when a session ends, or when it is saved and closed where that option is available. Cleanup of expired sessions can be delayed by an outage. Messages blocked by the safety check, including but not limited to explicit material, are retained until an authorised safety administrator reviews and deletes them. The session Host may also view their own blocked messages, including after the session closes; review access and deletion are recorded. Provider logs, backups and any information that must be retained by law may remain separately.</p>
+        <p>The host's session-level acknowledgement is not a substitute for any consent, safeguarding or data-protection process required by law. Contact support using the details below about privacy or safety concerns; avoid sending children's personal information in an email.</p>
+      </div>
+    </section>
+
     <section class="guide-step guide-wide panel" id="collect">
       <div class="guide-copy">
         <h2>4. Information we collect</h2>
@@ -129,6 +140,7 @@
           <li>Date of birth, used to check you are 18 or over.</li>
           <li>Mobile number, <strong>only if you choose to give one</strong>. It is unverified contact information, not proof of identity.</li>
           <li>The terms version you accepted and the time you accepted it, and when you last signed in.</li>
+          <li>When your account email is verified, your email address and account creation time are sent to the administrator through our email provider as an account notification.</li>
           <li>If you submit a site review: your first name, last initial, star rating and comment, linked to your account for administration and abuse prevention. Please do not include children's names or other personal information in reviews.</li>
           <li>If you send private feedback, your first name, last initial, message and account email are sent to the administrator. Please do not include children's names or sensitive information.</li>
         </ul>
@@ -139,6 +151,7 @@
           <li>The story, choices made, challenge answers, discussion notes and private twists, plus the AI-generated illustrations.</li>
           <li>For a board game: player nicknames and token assignments, positions, points and turn state, generated cards, landscape description, map and stepping-stone artwork, and technical connection details. Older games may also contain generated character names and artwork.</li>
           <li>Technical session information such as when a player joined or was last active, whether they are ready or finished, and the timer state.</li>
+          <li>When session chat is enabled: message text, sender display name and time; blocked messages, safety categories, and review access records as described above.</li>
           <li>Private player credentials and encrypted code details, kept so players can join.</li>
           <li>Player website reviews and written feedback are currently unavailable. Players can optionally give an adventure a thumbs-up or thumbs-down at the end; the rating is linked to their adventure participant record while that record exists and is visible to the Host.</li>
           <li>Previously submitted player reviews are stored and may be published after review without a player name or email. Previously submitted private player feedback was emailed to the administrator.</li>
@@ -174,6 +187,7 @@
           <li>Stories expire after two hours without host or player interaction; leaving a page open does not count. When an adventure ends, story content is cleared and illustrations are queued for deletion. Ended adventure and player records and queued illustrations are removed when clean-up runs; deletion can be delayed by an outage or clean-up failure.</li>
           <li>Active board games expire after five hours without host or player interaction. Save and Close disconnects players and preserves the game for eight days; reactivation starts a new inactivity window and replaces player credentials. Saved games expire if not reactivated within eight days. When a board game ends, its cards, map, artwork and server-side player-link records are removed. Previously copied codes or links may remain on devices but no longer work. Expired game records and artwork are removed by scheduled clean-up, which may be delayed by an outage or failure. A per-account generation-attempt counter is kept for abuse prevention until the account is deleted.</li>
           <li>Account details, including your date of birth and terms acceptance, are kept while your account is open.</li>
+          <li>Account notification emails are retained in the administrator's mailbox and may remain in provider backups. If delivery fails, the email address and creation time remain in a private retry queue until delivery or account deletion; after delivery, a record without the email address remains until account deletion.</li>
           <li>Host reviews are kept until removed or the account is deleted. Player reviews are kept until removed by the administrator. Copies in notification emails and provider backups may remain longer.</li>
           <li>Private feedback is retained in the administrator's email; contact us to request its removal. An account feedback counter remains until the account is deleted; player feedback and review counters are removed with the adventure participant.</li>
           <li>You can ask us to delete your account and related information at any time (see Contact). Backups and logs kept by our providers may take longer to clear.</li>

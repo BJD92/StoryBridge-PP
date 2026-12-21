@@ -42,6 +42,7 @@
   var speechAudioCache = new Map();
 
   function showMessage(title, message) {
+    hideDiceOverlay();
     $("timer-pill").classList.add("hidden");
     $("child-message").classList.remove("hidden");
     $("child-message").querySelector("h1").textContent = title;
@@ -160,6 +161,7 @@
   }
 
   function returnToJoin() {
+    hideDiceOverlay();
     connectionBlocked = true;
     $("timer-pill").classList.add("hidden");
     stopLocalTimer();
@@ -464,6 +466,7 @@
 
   function render() {
     if (!story || connectionBlocked) return;
+    syncGenerationOverlay();
     var adultAudience = story.audience === "adult";
     var count = window.StoryBridge.chapterCount(story);
     var chapter = Math.max(0, Math.min(count - 1, Number(story.chapter) || 0));
@@ -716,6 +719,9 @@
         incoming.concept !== story.concept ||
         incoming.tone !== story.tone || incoming.last_choice_index !== story.last_choice_index ||
         incoming.challenge_solved !== story.challenge_solved ||
+        incoming.chapter_generation_id !== story.chapter_generation_id ||
+        incoming.chapter_generation_chapter !== story.chapter_generation_chapter ||
+        incoming.chapter_generation_until !== story.chapter_generation_until ||
         JSON.stringify(incoming.challenge) !== JSON.stringify(story.challenge) ||
         JSON.stringify(incoming.discussion_notes) !== JSON.stringify(story.discussion_notes) ||
         JSON.stringify(incoming.generated_story) !== JSON.stringify(story.generated_story);
@@ -733,6 +739,7 @@
         if (!story.paused && !story.ended) startLocalTimer();
         else stopLocalTimer();
       }
+      syncGenerationOverlay();
       if (canFinishAdventure()) {
         await updateFinishStatus(false);
       } else if (finishStatus || finishError) {
@@ -1057,6 +1064,7 @@
   }
 
   var diceOverlay = null;
+  var sharedGenerationOverlay = false;
   var waitTimer = null;
   var waitMessages = [
     "Writing the next part of your story…",
@@ -1119,6 +1127,19 @@
     waitTimer = null;
     if (diceOverlay && diceOverlay.parentNode) diceOverlay.parentNode.removeChild(diceOverlay);
     diceOverlay = null;
+    sharedGenerationOverlay = false;
+  }
+
+  function syncGenerationOverlay() {
+    if (busy) return;
+    if (window.StoryBridge.chapterGenerating(story)) {
+      if (!sharedGenerationOverlay) {
+        showDiceOverlay(window.StoryBridge.sceneForChapter(story, Number(story.chapter) || 0).emoji || "✨");
+        sharedGenerationOverlay = true;
+      }
+    } else if (sharedGenerationOverlay) {
+      hideDiceOverlay();
+    }
   }
 
   async function choose(index) {
@@ -1776,6 +1797,13 @@
     showConnectionLost();
   });
 
+  if (window.StoryBridgePersonalChat) window.StoryBridgePersonalChat.create({
+    mode: "story", role: "player", getContext: function () {
+      return client && token && connection && story && story.started && !story.ended &&
+        !story.ended_by_parent && !story.completed_by_players && !connectionBlocked ?
+        {client: client, id: story.id, token: token, connection: connection} : null;
+    }
+  });
   try {
     var rejectedLink = window.StoryBridge.rejectPrivatePlayerLink();
     client = window.StoryBridge.getClient();

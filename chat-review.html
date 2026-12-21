@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>StoryBridge - Chat safety review</title>
+  <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
+  <link rel="stylesheet" href="styles.css?v=noto-sans1">
+  <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
+  <link rel="stylesheet" href="personal-chat.css?v=preview2">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js?v=chat-preview1"></script>
+  <script src="js/common.js?v=master-names1" defer></script>
+  <script src="js/chat-review.js?v=preview1" defer></script>
+</head>
+<body class="dark-theme">
+  <header class="topbar">
+    <a class="brand" href="personal.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt=""><span>StoryBridge<small>Chat safety review</small></span></a>
+    <a class="button button-outline" href="host.html">Back to Studio</a>
+  </header>
+  <main class="page-main">
+    <section class="panel chat-review-panel">
+      <h1>Chat safety review</h1>
+      <p>Blocked messages may contain upsetting or explicit content. Open this page privately.
+        Viewing and deletion are recorded. Hosts can view incidents from their own sessions;
+        only authorised safety administrators can mark them reviewed and delete them.</p>
+      <p id="chat-review-status" role="status" aria-live="polite">Checking access...</p>
+      <form id="chat-review-signin" hidden>
+        <p>Sign in with your verified host or safety administrator account. This changes the signed-in account on this device.</p>
+        <label for="chat-review-email">Email address</label>
+        <input id="chat-review-email" type="email" autocomplete="username" required>
+        <label for="chat-review-password">Password</label>
+        <input id="chat-review-password" type="password" autocomplete="current-password" required>
+        <button class="button button-primary" type="submit">Sign in</button>
+      </form>
+      <div id="chat-review-controls" hidden>
+        <button class="button button-outline" id="chat-review-load" type="button">View blocked messages</button>
+        <button class="button button-outline" id="chat-review-more" type="button" hidden>Load older messages</button>
+        <div id="chat-review-list"></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

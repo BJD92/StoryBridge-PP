@@ -11,15 +11,12 @@
   function create(options) {
     if (!window.STORYBRIDGE_CONFIG || window.STORYBRIDGE_CONFIG.personalChatPreview !== true) return;
     var key = "", context = null, version = 0, loading = false, sending = false, enabling = false;
-    var allMessages = [], historyComplete = false, unread = 0, counted = new Set();
-    var nextPoll = 0, expanded = window.matchMedia("(min-width: 1150px) and (hover: hover) and (pointer: fine)").matches;
+    var allMessages = [], historyComplete = false;
+    var nextPoll = 0, playerAvailable = false;
     var panel = element("aside", "personal-chat");
+    if (options.role === "player") panel.classList.add("personal-chat-player", "personal-chat-away");
     panel.hidden = true;
     panel.setAttribute("aria-label", "Session chat");
-    var toggle = element("button", "personal-chat-toggle", "Chat");
-    toggle.type = "button";
-    toggle.setAttribute("aria-controls", "personal-chat-content");
-    toggle.setAttribute("aria-live", "polite");
     var content = element("div", "personal-chat-content");
     content.id = "personal-chat-content";
     var heading = element("h2", "", "Session chat");
@@ -30,11 +27,11 @@
     var safetyAlert = element("p", "personal-chat-status");
     safetyAlert.setAttribute("role", "status");
     var enable = element("div", "personal-chat-enable");
-    var explanation = element("p", "", "Before enabling chat, make sure everyone has appropriate permission and adult supervision. Messages are sent to OpenAI for screening. Screening can miss harmful content. Ordinary chat is cleared when the session ends or is saved; blocked messages are kept for safety review.");
-    var enableButton = element("button", "personal-chat-button", "I understand and enable chat");
+    var explanation = element("p", "", "Before enabling chat, make sure everyone has appropriate permission and adult supervision. Messages are sent to OpenAI for screening. Screening can miss harmful content. When chat is off, players lose access but the host can still review messages until the session ends or is saved. Blocked messages are kept for safety review.");
+    var enableButton = element("button", "personal-chat-button personal-chat-primary", "I understand and enable chat");
     enableButton.type = "button";
     var privacy = element("a", "personal-chat-review", "Read the chat privacy notice");
-    privacy.href = "terms.html?v=2026-12-21.3#session-chat";
+    privacy.href = "terms.html?v=2026-12-21.4#session-chat";
     privacy.target = "_blank";
     privacy.rel = "noopener noreferrer";
     enable.append(explanation, privacy, enableButton);
@@ -52,12 +49,12 @@
     input.rows = 2;
     input.maxLength = 1000;
     label.htmlFor = input.id;
-    var send = element("button", "personal-chat-button", "Send");
+    var send = element("button", "personal-chat-button personal-chat-primary", "Send");
     send.type = "submit";
     var feedback = element("p", "personal-chat-status");
     feedback.setAttribute("role", "status");
     form.append(label, input, send, feedback);
-    content.append(heading, note, status, safetyAlert, enable, older, messages, form);
+    content.append(heading, note, status, safetyAlert, enable);
     var disableButton = null, reviewButton = null, reviewList = null, reviewStatus = null, reviewMore = null;
     var reviewCursor = null, reviewing = false;
     if (options.role === "host") {
@@ -65,6 +62,9 @@
       disableButton.type = "button";
       disableButton.hidden = true;
       content.append(disableButton);
+    }
+    content.append(older, messages, form);
+    if (options.role === "host") {
       reviewButton = element("button", "personal-chat-button", "Chat safety review");
       reviewButton.type = "button";
       reviewStatus = element("p", "personal-chat-status");
@@ -79,23 +79,49 @@
       contact.append(contactLink, document.createTextNode(" about concerns. Avoid sending private information."));
       content.append(reviewButton, reviewStatus, reviewList, reviewMore, contact);
     }
-    panel.append(toggle, content);
+    panel.append(content);
     document.body.appendChild(panel);
+    var unavailable = element("p", "personal-chat-unavailable");
+    unavailable.setAttribute("role", "status");
+    unavailable.hidden = true;
+    if (options.role === "player") document.body.appendChild(unavailable);
 
-    function showExpanded() {
-      content.hidden = !expanded;
-      panel.classList.toggle("personal-chat-open", expanded);
-      toggle.setAttribute("aria-expanded", String(expanded));
-      toggle.textContent = expanded ? "Close chat" : (safetyAlert.textContent ? "Chat - safety alert" :
-        unread ? "Chat (" + unread + " new)" : "Chat");
-      document.body.classList.toggle("personal-chat-expanded", Boolean(context && expanded));
+    var header = document.querySelector(".topbar");
+    if (header) {
+      function alignHeader() { panel.style.setProperty("--personal-chat-header", header.offsetHeight + "px"); }
+      alignHeader();
+      window.addEventListener("resize", alignHeader);
+      if (window.ResizeObserver) new window.ResizeObserver(alignHeader).observe(header);
+    }
+
+    function updateLayout() {
+      panel.classList.add("personal-chat-open");
+      document.body.classList.toggle("personal-chat-expanded", Boolean(context &&
+        (options.role === "host" || playerAvailable)));
+    }
+    function hidePlayer() {
+      if (options.role !== "player") return;
+      version++;
+      loading = false;
+      sending = false;
+      playerAvailable = false;
+      input.value = "";
+      feedback.textContent = "";
+      messages.replaceChildren();
+      allMessages = []; historyComplete = false; older.hidden = true;
+      form.hidden = true; messages.hidden = true;
+      send.disabled = false;
+      panel.inert = true;
+      panel.setAttribute("aria-hidden", "true");
+      panel.classList.remove("personal-chat-entering");
+      panel.classList.add("personal-chat-away");
     }
     function reset(next) {
       version++;
       context = next;
       key = next ? [next.id, next.token || "", next.connection || ""].join(":") : "";
       loading = false; sending = false; enabling = false; nextPoll = 0;
-      allMessages = []; historyComplete = false; unread = 0; counted = new Set(); older.hidden = true; older.disabled = false;
+      allMessages = []; historyComplete = false; older.hidden = true; older.disabled = false;
       messages.replaceChildren();
       input.value = "";
       status.textContent = "";
@@ -115,8 +141,10 @@
       if (disableButton) { disableButton.hidden = true; disableButton.disabled = false; }
       send.disabled = false;
       enableButton.disabled = false;
+      unavailable.hidden = true;
+      if (options.role === "player") hidePlayer();
       panel.hidden = !next;
-      showExpanded();
+      updateLayout();
     }
     function currentVersion(current) {
       if (current !== version) return false;
@@ -152,6 +180,19 @@
         value.connection = context.connection;
       }
       return value;
+    }
+    async function list(body) {
+      var timeout;
+      try {
+        return await Promise.race([
+          context.client.functions.invoke("personal-chat", {body: body}),
+          new Promise(function (_, reject) {
+            timeout = window.setTimeout(function () { reject(new Error("Chat couldn't connect. Check your connection and try again.")); }, 8000);
+          })
+        ]);
+      } finally {
+        window.clearTimeout(timeout);
+      }
     }
     function compareIds(a, b) { return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0); }
     function renderMessages(items, prepend) {
@@ -197,38 +238,48 @@
       nextPoll = Date.now() + 5000;
       var current = version;
       try {
-        var result = await context.client.functions.invoke("personal-chat", {body: payload("list")});
+        var result = await list(payload("list"));
         if (result.error) throw new Error(await failure(result.error));
         if (!currentVersion(current)) return;
+        if (options.role === "host" && (!result.data || typeof result.data.enabled !== "boolean" ||
+            typeof result.data.has_flags !== "boolean")) throw new Error("The chat response was invalid.");
         var incoming = result.data && result.data.messages;
+        if (options.role === "player" && !playerAvailable) {
+          playerAvailable = true;
+          panel.inert = false;
+          panel.removeAttribute("aria-hidden");
+          panel.classList.remove("personal-chat-away");
+          panel.classList.add("personal-chat-entering");
+        }
         var scrollToBottom = renderMessages(incoming, false);
-        incoming.forEach(function (item) {
-          if (!expanded && !counted.has(item.id)) unread++;
-          counted.add(item.id);
-        });
         if (options.role === "host") {
-          if (typeof result.data.has_flags !== "boolean") throw new Error("The chat response was invalid.");
           safetyAlert.textContent = result.data.has_flags ? "A message was blocked. Open safety review to check it." : "";
         }
-        showExpanded();
-        status.textContent = "";
-        enable.hidden = true;
-        form.hidden = false;
+        updateLayout();
+        var enabled = options.role === "player" || result.data.enabled;
+        status.textContent = enabled ? "" : "Chat is off until you enable it.";
+        enable.hidden = enabled;
+        form.hidden = !enabled;
         messages.hidden = false;
-        if (disableButton) disableButton.hidden = false;
-        if (expanded && scrollToBottom) messages.scrollTop = messages.scrollHeight;
+        unavailable.hidden = true;
+        if (disableButton) disableButton.hidden = !enabled;
+        if (scrollToBottom) messages.scrollTop = messages.scrollHeight;
       } catch (error) {
         if (!currentVersion(current)) return;
         var awaitingHost = error.message === "Chat is not enabled for this session";
+        hidePlayer();
         messages.replaceChildren();
         allMessages = []; historyComplete = false; older.hidden = true;
-        if (awaitingHost) unread = 0;
         safetyAlert.textContent = "";
-        showExpanded();
+        updateLayout();
         form.hidden = true;
         messages.hidden = true;
         if (disableButton) disableButton.hidden = true;
         enable.hidden = !awaitingHost || options.role !== "host";
+        if (options.role === "player") {
+          unavailable.hidden = awaitingHost;
+          unavailable.textContent = awaitingHost ? "" : error.message;
+        }
         status.textContent = awaitingHost ?
           (options.role === "host" ? "Chat is off until you enable it." : "Waiting for your host to enable chat.") :
           error.message;
@@ -236,28 +287,33 @@
         if (currentVersion(current)) loading = false;
       }
     }
-    toggle.addEventListener("click", function () {
-      expanded = !expanded;
-      if (expanded) unread = 0;
-      showExpanded();
-      if (expanded) messages.scrollTop = messages.scrollHeight;
-    });
     older.addEventListener("click", async function () {
       if (!context || loading || !allMessages.length || historyComplete) return;
       loading = true; older.disabled = true;
       var current = version, body = payload("list");
       body.before_id = allMessages[0].id;
       try {
-        var result = await context.client.functions.invoke("personal-chat", {body: body});
+        var result = await list(body);
         if (result.error) throw new Error(await failure(result.error));
         if (!currentVersion(current)) return;
+        if (options.role === "host") {
+          if (!result.data || typeof result.data.enabled !== "boolean" ||
+              typeof result.data.has_flags !== "boolean") throw new Error("The chat response was invalid.");
+          form.hidden = !result.data.enabled;
+          enable.hidden = result.data.enabled;
+          disableButton.hidden = !result.data.enabled;
+          safetyAlert.textContent = result.data.has_flags ? "A message was blocked. Open safety review to check it." : "";
+        }
         renderMessages(result.data && result.data.messages, true);
-        result.data.messages.forEach(function (item) { counted.add(item.id); });
         status.textContent = historyComplete ? "No more earlier messages." : "";
       } catch (error) {
         if (currentVersion(current)) {
           reset(context);
           status.textContent = "Could not load earlier messages. " + (error.message || "Try again.");
+          if (options.role === "player") {
+            unavailable.textContent = status.textContent;
+            unavailable.hidden = false;
+          }
           nextPoll = Date.now() + 1000;
         }
       } finally {
@@ -271,7 +327,7 @@
       var current = version;
       try {
         var result = await context.client.rpc("personal_chat_enable", {
-          p_mode: options.mode, p_session_id: context.id, p_notice_version: "chat-preview-1"
+          p_mode: options.mode, p_session_id: context.id, p_notice_version: "chat-preview-2"
         });
         if (result.error) throw result.error;
         if (result.data !== true) throw new Error("Chat could not be enabled.");
@@ -286,7 +342,7 @@
       }
     });
     if (disableButton) disableButton.addEventListener("click", async function () {
-      if (!context || enabling || !window.confirm("Turn chat off? Messages will be hidden until you enable it again, and cleared when the session ends or is saved.")) return;
+      if (!context || enabling || !window.confirm("Turn chat off? Players will lose access, but you can review messages until the session ends or is saved.")) return;
       enabling = true;
       disableButton.disabled = true;
       var current = version;
@@ -366,16 +422,30 @@
         nextPoll = 0;
         await refresh();
       } catch (error) {
-        if (currentVersion(current)) feedback.textContent =
-          error.message === "Chat couldn't connect. Check your connection and try again." ?
+        if (currentVersion(current)) {
+          if (options.role === "player" && error.message === "Chat is not enabled for this session") {
+            hidePlayer();
+            updateLayout();
+            return;
+          }
+          feedback.textContent = error.message === "Chat couldn't connect. Check your connection and try again." ?
             "Message status couldn't be confirmed. Check the conversation before retrying." :
             (error.message || "Message could not be sent. Check the conversation before retrying.");
+        }
       } finally {
         if (currentVersion(current)) { sending = false; send.disabled = false; }
       }
     });
     window.setInterval(updateContext, 1000);
-    document.addEventListener("visibilitychange", function () { if (!document.hidden) { nextPoll = 0; updateContext(); } });
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden && options.role === "player") {
+        hidePlayer();
+        updateLayout();
+      } else if (!document.hidden) {
+        nextPoll = 0;
+        updateContext();
+      }
+    });
     updateContext();
   }
 

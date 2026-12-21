@@ -4,14 +4,21 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function harness(role = "host", preview = true) {
+function harness(role = "host", preview = true, header = null) {
   class Node {
     constructor(tag) {
       this.tagName = tag;
       this.children = [];
       this.events = {};
       this.attributes = {};
-      this.classList = {toggle() {}, remove() {}};
+      this.style = {setProperty: (name, value) => { this.style[name] = value; }};
+      const classes = new Set();
+      this.classList = {
+        add: (...names) => names.forEach(name => classes.add(name)),
+        remove: (...names) => names.forEach(name => classes.delete(name)),
+        toggle: (name, force) => { if (force === undefined ? !classes.has(name) : force) classes.add(name); else classes.delete(name); },
+        contains: name => classes.has(name)
+      };
       this.textContent = "";
       this.hidden = false;
       this.value = "";
@@ -26,6 +33,7 @@ function harness(role = "host", preview = true) {
       if (this.className === "personal-chat-messages") this.scrollHeight = this.children.length * 100;
     }
     setAttribute(name, value) { this.attributes[name] = value; }
+    removeAttribute(name) { delete this.attributes[name]; }
     addEventListener(name, callback) { this.events[name] = callback; }
   }
   const body = new Node("body");
@@ -33,7 +41,9 @@ function harness(role = "host", preview = true) {
     body, hidden: false, createElement: tag => new Node(tag),
     createTextNode: text => { const node = new Node("#text"); node.textContent = text; return node; },
     createDocumentFragment: () => new Node("#fragment"),
-    querySelectorAll: () => [], addEventListener() {}
+    querySelector: selector => selector === ".topbar" ? header : null,
+    querySelectorAll: () => [], events: {},
+    addEventListener(name, callback) { this.events[name] = callback; }
   };
   let interval, active = true, now = Date.now();
   const state = {enabled: false, messages: [], calls: [], delayedSend: null, listError: false};
@@ -49,22 +59,27 @@ function harness(role = "host", preview = true) {
     },
     functions: {async invoke(_name, {body: request}) {
       state.calls.push({name: request.action, request});
-      if (!state.enabled) return {error: {context: new Response(JSON.stringify({error: "Chat is not enabled for this session"}))}};
       if (request.action === "send") {
+        if (!state.enabled) return {error: {context: new Response(JSON.stringify({error: "Chat is not enabled for this session"}))}};
         if (state.delayedSend) return await state.delayedSend;
         state.messages.push({id: String(state.messages.length + 1), sender_name: "<img>", body: request.text, created_at: new Date().toISOString()});
         return {data: {blocked: false}};
       }
+      if (state.delayedList) return await state.delayedList;
       if (state.listError) return {error: {context: new Response(JSON.stringify({error: "Temporarily unavailable"}))}};
+      if (!state.enabled && role === "player") return {error: {context: new Response(JSON.stringify({error: "Chat is not enabled for this session"}))}};
       const selected = state.messages.filter(item => !request.before_id || Number(item.id) < Number(request.before_id)).slice(-100);
-      return {data: {messages: selected, ...(role === "host" ? {has_flags: true} : {})}};
+      return {data: {messages: selected, ...(role === "host" ? {has_flags: true, enabled: state.enabled} : {})}};
     }}
   };
   const window = {
     STORYBRIDGE_CONFIG: {personalChatPreview: preview},
     matchMedia: () => ({matches: true}),
     confirm: () => true,
-    setInterval(callback) { interval = callback; }
+    setInterval(callback) { interval = callback; },
+    setTimeout, clearTimeout,
+    addEventListener(name, callback) { this.events[name] = callback; },
+    events: {}
   };
   class Clock extends Date { static now() { return now; } }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "personal-chat.js"), "utf8"),
@@ -74,8 +89,18 @@ function harness(role = "host", preview = true) {
   });
   const descendants = node => [node, ...node.children.flatMap(descendants)];
   const find = predicate => descendants(body).find(predicate);
-  return {state, body, find, tick: () => {now += 6000; interval();}, leave: () => {active = false;}};
+  return {state, body, document, find, window, tick: () => {now += 6000; interval();}, leave: () => {active = false;}};
 }
+
+test("chat follows the header height when the layout changes", () => {
+  const header = {offsetHeight: 72};
+  const app = harness("host", true, header);
+  const panel = app.find(node => node.tagName === "aside");
+  assert.equal(panel.style["--personal-chat-header"], "72px");
+  header.offsetHeight = 96;
+  app.window.events.resize();
+  assert.equal(panel.style["--personal-chat-header"], "96px");
+});
 
 test("the chat preview stays disabled unless explicitly enabled", async () => {
   const app = harness("host", false);
@@ -88,7 +113,8 @@ test("host must enable each chat, with plain text and a blocked-message alert", 
   const app = harness();
   await new Promise(setImmediate);
   assert.ok(app.find(node => node.textContent === "Chat is off until you enable it."));
-  assert.equal(app.find(node => node.className === "personal-chat-messages").hidden, true);
+  assert.equal(app.find(node => node.className === "personal-chat-messages").hidden, false);
+  assert.equal(app.find(node => node.textContent === "Close chat"), undefined);
   const enable = app.find(node => node.textContent === "I understand and enable chat");
   await enable.events.click();
   assert.equal(app.find(node => node.className === "personal-chat-messages").hidden, false);
@@ -109,6 +135,7 @@ test("host must enable each chat, with plain text and a blocked-message alert", 
   assert.equal(app.state.enabled, false);
   assert.equal(form.hidden, true);
   assert.ok(app.find(node => node.textContent === "Chat is off until you enable it."));
+  assert.ok(app.find(node => node.textContent === "<img onerror=alert(1)> hello"));
 });
 
 test("late replies cannot show a message after the session is left", async () => {
@@ -175,42 +202,90 @@ test("earlier chat messages can be loaded without losing newer messages", async 
   assert.equal(older.hidden, true);
 });
 
-test("collapsed chat signals unread messages without counting the same message twice", async () => {
+test("the host safety alert remains visible while chat is off", async () => {
+  const app = harness();
+  await new Promise(setImmediate);
+  await app.find(node => node.textContent === "I understand and enable chat").events.click();
+  await app.find(node => node.textContent === "Turn chat off").events.click();
+  assert.ok(app.find(node => node.textContent === "A message was blocked. Open safety review to check it."));
+  assert.equal(app.find(node => node.textContent === "Close chat"), undefined);
+});
+
+test("player chat appears on enable and hides and clears on disable and connection errors", async () => {
+  const app = harness("player");
+  await new Promise(setImmediate);
+  const panel = app.find(node => node.tagName === "aside");
+  assert.equal(panel.classList.contains("personal-chat-away"), true);
+  assert.equal(panel.inert, true);
+  app.state.enabled = true;
+  app.state.messages.push({id: "1", sender_name: "Player", body: "Hello", created_at: "2026-01-01T00:00:00Z"});
+  app.tick();
+  await new Promise(setImmediate);
+  assert.equal(panel.classList.contains("personal-chat-away"), false);
+  assert.equal(panel.inert, false);
+  assert.equal(panel.classList.contains("personal-chat-open"), true);
+  assert.equal(app.find(node => node.textContent === "Close chat"), undefined);
+  assert.ok(app.find(node => node.textContent === "Hello"));
+  app.state.enabled = false;
+  app.tick();
+  await new Promise(setImmediate);
+  assert.equal(panel.classList.contains("personal-chat-away"), true);
+  assert.equal(panel.inert, true);
+  assert.equal(app.find(node => node.textContent === "Hello"), undefined);
+  app.state.enabled = true;
+  app.tick();
+  await new Promise(setImmediate);
+  assert.equal(panel.classList.contains("personal-chat-away"), false);
+  assert.equal(app.find(node => node.textContent === "Close chat"), undefined);
+  assert.ok(app.find(node => node.textContent === "Hello"));
+  app.state.listError = true;
+  app.tick();
+  await new Promise(setImmediate);
+  assert.equal(panel.inert, true);
+  assert.equal(app.find(node => node.textContent === "Hello"), undefined);
+  assert.equal(app.find(node => node.className === "personal-chat-unavailable").hidden, false);
+});
+
+test("a late player send result cannot restore content after chat is disabled", async () => {
   const app = harness("player");
   await new Promise(setImmediate);
   app.state.enabled = true;
   app.tick();
   await new Promise(setImmediate);
-  app.find(node => node.textContent === "Close chat").events.click();
-  app.state.messages.push({id: "1", sender_name: "Player", body: "Hello", created_at: "2026-01-01T00:00:00Z"});
+  let resolve;
+  app.state.delayedSend = new Promise(done => { resolve = done; });
+  app.find(node => node.tagName === "textarea").value = "private test";
+  const pending = app.find(node => node.tagName === "form").events.submit({preventDefault() {}});
+  app.state.enabled = false;
   app.tick();
   await new Promise(setImmediate);
-  assert.ok(app.find(node => node.textContent === "Chat (1 new)"));
-  app.tick();
-  await new Promise(setImmediate);
-  assert.ok(app.find(node => node.textContent === "Chat (1 new)"));
-  app.find(node => node.textContent === "Chat (1 new)").events.click();
-  assert.ok(app.find(node => node.textContent === "Close chat"));
-  app.find(node => node.textContent === "Close chat").events.click();
-  assert.ok(app.find(node => node.textContent === "Chat"));
-  app.state.listError = true;
-  app.tick();
-  await new Promise(setImmediate);
-  app.state.listError = false;
-  app.tick();
-  await new Promise(setImmediate);
-  assert.ok(app.find(node => node.textContent === "Chat"));
+  resolve({data: {blocked: false}});
+  await pending;
+  assert.equal(app.find(node => node.tagName === "aside").inert, true);
+  assert.equal(app.find(node => node.tagName === "textarea").value, "");
+  assert.equal(app.find(node => node.textContent === "Message sent."), undefined);
 });
 
-test("the collapsed safety alert takes precedence over unread messages", async () => {
-  const app = harness();
+test("backgrounding player chat clears it and rejects an outstanding list", async () => {
+  const app = harness("player");
   await new Promise(setImmediate);
-  await app.find(node => node.textContent === "I understand and enable chat").events.click();
-  app.find(node => node.textContent === "Close chat").events.click();
-  app.state.messages.push({id: "1", sender_name: "Player", body: "Hello", created_at: "2026-01-01T00:00:00Z"});
+  app.state.enabled = true;
   app.tick();
   await new Promise(setImmediate);
-  assert.ok(app.find(node => node.textContent === "Chat - safety alert"));
+  let resolve;
+  app.state.delayedList = new Promise(done => { resolve = done; });
+  app.tick();
+  app.document.hidden = true;
+  app.document.events.visibilitychange();
+  resolve({data: {messages: [{id: "1", sender_name: "Player", body: "Late", created_at: "20220201"}]}});
+  await new Promise(setImmediate);
+  assert.equal(app.find(node => node.tagName === "aside").inert, true);
+  assert.equal(app.find(node => node.textContent === "Late"), undefined);
+  app.state.delayedList = null;
+  app.document.hidden = false;
+  app.document.events.visibilitychange();
+  await new Promise(setImmediate);
+  assert.equal(app.find(node => node.tagName === "aside").inert, false);
 });
 
 test("chat scrolls to new messages while preserving position when loading history", async () => {
@@ -235,9 +310,5 @@ test("chat scrolls to new messages while preserving position when loading histor
   app.state.messages.push({id: "106", sender_name: "Player", body: "Newest", created_at: "2026-01-01T00:00:00Z"});
   app.tick();
   await new Promise(setImmediate);
-  assert.equal(messages.scrollTop, messages.scrollHeight);
-  app.find(node => node.textContent === "Close chat").events.click();
-  messages.scrollTop = 0;
-  app.find(node => node.textContent === "Chat").events.click();
   assert.equal(messages.scrollTop, messages.scrollHeight);
 });

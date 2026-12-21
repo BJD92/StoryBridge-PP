@@ -10,21 +10,25 @@ review, an incident-response process, real-device and end-to-end testing remain
 required. Local tests use mocked responses and fictional messages.
 
 Chat starts off for every session. Once the activity is created, the signed-in Host
-can open Chat in the studio, read the notice and choose **I understand and enable
+can read the notice in Chat and choose **I understand and enable
 chat**, but only when their verified account is on the server-side preview host
 allowlist. The allowlist is empty by default, so a database administrator must
 explicitly add a test host before they can enable chat. Connected players can
 then participate in that host's session. Removing a host stops chat access and
 requires session acknowledgement again if they are later re-added; blocked
 messages remain available for safety review. The Host can turn chat off
-again: its messages are hidden but remain until the session ends or is saved,
-and are visible again if re-enabled. Re-enabling requires the notice again. Game
+again: players lose access, but the Host can review messages until the session
+ends or is saved. Re-enabling requires the notice again. Game
 Save and Close, and any supported Draw save, reset the opt-in. Current Draw
 controls do not offer Save and Close. The conversation loads the latest 100
 messages initially and can load earlier messages. It uses plain text only and
-offers no attachments or GIFs. On smaller or touch-first screens Chat opens as a
-collapsible drawer. It scrolls to the latest messages when opened or when a new
-message arrives; loading earlier messages keeps the current reading position.
+offers no attachments or GIFs. On landscape screens at least 900 pixels wide,
+open Chat sits beside the centred studio or player content; narrower screens
+use an overlay. Player chat opens automatically when enabled and hides when
+disabled; neither Hosts nor players can close the panel independently. Changes
+are detected by polling, normally within a few seconds. The panel follows
+the site's scale and dark theme. It scrolls to the latest messages when opened
+or when a new message arrives; loading earlier messages keeps the current reading position.
 
 Every message is sent to OpenAI for moderation; screening may miss harmful content,
 block harmless messages, incur costs or be unavailable. A failed check blocks
@@ -34,7 +38,7 @@ are retained until an authorised safety administrator reviews and deletes them.
 Session Hosts can view, but not delete, flags for their current active session
 inside **Chat safety review** in the chat panel. Hosts lose this access on close;
 previously stored flags remain available to safety administrators. The active
-Host is alerted when a blocked message is present while chat is enabled. Viewing
+Host is alerted when a blocked message is present, including while chat is off. Viewing
 and deletion are audited; audit records, provider logs and backups may persist
 separately. A generic email alert is queued for the administrator without
 message text, participant names, session information or host contact details.
@@ -52,6 +56,14 @@ administrator must explicitly insert a verified account UUID into
 granted access. Restrict this privilege, arrange cover and monitor the review
 queue before considering launch.
 
+For the host-review update, deploy during a chat maintenance window: apply the
+updated SQL first, deploy the updated `personal-chat` Edge Function second, and
+publish the updated website assets and Terms last. Existing preview-1 session
+consents are invalidated and pending deliveries are cancelled; hosts must
+acknowledge the new notice and enable chat again. During rollout, older clients
+cannot enable chat using the old notice. The scheduler does not need replacing
+unless its configuration also changed.
+
 Chat alerts use `supabase/functions/chat-notification/index.ts` and the separate
 `supabase/personal-chat-notification-schedule.sql`. Configure a dedicated
 64-character lowercase hexadecimal `CHAT_NOTIFICATION_SECRET`, existing
@@ -67,7 +79,7 @@ provider acceptance is not proof of delivery. Monitor the queue, function logs,
 
 For isolated testing, configure the local site to use a disposable project and
 use fictional information only. The directly related Terms draft is version
-`2026-12-21.3`; changing the Terms version does not retroactively record
+`2026-12-21.4`; changing the Terms version does not retroactively record
 acceptance by existing Hosts. A Host must acknowledge the session-specific notice
 each time chat is enabled. Obtain legal review of the Terms, parental notices,
 provider processing and any additional consent or data-processing requirements.

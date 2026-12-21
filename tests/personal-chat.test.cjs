@@ -39,7 +39,9 @@ function chatService(options = {}) {
       }
       if (String(url).endsWith("/personal_chat_finish")) return Response.json({blocked: Boolean(options.flagged)});
       if (String(url).endsWith("/personal_chat_list")) return Response.json([]);
-      if (String(url).endsWith("/personal_chat_host_has_flags")) return Response.json(true);
+      if (String(url).endsWith("/personal_chat_host_snapshot")) {
+        return Response.json(options.invalidSnapshot ? {messages: []} : {messages: [], enabled: false, has_flags: true});
+      }
       if (String(url).endsWith("/auth/v1/user")) {
         return options.invalidHost ? new Response("", {status: 401}) : Response.json({id, email_confirmed_at: "2026-01-01"});
       }
@@ -101,7 +103,11 @@ test("unavailable or malformed moderation fails closed", async () => {
   assert.ok(missingKey.calls.every(call => !call.url.endsWith("/moderations")));
   const hostList = chatService();
   const response = await hostList.send({role: "host", action: "list"});
-  assert.equal((await response.json()).has_flags, true);
+  const hostSnapshot = await response.json();
+  assert.equal(hostSnapshot.has_flags, true);
+  assert.equal(hostSnapshot.enabled, false);
+  assert.match(hostList.calls[1].url, /personal_chat_host_snapshot$/);
+  assert.equal((await chatService({invalidSnapshot: true}).send({role: "host", action: "list"})).status, 502);
   const pages = chatService();
   assert.equal((await pages.send({action: "list", before_id: "123"})).status, 200);
   assert.equal(JSON.parse(pages.calls[0].init.body).p_before_id, "123");
@@ -211,8 +217,11 @@ test("private chat authorization, lifecycle and safeguarding", {
     const list = async (host, playerToken, playerConnection) =>
       (await one("select public.personal_chat_list($1,$2,$3,$4,$5) as result",
         [mode, id, host, playerToken, playerConnection])).result;
+    const snapshot = async (host, before = null) =>
+      (await one("select public.personal_chat_host_snapshot($1,$2,$3,$4) as result",
+        [mode, id, host, before])).result;
     await identity(owner);
-    await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'chat-preview-1')", [mode, id]), /not available/i);
+    await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode, id]), /not available/i);
     await db.exec("reset role");
     await assert.rejects(() => list(null, token, connection), /not available/i);
     await db.query("insert into public.personal_chat_preview_hosts values ($1)", [owner]);
@@ -220,10 +229,10 @@ test("private chat authorization, lifecycle and safeguarding", {
     else await db.query(`update public.${mode}_sessions set state=jsonb_set(state,'{phase}','"setup"') where id=$1`, [id]);
     await assert.rejects(() => claim(crypto.randomUUID(), owner, null, null), /not enabled/i);
     await identity(stranger);
-    await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'chat-preview-1')", [mode, id]), /unavailable/i);
+    await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode, id]), /unavailable/i);
     await identity(owner);
     await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'old')", [mode, id]), /notice has changed/i);
-    assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-1') as enabled", [mode, id])).enabled, true);
+    assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-2') as enabled", [mode, id])).enabled, true);
     await db.exec("reset role");
     await db.exec("select public.personal_chat_cleanup()");
     assert.equal((await one("select count(*)::int as n from public.personal_chat_consents where mode=$1 and session_id=$2", [mode,id])).n, 1);
@@ -235,6 +244,21 @@ test("private chat authorization, lifecycle and safeguarding", {
     assert.equal((await claim(request, null, token, connection)).sender_name, "River");
     assert.equal((await finish(request, "Hello everyone", false, null, token, connection)).blocked, false);
     assert.equal((await list(owner, null, null))[0].body, "Hello everyone");
+    if (mode === "story") {
+      const oldPending = crypto.randomUUID();
+      await claim(oldPending, owner, null, null);
+      await db.query("update public.personal_chat_consents set notice_version='chat-preview-1' where mode=$1 and session_id=$2", [mode, id]);
+      await db.exec(sql);
+      assert.equal((await snapshot(owner)).enabled, false);
+      assert.equal((await snapshot(owner)).messages.length, 0);
+      await assert.rejects(() => finish(oldPending, "old pending", false, owner, null, null), /changed/i);
+      await identity(owner);
+      await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'chat-preview-1')", [mode, id]), /notice has changed/i);
+      await one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode, id]);
+      await db.exec("reset role");
+      assert.equal((await snapshot(owner)).messages[0].body, "Hello everyone");
+      await db.query("update public.personal_chat_attempts set last_attempt_at=now()-interval '3 seconds' where mode=$1 and actor_id=$2", [mode, owner]);
+    }
     const revokedRequest = crypto.randomUUID();
     await claim(revokedRequest, owner, null, null);
     await db.query("update public.personal_chat_attempts set last_attempt_at=now()-interval '3 seconds' where mode=$1 and actor_id=$2", [mode, player]);
@@ -248,8 +272,9 @@ test("private chat authorization, lifecycle and safeguarding", {
     await db.query("insert into public.personal_chat_preview_hosts values ($1)", [owner]);
     await assert.rejects(() => finish(revokedRequest, "late message", false, owner, null, null), /changed/i);
     await assert.rejects(() => list(owner, null, null), /not enabled/i);
+    assert.equal((await snapshot(owner)).messages.length, 0);
     await identity(owner);
-    assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-1') as enabled", [mode, id])).enabled, true);
+    assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-2') as enabled", [mode, id])).enabled, true);
     await db.exec("reset role");
     await db.query("update public.personal_chat_attempts set last_attempt_at=now()-interval '3 seconds' where mode=$1 and actor_id=$2", [mode, owner]);
     if (mode === "story") {
@@ -262,6 +287,16 @@ test("private chat authorization, lifecycle and safeguarding", {
       assert.equal(older.length, 2);
       assert.equal(older[0].body, "Hello everyone");
       assert.equal(new Set(latest.concat(older).map(item => item.id)).size, 102);
+      await identity(owner);
+      await one("select public.personal_chat_disable($1,$2)", [mode, id]);
+      await db.exec("reset role");
+      const pausedPage = await snapshot(owner);
+      assert.equal(pausedPage.enabled, false);
+      assert.equal(pausedPage.messages.length, 100);
+      assert.equal((await snapshot(owner, pausedPage.messages[0].id)).messages[0].body, "Hello everyone");
+      await identity(owner);
+      await one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode, id]);
+      await db.exec("reset role");
       await db.query("delete from public.personal_chat_messages where session_id=$1 and body='pagination test'", [id]);
     }
     await assert.rejects(() => claim(crypto.randomUUID(), null, token, connection), /wait/i);
@@ -274,8 +309,13 @@ test("private chat authorization, lifecycle and safeguarding", {
     assert.equal((await one("select public.personal_chat_disable($1,$2) as disabled", [mode, id])).disabled, true);
     await db.exec("reset role");
     await assert.rejects(() => list(owner, null, null), /not enabled/i);
+    await assert.rejects(() => list(null, token, connection), /not enabled/i);
+    await assert.rejects(() => claim(crypto.randomUUID(), null, token, connection), /not enabled/i);
+    assert.equal((await snapshot(owner)).enabled, false);
+    assert.equal((await snapshot(owner)).messages[0].body, "Hello everyone");
+    await assert.rejects(() => snapshot(stranger), /unavailable/i);
     await identity(owner);
-    assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-1') as enabled", [mode, id])).enabled, true);
+    assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-2') as enabled", [mode, id])).enabled, true);
     await db.exec("reset role");
     await assert.rejects(() => finish(pausedRequest, "late message", false, null, token, connection), /changed/i);
     assert.equal((await list(owner, null, null))[0].body, "Hello everyone");
@@ -286,7 +326,7 @@ test("private chat authorization, lifecycle and safeguarding", {
     assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 1);
     await one("select public.personal_chat_disable($1,$2)", [mode,id]);
     assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 1);
-    await one("select public.personal_chat_enable($1,$2,'chat-preview-1')", [mode,id]);
+    await one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode,id]);
     assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 1);
     await assert.rejects(() => one("select public.personal_chat_review_list()"), /administrator/i);
     await identity(stranger);
@@ -307,6 +347,8 @@ test("private chat authorization, lifecycle and safeguarding", {
     }
     assert.equal((await one("select count(*)::int as n from public.personal_chat_messages where session_id=$1", [id])).n, 0);
     assert.equal((await one("select count(*)::int as n from public.personal_chat_consents where session_id=$1", [id])).n, 0);
+    if (mode === "story") await assert.rejects(() => snapshot(owner), /unavailable/i);
+    else assert.equal((await snapshot(owner)).messages.length, 0);
     await assert.rejects(() => finish(inflight, "late message", false, null, token, connection), /unavailable|changed/i);
     assert.equal((await finish(inflightFlag, "flagged after close", true, owner, null, null)).blocked, true);
     assert.equal((await one("select count(*)::int as n from public.personal_chat_flags where session_id=$1", [id])).n, 2);
@@ -315,7 +357,7 @@ test("private chat authorization, lifecycle and safeguarding", {
       await assert.rejects(() => one("select public.personal_chat_host_review($1,$2)", [mode,id]), /unavailable/i);
     } else {
       assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 0);
-      await one("select public.personal_chat_enable($1,$2,'chat-preview-1')", [mode,id]);
+      await one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode,id]);
       assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 0);
     }
     await db.exec("reset role");
@@ -350,7 +392,9 @@ test("private chat authorization, lifecycle and safeguarding", {
   await db.exec("reset role");
   await db.exec("set role authenticated");
   await assert.rejects(() => one("select * from public.claim_personal_chat_notifications()"), /permission denied/i);
+  await assert.rejects(() => one("select public.personal_chat_host_snapshot('story',$1,$2,null)", [crypto.randomUUID(), owner]), /permission denied/i);
   await db.exec("reset role; set role service_role");
+  await assert.rejects(() => one("select public.personal_chat_message_page('story',$1,null)", [crypto.randomUUID()]), /permission denied/i);
   await assert.rejects(() => one("select * from public.personal_chat_notification_queue"), /permission denied/i);
   const notices = (await db.query("select * from public.claim_personal_chat_notifications()")).rows;
   assert.equal(notices.length, 5);

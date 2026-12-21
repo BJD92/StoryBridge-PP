@@ -799,7 +799,7 @@ test("authoritative Story and Game session lifecycles", {
       await one(`select public.${snapshot}($1,$2)`, [player, connection]);
       await assert.rejects(() => one("select public.personal_chat_list($1,$2,null,$3,$4)", [mode, id, player, connection]), /permission denied/i);
       await identity("authenticated", host);
-      assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-1') as enabled", [mode, id])).enabled, true);
+      assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-2') as enabled", [mode, id])).enabled, true);
       await identity("service_role");
       const result = (await one("select public.personal_chat_claim($1,$2,null,$3,$4,$5) as result",
         [mode, id, player, connection, request])).result;

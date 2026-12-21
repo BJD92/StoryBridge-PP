@@ -58,6 +58,83 @@ test("host sign-out requires confirmed cleanup and reports which stage failed", 
   await assert.rejects(window.StoryBridge.signOutHost(client), /sessions have closed, but sign-out failed/);
 });
 
+test("idle sign-out checks group activity and rechecks local activity before closing sessions", async () => {
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), { window });
+  const calls = [];
+  let active = {data: true};
+  const client = {
+    async rpc(name) {
+      calls.push(name);
+      return name === "parent_has_active_group_story" ? active : {data: {story: 1, game: 0, draw: 0}};
+    },
+    auth: {async signOut() { calls.push("sign-out"); return {}; }}
+  };
+  assert.equal(await window.StoryBridge.signOutHost(client, () => true), false);
+  assert.deepEqual(calls, ["parent_has_active_group_story"]);
+  calls.length = 0;
+  active = {data: false};
+  assert.equal(await window.StoryBridge.signOutHost(client, () => false), false);
+  assert.deepEqual(calls, ["parent_has_active_group_story"]);
+  calls.length = 0;
+  active = {error: {message: "Offline"}};
+  await assert.rejects(window.StoryBridge.signOutHost(client, () => true), /verify player activity/i);
+  assert.deepEqual(calls, ["parent_has_active_group_story"]);
+  calls.length = 0;
+  active = {data: null};
+  await assert.rejects(window.StoryBridge.signOutHost(client, () => true), /verify player activity/i);
+  assert.deepEqual(calls, ["parent_has_active_group_story"]);
+  calls.length = 0;
+  active = {data: false};
+  assert.equal(await window.StoryBridge.signOutHost(client, () => true), true);
+  assert.deepEqual(calls, ["parent_has_active_group_story", "host_end_active_sessions", "sign-out"]);
+  calls.length = 0;
+  assert.equal(await window.StoryBridge.signOutHost(client), true);
+  assert.deepEqual(calls, ["host_end_active_sessions", "sign-out"]);
+});
+
+for (const mode of ["game", "draw"]) {
+  test(`${mode} studio preserves login on deferred or failed idle sign-out`, async () => {
+    const source = fs.readFileSync(path.join(__dirname, "..", "js", mode + "-host.js"), "utf8");
+    const start = source.indexOf("  async function signOut(timedOut)");
+    const end = source.indexOf(mode === "game" ? '  $("game-return-modes")' : '  $("draw-sign-out")', start);
+    assert.ok(start >= 0 && end > start);
+    let now = 2000000, last = now - 1000000, response = false, navigated = false, idleCheck;
+    const context = {
+      signingOut: false, lastIdleCheck: 0, activityKey: "last", idleLimit: 15 * 60 * 1000, client: {},
+      Date: class extends Date { static now() { return now; } },
+      setBusy() {},
+      touchActivity() { last = now; },
+      touch() { last = now; },
+      navigate() { navigated = true; },
+      window: {
+        localStorage: {getItem() { return last; }, setItem() {}, removeItem() {}},
+        location: {assign() { navigated = true; }},
+        StoryBridge: {async signOutHost(_client, check) {
+          idleCheck = check;
+          if (response instanceof Error) throw response;
+          return response;
+        }}
+      }
+    };
+    vm.runInNewContext(source.slice(start, end) + "\nthis.signOut = signOut;", context);
+    assert.equal(await context.signOut(true), false);
+    assert.equal(last, now);
+    assert.equal(context.signingOut, false);
+    assert.equal(navigated, false);
+    assert.equal(idleCheck(), false);
+    now += 1000000;
+    response = new Error("Offline");
+    await assert.rejects(context.signOut(true), /Offline/);
+    assert.equal(context.signingOut, false);
+    assert.equal(navigated, false);
+    response = true;
+    assert.equal(await context.signOut(false), true);
+    assert.equal(idleCheck, null);
+    assert.equal(navigated, true);
+  });
+}
+
 test("authoritative Story and Game session lifecycles", {
   skip: !process.env.PGLITE_DIR && "Set PGLITE_DIR to a PGlite package directory",
 }, async t => {
@@ -89,6 +166,9 @@ test("authoritative Story and Game session lifecycles", {
   const upgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "session-lifecycle-upgrade.sql"), "utf8");
   await db.exec(upgrade);
   await db.exec(upgrade);
+  const presenceUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-host-presence-upgrade.sql"), "utf8");
+  await db.exec(presenceUpgrade);
+  await db.exec(presenceUpgrade);
   const turnUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-turn-flow-upgrade.sql"), "utf8");
   await db.exec(turnUpgrade);
   await db.exec(turnUpgrade);
@@ -140,6 +220,95 @@ test("authoritative Story and Game session lifecycles", {
     return (await one(`select public.${mode === "game" ? "game" : "parent"}_create_join_code($1,$2,$3,$4,$5,$6) as result`,
       [id, slot, hash(value), hash(code), "a".repeat(160), "b".repeat(24)])).result;
   }
+
+  await t.test("Story Host presence restores choices without extending the activity lifetime", async () => {
+    const s = await story(), connection = token();
+    const generated = JSON.stringify({chapters: [
+      {title: "Forest", scene: "A path", choices: ["Left", "Right"]},
+      {title: "River", scene: "A bridge", choices: ["Cross", "Wait"]}
+    ]});
+    await one("update public.adventure_sessions set started=true,discussion_complete=true,choice_override=true,host_seen_at=clock_timestamp()-interval '4 minutes',last_activity_at=clock_timestamp()-interval '30 minutes' where id=$1", [s.id]);
+    await identity("anon");
+    const away = (await one("select public.get_child_adventure($1,$2) as result", [s.token, connection])).result;
+    assert.equal(away.host_away, true);
+    await assert.rejects(() => one("select public.parent_story_presence($1)", [s.id]), /permission denied/);
+    await identity("service_role");
+    const commit = () => one("select public.advance_ai_child_option($1,0,0,$2::jsonb,$3,null,null) as result", [s.token, generated, connection]);
+    await assert.rejects(commit, /stepped away/);
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.parent_story_presence($1)", [s.id]), /ended or expired/);
+    await identity("authenticated", owner);
+    const before = await one("select last_activity_at from public.adventure_sessions where id=$1", [s.id]);
+    await one("select public.parent_story_presence($1)", [s.id]);
+    const after = await one("select last_activity_at from public.adventure_sessions where id=$1", [s.id]);
+    assert.deepEqual(after, before);
+    await identity("anon");
+    assert.equal((await one("select public.get_child_adventure($1,$2) as result", [s.token, connection])).result.host_away, false);
+    await identity("service_role");
+    assert.equal((await commit()).result.chapter, 1);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set host_seen_at=clock_timestamp()-interval '4 minutes' where id=$1", [s.id]);
+    await identity("authenticated", owner);
+    await one("select public.parent_heartbeat($1)", [s.id]);
+    await identity("anon");
+    assert.equal((await one("select public.get_child_adventure($1,$2) as result", [s.token, connection])).result.host_away, false);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set last_activity_at=clock_timestamp()-interval '3 hours' where id=$1", [s.id]);
+    await identity("authenticated", owner);
+    await assert.rejects(() => one("select public.parent_story_presence($1)", [s.id]), /ended or expired/);
+    await assert.rejects(() => one("select public.parent_heartbeat($1)", [s.id]), /ended or expired/);
+  });
+
+  await t.test("only connected, interacting group players defer idle sign-out and Host-away ending", async () => {
+    const s = await story(), connection = token(), replacement = token(), second = token();
+    await one("update public.adventure_sessions set participant_count=2,turn_order=array[0,1],started=true where id=$1", [s.id]);
+    await one("insert into public.adventure_participants(session_id,slot,label,child_token_hash) values($1,1,'Friend',$2)", [s.id, hash(second)]);
+    await identity("anon");
+    await one("select public.get_child_adventure($1,$2)", [s.token, connection]);
+    await assert.rejects(() => one("select public.parent_has_active_group_story()"), /permission denied/);
+    await one("select public.story_player_activity($1,$2)", [s.token, connection]);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.parent_has_active_group_story() as active")).active, true);
+    await identity("authenticated", other);
+    assert.equal((await one("select public.parent_has_active_group_story() as active")).active, false);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set host_seen_at=clock_timestamp()-interval '16 minutes' where id=$1", [s.id]);
+    await identity("anon");
+    const away = (await one("select public.get_child_adventure($1,$2) as result", [s.token, connection])).result;
+    assert.equal(away.host_away, true);
+    assert.equal(away.ended, false);
+    await identity("authenticated", owner);
+    await one("select public.parent_release_player_connection($1,0)", [s.id]);
+    assert.equal((await one("select public.parent_has_active_group_story() as active")).active, false);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set host_seen_at=clock_timestamp() where id=$1", [s.id]);
+    await identity("anon");
+    await one("select public.get_child_adventure($1,$2)", [s.token, replacement]);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.parent_has_active_group_story() as active")).active, false);
+    await identity("anon");
+    await one("select public.story_player_activity($1,$2)", [s.token, replacement]);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.parent_has_active_group_story() as active")).active, true);
+    await db.exec("reset role");
+    await one("update public.adventure_participants set connection_expires_at=clock_timestamp()-interval '1 second' where session_id=$1 and slot=0", [s.id]);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.parent_has_active_group_story() as active")).active, false);
+    await identity("anon");
+    await one("select public.get_child_adventure($1,$2)", [s.token, replacement]);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.parent_has_active_group_story() as active")).active, true);
+    await db.exec("reset role");
+    await one("update public.adventure_participants set last_interaction_at=clock_timestamp()-interval '16 minutes' where session_id=$1", [s.id]);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.parent_has_active_group_story() as active")).active, false);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set host_seen_at=clock_timestamp()-interval '16 minutes' where id=$1", [s.id]);
+    await identity("anon");
+    assert.equal((await one("select public.get_child_adventure($1,$2) as result", [s.token, replacement])).result.ended_by_parent, true);
+    await identity("authenticated", owner);
+    await assert.rejects(() => one("select public.parent_story_presence($1)", [s.id]), /ended or expired/);
+  });
 
   await t.test("interactive memory snapshots hide solutions and saved routes retain inventory and progress", async () => {
     const g = await game();

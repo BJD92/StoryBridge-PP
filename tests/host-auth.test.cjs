@@ -9,21 +9,28 @@ function harness(auth, rpc, options = {}) {
   const marker = '  $("auth-form").addEventListener("submit", authenticate);';
   assert.ok(source.includes(marker));
   const elements = new Map();
-  function element(id) {
-    if (!elements.has(id)) elements.set(id, {
-      value: "", textContent: "", disabled: false,
+  function makeElement() {
+    return {
+      value: "", textContent: "", disabled: false, children: [], events: {},
       open: false, scrollTop: 0, clientHeight: 250, scrollHeight: 2000,
       showModal() { this.open = true; }, close() { this.open = false; },
       focus() {}, replaceChildren(...children) { this.children = children; },
-      classList: {toggle() {}}
-    });
+      append(...children) { this.children.push(...children); },
+      appendChild(child) { this.children.push(child); },
+      setAttribute(name, value) { this[name] = value; },
+      addEventListener(name, handler) { this.events[name] = handler; },
+      classList: {toggle() {}, add() {}, remove() {}}
+    };
+  }
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, makeElement());
     return elements.get(id);
   }
   const fetches = [];
   const termsHtml = options.termsHtml === undefined ? fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8") : options.termsHtml;
   const context = {
     URL,
-    document: {getElementById: element, importNode: node => node},
+    document: {getElementById: element, createElement: makeElement, importNode: node => node},
     DOMParser: class {
       parseFromString(html) {
         const version = /Version ([^<]+)</.exec(html);
@@ -38,7 +45,8 @@ function harness(auth, rpc, options = {}) {
       fetches.push({url, settings});
       return options.fetchTerms ? options.fetchTerms() : {ok: true, text: async () => termsHtml};
     },
-    window: {location: {origin: "https://example.test", pathname: "/game/host.html"}, setInterval() { return 1; }}
+    window: {location: {origin: "https://example.test", pathname: "/game/host.html"}, setInterval() { return 1; },
+      setTimeout, clearTimeout}
   };
   vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
     setAuthenticated = function (value) { window.authenticated = value; };
@@ -55,6 +63,10 @@ function harness(auth, rpc, options = {}) {
         updateSignupTermsScroll();
       },
       heartbeat: sendHeartbeat,
+      presence: sendHostPresence,
+      presenceState: function () { return {sessionId: presenceSessionId, confirmedAt: presenceConfirmedAt, error: presenceError}; },
+      stubReadiness: function () { renderParticipantReadiness = function () {}; },
+      renderReadiness: renderParticipantReadiness,
       setHostUser: function (value) { user = value; },
       switchMode: switchAuthMode,
       setLanguageSession: function (session) { currentSession = session; },
@@ -142,6 +154,59 @@ test("reopening heartbeat failures propagate rather than reporting a successful 
   mock.api.setHostUser({id: "host"});
   mock.api.setLanguageSession({id: "expired-story", ended: false});
   await assert.rejects(mock.api.heartbeat(), {message: "Adventure has expired"});
+});
+
+test("Host presence is confirmed separately from activity and failures remain visible until retry", async () => {
+  const calls = [];
+  let error = null;
+  const mock = harness({}, async (name, args) => {
+    calls.push({name, args});
+    return error ? {error} : {data: new Date().toISOString()};
+  });
+  mock.api.stubReadiness();
+  mock.api.setHostUser({id: "host"});
+  mock.api.setLanguageSession({id: "story", ended: false});
+  await mock.api.presence();
+  assert.equal(calls[0].name, "parent_story_presence");
+  assert.equal(calls[0].args.p_session_id, "story");
+  assert.ok(mock.api.presenceState().confirmedAt);
+  error = {message: "Offline"};
+  await mock.api.presence();
+  assert.match(mock.api.presenceState().error, /offline.*retry/i);
+  error = null;
+  await mock.api.presence();
+  assert.equal(mock.api.presenceState().error, "");
+  let timeOut;
+  const hanging = harness({}, () => new Promise(() => {}));
+  hanging.api.stubReadiness();
+  hanging.api.setHostUser({id: "host"});
+  hanging.api.setLanguageSession({id: "story", ended: false});
+  hanging.window.setTimeout = callback => { timeOut = callback; return 1; };
+  hanging.window.clearTimeout = () => {};
+  const pending = hanging.api.presence();
+  timeOut();
+  await pending;
+  assert.match(hanging.api.presenceState().error, /timed out.*retry/i);
+  mock.api.setLanguageSession({id: "story", ended: true});
+  await mock.api.presence();
+  assert.equal(calls.length, 3);
+});
+
+test("the separate Host connection requires confirmation before ending the adventure", async () => {
+  const mock = harness({});
+  mock.api.setLanguageSession({id: "story", ended: false, participant_count: 1});
+  let endCalls = 0;
+  mock.api.setEndHandler(async () => { endCalls++; return true; });
+  mock.api.renderReadiness();
+  const [hostRow] = mock.element("readiness-list").children;
+  assert.equal(hostRow.children[0].textContent, "Story Master (host)");
+  assert.equal(mock.element("readiness-summary").textContent, "0/1 connected");
+  mock.window.confirm = () => false;
+  hostRow.children[2].events.click();
+  assert.equal(endCalls, 0);
+  mock.window.confirm = () => true;
+  hostRow.children[2].events.click();
+  assert.equal(endCalls, 1);
 });
 
 test("sign-up requests email confirmation and stays signed out without a session", async () => {

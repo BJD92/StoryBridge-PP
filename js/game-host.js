@@ -17,6 +17,7 @@
   var idleLimit = 15 * 60 * 1000;
   var lastActivityWrite = 0;
   var signingOut = false;
+  var lastIdleCheck = 0;
   var openVersion = 0;
   var hostSelected = false;
   var hostPlayerCode = "";
@@ -1140,14 +1141,25 @@
     }
   });
   async function signOut(timedOut) {
-    if (signingOut) return;
+    if (signingOut) return false;
+    if (timedOut && Date.now() - lastIdleCheck < 30000) return false;
+    if (timedOut) lastIdleCheck = Date.now();
     signingOut = true;
     setBusy(true);
     try {
-      await window.StoryBridge.signOutHost(client);
+      var completed = await window.StoryBridge.signOutHost(client, timedOut ? function () {
+        var last = Number(window.localStorage.getItem(activityKey)) || 0;
+        return Boolean(last && Date.now() - last > idleLimit);
+      } : null);
+      if (!completed) {
+        touchActivity(true);
+        signingOut = false;
+        return false;
+      }
       window.localStorage.removeItem(activityKey);
       if (timedOut) window.localStorage.setItem("storybridge.host-timed-out", "1");
       window.location.assign("host.html");
+      return true;
     } catch (error) {
       signingOut = false;
       throw error;
@@ -1186,9 +1198,13 @@
     if (!result.data.session) { window.location.assign("host.html"); return; }
     user = result.data.session.user;
     var last = Number(window.localStorage.getItem(activityKey)) || 0;
-    if (last && Date.now() - last > idleLimit) { await signOut(true); return; }
+    var idleError = null;
+    var timedOutAtStart = Boolean(last && Date.now() - last > idleLimit);
+    if (timedOutAtStart) {
+      try { if (await signOut(true)) return; } catch (error) { idleError = error; }
+    }
     window.StoryBridge.updateConnectionStatus(true);
-    touchActivity(true);
+    if (!timedOutAtStart) touchActivity(true);
     client.auth.onAuthStateChange(function (_event, session) {
       window.StoryBridge.updateConnectionStatus(Boolean(session && session.user.id === user.id));
       if (!session || session.user.id !== user.id) window.location.assign("host.html");
@@ -1205,7 +1221,7 @@
       if (signingOut) return;
       var time = Number(window.localStorage.getItem(activityKey)) || 0;
       if (time && Date.now() - time > idleLimit) signOut(true).catch(showError);
-      else if (current && !busy && !document.hidden) openGame(current.id).catch(showError);
+      if (current && !busy && !document.hidden) openGame(current.id).catch(showError);
     }, 3000);
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) return;
@@ -1217,6 +1233,7 @@
     await recoverDraft();
     await restoreGame();
     setBusy(false);
+    if (idleError) showError(idleError);
   }
   renderPlayerFields();
   updateBoardRecommendation();

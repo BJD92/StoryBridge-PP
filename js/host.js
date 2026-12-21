@@ -20,6 +20,10 @@
   var childParticipants = [];
   var participantStatuses = [];
   var readinessError = "";
+  var presenceSessionId = "";
+  var presenceConfirmedAt = 0;
+  var presenceError = "";
+  var presenceInFlight = "";
   var pollTimer = null;
   var localTimer = null;
   var lastTimerSync = 0;
@@ -1085,6 +1089,28 @@
 
     var list = $("readiness-list");
     list.replaceChildren();
+    var hostRow = document.createElement("div");
+    hostRow.className = "readiness-row";
+    var hostName = document.createElement("span");
+    hostName.className = "readiness-name";
+    hostName.textContent = "Story Master (host)";
+    var hostState = document.createElement("span");
+    var hostConnected = presenceSessionId === currentSession.id && !presenceError &&
+      presenceConfirmedAt && Date.now() - presenceConfirmedAt < 180000 && !currentSession.ended;
+    hostState.className = "readiness-state " + (hostConnected ? "connected" : "");
+    hostState.textContent = currentSession.ended ? "Adventure ended" :
+      hostConnected ? "Connected" : presenceError ? "Connection unverified: " + presenceError : "Connecting...";
+    var releaseHost = document.createElement("button");
+    releaseHost.type = "button";
+    releaseHost.className = "readiness-release";
+    releaseHost.textContent = "Release";
+    releaseHost.setAttribute("aria-label", "Release the Story Master and end the adventure");
+    releaseHost.disabled = Boolean(currentSession.ended || endingSession);
+    releaseHost.addEventListener("click", function () {
+      if (window.confirm("Release the Story Master? This ends the adventure for every player.")) startNewSession();
+    });
+    hostRow.append(hostName, hostState, releaseHost);
+    list.appendChild(hostRow);
     participantStatuses.forEach(function (participant) {
       var lastSeen = Date.parse(participant.last_seen_at || "");
       var connected = Number.isFinite(lastSeen) && Date.now() - lastSeen < 15000;
@@ -1333,8 +1359,12 @@
   }
 
   function showSession(story) {
+    var changedSession = !currentSession || currentSession.id !== story.id;
     if (activitySessionId !== story.id) resetActivity(story.id);
-    if (!currentSession || currentSession.id !== story.id) {
+    if (changedSession) {
+      presenceSessionId = story.id;
+      presenceConfirmedAt = 0;
+      presenceError = "";
       characterGenerationFailed = false;
       characterStatus = "";
       $("story-audience").value = story.audience;
@@ -1386,6 +1416,7 @@
       Number(story.chapter) >= window.StoryBridge.chapterCount(story) - 1 ||
       story.choice_override || timerAtZeroSync || window.StoryBridge.secondsUntilNextChoice(story) === 0);
     renderParticipantReadiness();
+    if (changedSession && !story.ended) sendHostPresence();
     previewDraft();
     renderStageTracker(story);
     maybeGenerateChallenge(story);
@@ -2439,6 +2470,38 @@
     if (result.error) throw result.error;
   }
 
+  async function sendHostPresence() {
+    if (!client || !user || !currentSession || currentSession.ended || endingSession) return;
+    var sessionId = currentSession.id;
+    if (presenceInFlight === sessionId) return;
+    presenceInFlight = sessionId;
+    var timeout;
+    try {
+      var result = await Promise.race([
+        client.rpc("parent_story_presence", { p_session_id: sessionId }),
+        new Promise(function (_resolve, reject) {
+          timeout = window.setTimeout(function () { reject(new Error("Connection timed out.")); }, 10000);
+        })
+      ]);
+      if (result.error) throw result.error;
+      if (!Number.isFinite(Date.parse(result.data || ""))) throw new Error("Invalid server confirmation.");
+      if (currentSession && currentSession.id === sessionId) {
+        presenceSessionId = sessionId;
+        presenceConfirmedAt = Date.now();
+        presenceError = "";
+      }
+    } catch (error) {
+      if (currentSession && currentSession.id === sessionId) {
+        presenceError = (error.message || "Connection failed") + " Retrying automatically.";
+        console.error("Could not confirm Story Master connection", error);
+      }
+    } finally {
+      window.clearTimeout(timeout);
+      if (presenceInFlight === sessionId) presenceInFlight = "";
+      if (currentSession && currentSession.id === sessionId) renderParticipantReadiness();
+    }
+  }
+
   async function openActiveSession(id) {
     if (endingSession || updatingStory || choiceBusy || (currentSession && currentSession.id === id)) return;
     setMessage("studio-message", "Opening the adventure...");
@@ -2517,31 +2580,38 @@
   }
 
   async function signOut(timedOut) {
-    if (signingOut) return;
+    if (signingOut) return false;
     var messageId = storyModeSelected ? "studio-message" : user ? "mode-message" : "auth-message";
     if (characterBusy) {
       setMessage(messageId, "Wait for character setup to finish before signing out.");
-      return;
+      return false;
     }
     signingOut = true;
     $("sign-out").disabled = true;
     if (currentSession) renderDiscussionNotes(currentSession);
     try {
       if (!await flushDiscussionNotes()) throw new Error("Save the discussion notes before signing out.");
-      await window.StoryBridge.signOutHost(client);
+      var signedOut = await window.StoryBridge.signOutHost(client, timedOut ? sessionTimedOut : null);
+      if (!signedOut) {
+        touchSignIn(true);
+        signingOut = false;
+        return false;
+      }
       window.localStorage.removeItem(activityKey);
       if (timedOut) window.localStorage.setItem(timeoutNoticeKey, "1");
       window.location.reload();
+      return true;
     } catch (error) {
       signingOut = false;
       console.error("Host sign-out failed", error);
       if (currentSession) renderDiscussionNotes(currentSession);
       setMessage(user ? messageId : "auth-message", "Couldn't complete sign-out: " + error.message);
+      return false;
     } finally { $("sign-out").disabled = false; }
   }
 
   async function expireSignIn() {
-    await signOut(true);
+    return await signOut(true);
   }
 
   async function init() {    try {
@@ -2564,13 +2634,11 @@
           setMessage("auth-message", "You were signed out after 15 minutes of inactivity. Please sign in again.");
         }
       } catch (error) { /* storage unavailable */ }
-      if (result.data.session && sessionTimedOut()) {
-        await expireSignIn();
-        return;
-      }
+      var timedOutAtStart = Boolean(result.data.session && sessionTimedOut());
+      if (result.data.session) user = result.data.session.user;
+      if (timedOutAtStart && await expireSignIn()) return;
       if (result.data.session) {
-        touchSignIn(true);
-        user = result.data.session.user;
+        if (!timedOutAtStart) touchSignIn(true);
         setAuthenticated(true);
         loadActiveSessions();
       }
@@ -2587,13 +2655,14 @@
         } else if (pollTimer === null) {
           pollTimer = window.setInterval(pollSession, 3000);
         }
-        if (user) { touchSignIn(true); loadActiveSessions(); }
+        if (user) { if (!sessionTimedOut()) touchSignIn(true); loadActiveSessions(); }
       });
       if (user && pollTimer === null) pollTimer = window.setInterval(pollSession, 3000);
       ["pointerdown", "keydown", "touchstart"].forEach(function (name) {
         document.addEventListener(name, function () { if (user) touchSignIn(false); }, { passive: true });
       });
       window.setInterval(function () { if (user && sessionTimedOut()) expireSignIn(); }, 30000);
+      window.setInterval(sendHostPresence, 30000);
       document.addEventListener("visibilitychange", function () {
         if (!document.hidden && user && sessionTimedOut()) expireSignIn();
       });
@@ -2632,6 +2701,7 @@
         stageBaseTitle = "";
       }
       if (user && currentSession) pollSession();
+      if (user && currentSession) sendHostPresence();
     }
   });
   $("new-session").addEventListener("click", startNewSession);

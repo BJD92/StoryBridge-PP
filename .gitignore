@@ -12,3 +12,6 @@ node_modules/
 
 # Local-only Educational development app; never publish its test configuration.
 /education-dev/
+/supabase/education-foundation.sql
+/supabase/education-development.sql
+/supabase/education-*-development.sql

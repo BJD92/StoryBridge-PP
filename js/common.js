@@ -605,7 +605,16 @@
     }
   }
 
-  async function signOutHost(client) {
+  async function signOutHost(client, idleCheck) {
+    if (idleCheck) {
+      var activeStory = await client.rpc("parent_has_active_group_story");
+      if (activeStory.error) throw new Error("Couldn't verify player activity. Sign-out has not completed. " +
+        friendlyError(activeStory.error.message));
+      if (typeof activeStory.data !== "boolean") {
+        throw new Error("Couldn't verify player activity. Sign-out has not completed.");
+      }
+      if (activeStory.data || !idleCheck()) return false;
+    }
     var cleanup = await client.rpc("host_end_active_sessions");
     if (cleanup.error) throw new Error("Couldn't close all active sessions. Sign-out has not completed. " +
       friendlyError(cleanup.error.message));
@@ -615,6 +624,7 @@
     var result = await client.auth.signOut();
     if (result.error) throw new Error("Your unsaved sessions have closed, but sign-out failed. " +
       friendlyError(result.error.message));
+    return true;
   }
 
   function toast(message) {

@@ -79,7 +79,8 @@ Copy `.gitignore` into the Git publishing folder before staging a whole-director
 copy. It excludes the two local demo HTML pages, `js/education-preview.mjs`,
 `tests/education-preview.test.cjs` and `tests/education-foundation.test.cjs`, but
 keeps the production `education-preview.css` and `education/index.html`.
-Ignore rules prevent Git from staging untracked copies;
+The Educational development SQL files are also ignored. Ignore rules prevent Git
+from staging untracked copies;
 they do not prevent the files being copied or remove files already tracked.
 For any already-tracked demo files, run this once **in the Git publishing repository**,
 then commit the index removals together with `.gitignore`:
@@ -140,14 +141,15 @@ fictional data only, and stop the stack when not testing. It is not safe for
 real accounts, children, public networks or publication. Waiting-room access
 expires after two hours; deletion is scheduled each minute while the database
 is running and can be delayed if it is stopped. Classroom audit data is local
-test data only; a real retention policy has not been decided. The local
-The requested memory-only player-name design is not implemented:
-`supabase/education-name-protection-development.sql` currently encrypts player, staff and
-audit name fields; ending a classroom removes its active player rows and
-per-classroom key. This does not immediately erase logs, WAL or backups, and
-the local HTTP connection is not encrypted. Production HTTPS, key management
-and retention policies remain unfinished. Teacher prompt auditing and
-personal-information detection are not implemented.
+test data only; a real retention policy has not been decided. After the local
+`education-memory-only-development.sql` migration, the preview server holds
+player names encrypted in process memory rather than in the database. Player
+connection metadata remains in the database until leave, classroom end or expiry;
+restarting the preview disconnects players. Names are briefly decrypted for
+display, and HTTP does not protect them in transit. Offline devices, swap, dumps,
+old database logs and backups cannot be guaranteed to contain no remnants.
+Production HTTPS, key management and retention policies remain unfinished.
+Teacher prompt auditing and personal-information detection are not implemented.
 
 The studios and modes are named **Story Master**, **Game Master** and **Draw Master**.
 The main-screen **Open Studio** button leads to the shared host sign-in and mode chooser.
@@ -162,6 +164,8 @@ Host sign-out, including the automatic 15-minute inactivity sign-out, closes all
 Story Master, Game Master and Draw Master sessions owned by that account. Saved Game
 Master games and legacy saved drawings are preserved. Cleanup runs atomically on the
 server before Supabase sign-out; a cleanup failure is shown and does not clear the login.
+Automatic sign-out is delayed while a started Story Master group has a connected player
+who has interacted recently, and is not completed if that activity cannot be verified.
 Player connections and unused codes close with the sessions. Game assets are removed
 by the existing end operation; Story and Draw retention cleanup remains scheduled.
 Apply [`supabase/host-sign-out.sql`](supabase/host-sign-out.sql) to the same project
@@ -604,7 +608,11 @@ Portrait phone player boards stack a map at least 240px tall above large turn co
 - **Codes:** follow authoritative session activity rather than a fixed 30-minute deadline. Redemption remains one-use. The studio displays the inactivity policy once above the code list; displaying a code does not renew activity.
 - **Storage:** reactivation stores fresh player credentials in the reactivating browser before generating codes. If that write fails, the studio attempts to save and close the game again and reports the failure explicitly.
 
-After all existing Story and Game schema upgrades, including `cleanup-sessions.sql` and `game-card-reveal-upgrade.sql`, apply [`supabase/session-lifecycle-upgrade.sql`](supabase/session-lifecycle-upgrade.sql) **last**. It is transactional and can be reapplied. Existing non-ended sessions receive fresh inactivity windows on the first application. Still-valid existing codes are converted to session-linked lifetime; already expired codes are not revived, so choose **New code** for those. Do not reapply older lifecycle/creation migrations afterwards: they would replace the new safeguards.
+After all existing Story and Game schema upgrades, including `cleanup-sessions.sql` and `game-card-reveal-upgrade.sql`, apply [`supabase/session-lifecycle-upgrade.sql`](supabase/session-lifecycle-upgrade.sql), then [`supabase/story-host-presence-upgrade.sql`](supabase/story-host-presence-upgrade.sql) last. They are transactional and can be reapplied. Existing non-ended sessions receive fresh inactivity windows on the first lifecycle application. Still-valid existing codes are converted to session-linked lifetime; already expired codes are not revived, so choose **New code** for those. Do not reapply older Story or lifecycle migrations afterwards: they would replace the new safeguards.
+
+**Story Host connection update:** the Host appears separately in player check-in and does not occupy a player slot. Presence is refreshed separately from actual interaction, so an open Studio alone cannot extend the two-hour Story lifetime. A disconnected Host still causes choices to lock after three minutes; player interaction does not impersonate Host presence. A started group with a connected player who has interacted in the last 15 minutes delays automatic Host sign-out and the older Host-away ending; idle or released connections do not. Browser suspension or network loss can interrupt presence, so reconnect and reopen the Studio if choices lock. Releasing the Host explicitly ends the adventure after confirmation.
+
+For an existing deployment, back up and verify the database and compare its `get_child_adventure`, `parent_heartbeat` and `story_player_activity` definitions with this local schema before replacing them. Pause play, apply `story-host-presence-upgrade.sql` after the current lifecycle and Story upgrades, and then publish `host.html`, `game-host.html`, `draw-host.html`, `how-to-play.html`, `draw-player-help.html`, `js/common.js`, `js/host.js`, `js/game-host.js` and `js/draw-host.js` together. Reload open Host pages. All Host studios use the shared idle check, so the SQL must be applied before publishing the scripts. This presence update does not itself require an Edge Function deployment. Test with disposable players on separate devices; local tests do not verify production or real browser network suspension.
 
 Back up production and pause play before applying the SQL. Deploy the updated **`story-ai`** function with its existing configuration so service-role story generation and private artwork reads enforce inactivity. This lifecycle release does not change `game-ai`; do not redeploy unrelated functions or prune them. Publish `index.html`, `host.html`, `story.html`, `game-host.html`, `game-player.html`, `how-to-play.html`, `game-player-help.html`, `terms.html`, `js/common.js`, `js/host.js`, `js/story.js`, `js/game-host.js` and `js/game-player.js` together, and reload already-open pages.
 

@@ -11,23 +11,30 @@
 }
 .personal-chat[hidden], .personal-chat [hidden] { display: none !important; }
 .personal-chat-player {
-  transition: transform .3s ease, opacity .3s ease, visibility 0s;
+  overflow: hidden;
+  transition: visibility 0s;
+}
+.personal-chat-player .personal-chat-content {
+  transition: transform .3s ease, opacity .3s ease;
 }
 .personal-chat-player.personal-chat-away {
-  transform: translateX(calc(100vw / var(--site-scale, 1)));
-  opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: transform .3s ease, opacity .3s ease, visibility 0s linear .3s;
+  transition: visibility 0s linear .3s;
 }
-.personal-chat-player.personal-chat-entering { animation: personal-chat-enter .3s ease; }
+.personal-chat-player.personal-chat-away .personal-chat-content {
+  transform: translateX(-100%);
+  opacity: 0;
+}
+.personal-chat-player.personal-chat-entering .personal-chat-content { animation: personal-chat-enter .3s ease; }
 @keyframes personal-chat-enter {
-  from { transform: translateX(calc(100vw / var(--site-scale, 1))); opacity: 0; }
+  from { transform: translateX(-100%); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .personal-chat-player, .personal-chat-player.personal-chat-away { transition: none; }
-  .personal-chat-player.personal-chat-entering { animation: none; }
+  .personal-chat-player .personal-chat-content { transition: none; }
+  .personal-chat-player.personal-chat-entering .personal-chat-content { animation: none; }
 }
 .personal-chat-unavailable {
   position: fixed;

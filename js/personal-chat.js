@@ -12,7 +12,7 @@
     if (!window.STORYBRIDGE_CONFIG || window.STORYBRIDGE_CONFIG.personalChatPreview !== true) return;
     var key = "", context = null, version = 0, loading = false, sending = false, enabling = false;
     var allMessages = [], historyComplete = false;
-    var nextPoll = 0, playerAvailable = false;
+    var nextPoll = 0, playerAvailable = false, playerLeaving = false, leaveTimer = null;
     var panel = element("aside", "personal-chat");
     if (options.role === "player") panel.classList.add("personal-chat-player", "personal-chat-away");
     panel.hidden = true;
@@ -97,10 +97,26 @@
     function updateLayout() {
       panel.classList.add("personal-chat-open");
       document.body.classList.toggle("personal-chat-expanded", Boolean(context &&
-        (options.role === "host" || playerAvailable)));
+        (options.role === "host" || playerAvailable || playerLeaving)));
     }
-    function hidePlayer() {
+    function cancelLeave() {
+      if (leaveTimer !== null) window.clearTimeout(leaveTimer);
+      leaveTimer = null;
+      playerLeaving = false;
+    }
+    function hidePlayer(animate) {
       if (options.role !== "player") return;
+      var shouldAnimate = animate !== false && playerAvailable && !document.hidden &&
+        !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      cancelLeave();
+      if (shouldAnimate) {
+        playerLeaving = true;
+        leaveTimer = window.setTimeout(function () {
+          leaveTimer = null;
+          playerLeaving = false;
+          updateLayout();
+        }, 300);
+      }
       version++;
       loading = false;
       sending = false;
@@ -142,7 +158,7 @@
       send.disabled = false;
       enableButton.disabled = false;
       unavailable.hidden = true;
-      if (options.role === "player") hidePlayer();
+      if (options.role === "player") hidePlayer(false);
       panel.hidden = !next;
       updateLayout();
     }
@@ -245,6 +261,7 @@
             typeof result.data.has_flags !== "boolean")) throw new Error("The chat response was invalid.");
         var incoming = result.data && result.data.messages;
         if (options.role === "player" && !playerAvailable) {
+          cancelLeave();
           playerAvailable = true;
           panel.inert = false;
           panel.removeAttribute("aria-hidden");

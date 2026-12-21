@@ -26,7 +26,8 @@ offers no attachments or GIFs. On landscape screens at least 900 pixels wide,
 open Chat sits beside the centred studio or player content; narrower screens
 use an overlay. Player chat opens automatically when enabled and hides when
 disabled; neither Hosts nor players can close the panel independently. Changes
-are detected by polling, normally within a few seconds. The panel follows
+are detected by polling, normally within a few seconds. Player chat slides out
+beside the content and slides back when disabled, unless reduced motion is enabled. The panel follows
 the site's scale and dark theme. It scrolls to the latest messages when opened
 or when a new message arrives; loading earlier messages keeps the current reading position.
 

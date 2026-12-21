@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function harness(role = "host", preview = true, header = null) {
+function harness(role = "host", preview = true, header = null, reducedMotion = false) {
   class Node {
     constructor(tag) {
       this.tagName = tag;
@@ -45,7 +45,7 @@ function harness(role = "host", preview = true, header = null) {
     querySelectorAll: () => [], events: {},
     addEventListener(name, callback) { this.events[name] = callback; }
   };
-  let interval, active = true, now = Date.now();
+  let interval, leaveCallback, active = true, now = Date.now();
   const state = {enabled: false, messages: [], calls: [], delayedSend: null, listError: false};
   const client = {
     async rpc(name, args) {
@@ -74,10 +74,17 @@ function harness(role = "host", preview = true, header = null) {
   };
   const window = {
     STORYBRIDGE_CONFIG: {personalChatPreview: preview},
-    matchMedia: () => ({matches: true}),
+    matchMedia: () => ({matches: reducedMotion}),
     confirm: () => true,
     setInterval(callback) { interval = callback; },
-    setTimeout, clearTimeout,
+    setTimeout(callback, delay) {
+      if (delay === 300) { leaveCallback = callback; return "leave"; }
+      return setTimeout(callback, delay);
+    },
+    clearTimeout(id) {
+      if (id === "leave") leaveCallback = null;
+      else clearTimeout(id);
+    },
     addEventListener(name, callback) { this.events[name] = callback; },
     events: {}
   };
@@ -89,7 +96,8 @@ function harness(role = "host", preview = true, header = null) {
   });
   const descendants = node => [node, ...node.children.flatMap(descendants)];
   const find = predicate => descendants(body).find(predicate);
-  return {state, body, document, find, window, tick: () => {now += 6000; interval();}, leave: () => {active = false;}};
+  return {state, body, document, find, window, tick: () => {now += 6000; interval();},
+    leave: () => {active = false;}, finishExit: () => { if (leaveCallback) { const callback = leaveCallback; leaveCallback = null; callback(); } }};
 }
 
 test("chat follows the header height when the layout changes", () => {
@@ -244,6 +252,41 @@ test("player chat appears on enable and hides and clears on disable and connecti
   assert.equal(panel.inert, true);
   assert.equal(app.find(node => node.textContent === "Hello"), undefined);
   assert.equal(app.find(node => node.className === "personal-chat-unavailable").hidden, false);
+});
+
+test("player layout stays beside the exiting panel and handles rapid re-enabling", async () => {
+  const app = harness("player");
+  await new Promise(setImmediate);
+  app.state.enabled = true;
+  app.tick();
+  await new Promise(setImmediate);
+  app.state.enabled = false;
+  app.tick();
+  await new Promise(setImmediate);
+  assert.equal(app.find(node => node.tagName === "aside").inert, true);
+  assert.equal(app.body.classList.contains("personal-chat-expanded"), true);
+  app.state.enabled = true;
+  app.tick();
+  await new Promise(setImmediate);
+  app.finishExit();
+  assert.equal(app.body.classList.contains("personal-chat-expanded"), true);
+  app.state.enabled = false;
+  app.tick();
+  await new Promise(setImmediate);
+  app.finishExit();
+  assert.equal(app.body.classList.contains("personal-chat-expanded"), false);
+});
+
+test("reduced motion restores the player layout immediately when chat turns off", async () => {
+  const app = harness("player", true, null, true);
+  await new Promise(setImmediate);
+  app.state.enabled = true;
+  app.tick();
+  await new Promise(setImmediate);
+  app.state.enabled = false;
+  app.tick();
+  await new Promise(setImmediate);
+  assert.equal(app.body.classList.contains("personal-chat-expanded"), false);
 });
 
 test("a late player send result cannot restore content after chat is disabled", async () => {

@@ -1,22 +1,20 @@
 # StoryBridge Studio
 
-## Session chat (restricted pilot)
+## Session chat
 
-The Personal Story, Game and Draw chat implementation is experimental. A
-restricted adult-only pilot has been configured separately in production.
-`personalChatPreview` enables the interface; the server-side host allowlist is
-the access boundary. **Do not use it with children yet.** Safeguarding and legal
+The Personal Story, Game and Draw chat implementation is experimental.
+`personalChatPreview` enables the interface. Any verified host can enable chat
+for their own Personal session after the unrestricted SQL is deployed. **Do not
+use it with children yet; hosts must leave chat off when children participate.**
+Safeguarding and legal
 review, an incident-response process, real-device and end-to-end testing remain
 required. Local tests use mocked responses and fictional messages.
 
 Chat starts off for every session. Once the activity is created, the signed-in Host
 can read the notice in Chat and choose **I understand and enable
-chat**, but only when their verified account is on the server-side preview host
-allowlist. The allowlist is empty by default, so a database administrator must
-explicitly add a test host before they can enable chat. Connected players can
-then participate in that host's session. Removing a host stops chat access and
-requires session acknowledgement again if they are later re-added; blocked
-messages remain available for safety review. The Host can turn chat off
+chat**. Connected players can then participate in that host's session. The old
+preview-host allowlist is retained for rollback but no longer controls access.
+The Host can turn chat off
 again: players lose access, but the Host can review messages until the session
 ends or is saved. Re-enabling requires the notice again. Game
 Save and Close, and any supported Draw save, reset the opt-in. Current Draw
@@ -64,6 +62,13 @@ consents are invalidated and pending deliveries are cancelled; hosts must
 acknowledge the new notice and enable chat again. During rollout, older clients
 cannot enable chat using the old notice. The scheduler does not need replacing
 unless its configuration also changed.
+
+For unrestricted Personal-host access, publish the updated chat script and page
+asset versions first, then apply the updated SQL during a chat maintenance
+window. The new acknowledgement invalidates older session consents and pending
+deliveries, so hosts must acknowledge it and re-enable chat. The old
+preview-host allowlist remains in the database but is ignored; the safety-admin
+allowlist remains separate and unchanged.
 
 Chat alerts use `supabase/functions/chat-notification/index.ts` and the separate
 `supabase/personal-chat-notification-schedule.sql`. Configure a dedicated

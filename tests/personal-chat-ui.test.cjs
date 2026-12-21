@@ -123,6 +123,7 @@ test("host must enable each chat, with plain text and a blocked-message alert", 
   assert.ok(app.find(node => node.textContent === "Chat is off until you enable it."));
   assert.equal(app.find(node => node.className === "personal-chat-messages").hidden, false);
   assert.equal(app.find(node => node.textContent === "Close chat"), undefined);
+  assert.ok(app.find(node => node.textContent.includes("Leave it off if children are participating.")));
   const enable = app.find(node => node.textContent === "I understand and enable chat");
   await enable.events.click();
   assert.equal(app.find(node => node.className === "personal-chat-messages").hidden, false);
@@ -131,6 +132,7 @@ test("host must enable each chat, with plain text and a blocked-message alert", 
   input.value = "<img onerror=alert(1)> hello";
   await form.events.submit({preventDefault() {}});
   assert.equal(app.state.calls.filter(call => call.name === "personal_chat_enable").length, 1);
+  assert.equal(app.state.calls.find(call => call.name === "personal_chat_enable").args.p_notice_version, "chat-preview-3");
   assert.ok(app.find(node => node.textContent === "<img onerror=alert(1)> hello"));
   assert.equal(app.find(node => node.tagName === "img"), undefined);
   assert.ok(app.find(node => node.textContent === "A message was blocked. Open safety review to check it."));

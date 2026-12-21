@@ -27,7 +27,7 @@
     var safetyAlert = element("p", "personal-chat-status");
     safetyAlert.setAttribute("role", "status");
     var enable = element("div", "personal-chat-enable");
-    var explanation = element("p", "", "Before enabling chat, make sure everyone has appropriate permission and adult supervision. Messages are sent to OpenAI for screening. Screening can miss harmful content. When chat is off, players lose access but the host can still review messages until the session ends or is saved. Blocked messages are kept for safety review.");
+    var explanation = element("p", "", "Chat is for adult-only sessions until safeguarding review is complete. Leave it off if children are participating. Before enabling chat, make sure everyone has appropriate permission. Messages are sent to OpenAI for screening. Screening can miss harmful content. When chat is off, players lose access but the host can still review messages until the session ends or is saved. Blocked messages are kept for safety review.");
     var enableButton = element("button", "personal-chat-button personal-chat-primary", "I understand and enable chat");
     enableButton.type = "button";
     var privacy = element("a", "personal-chat-review", "Read the chat privacy notice");
@@ -344,7 +344,7 @@
       var current = version;
       try {
         var result = await context.client.rpc("personal_chat_enable", {
-          p_mode: options.mode, p_session_id: context.id, p_notice_version: "chat-preview-2"
+          p_mode: options.mode, p_session_id: context.id, p_notice_version: "chat-preview-3"
         });
         if (result.error) throw result.error;
         if (result.data !== true) throw new Error("Chat could not be enabled.");

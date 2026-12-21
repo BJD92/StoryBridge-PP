@@ -784,7 +784,6 @@ test("authoritative Story and Game session lifecycles", {
     await db.exec(fs.readFileSync(path.join(__dirname, "..", "supabase", "personal-chat.sql"), "utf8"));
     const host = crypto.randomUUID();
     await one("insert into auth.users(id,email_confirmed_at) values($1,now())", [host]);
-    await one("insert into public.personal_chat_preview_hosts(user_id) values($1)", [host]);
     const s = await story(host), g = await game(host);
     await db.exec("reset role");
     await one("update public.adventure_sessions set started=true where id=$1", [s.id]);
@@ -799,7 +798,7 @@ test("authoritative Story and Game session lifecycles", {
       await one(`select public.${snapshot}($1,$2)`, [player, connection]);
       await assert.rejects(() => one("select public.personal_chat_list($1,$2,null,$3,$4)", [mode, id, player, connection]), /permission denied/i);
       await identity("authenticated", host);
-      assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-2') as enabled", [mode, id])).enabled, true);
+      assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-3') as enabled", [mode, id])).enabled, true);
       await identity("service_role");
       const result = (await one("select public.personal_chat_claim($1,$2,null,$3,$4,$5) as result",
         [mode, id, player, connection, request])).result;

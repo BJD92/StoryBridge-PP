@@ -170,15 +170,19 @@ test("private chat authorization, lifecycle and safeguarding", {
   await db.query("insert into public.personal_chat_epochs(mode,session_id) values ('story',$1)", [legacySession]);
   const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "personal-chat.sql"), "utf8");
   await db.exec(sql);
+  await db.exec(`create function public.personal_chat_revoke_preview_host()
+    returns trigger language plpgsql as $$ begin raise exception 'obsolete trigger fired'; end; $$;
+    create trigger personal_chat_revoke_preview_host after delete on public.personal_chat_preview_hosts
+      for each row execute function public.personal_chat_revoke_preview_host();`);
   await db.exec(sql);
   assert.equal((await db.query("select review_epoch from public.personal_chat_flags where session_id=$1", [legacySession])).rows[0].review_epoch, null);
   assert.ok((await db.query("select review_epoch from public.personal_chat_epochs where session_id=$1", [legacySession])).rows[0].review_epoch);
   await db.query("delete from public.personal_chat_flags where session_id=$1", [legacySession]);
   await db.query("delete from public.personal_chat_epochs where session_id=$1", [legacySession]);
-  const owner = crypto.randomUUID(), stranger = crypto.randomUUID(), admin = crypto.randomUUID();
+  const owner = crypto.randomUUID(), stranger = crypto.randomUUID(), admin = crypto.randomUUID(), unverified = crypto.randomUUID();
   await db.query(`insert into auth.users(id,email_confirmed_at,email,raw_user_meta_data)
-    values ($1,now(),'host@example.test','{"display_name":"Example Host"}'),($2,now(),null,null),($3,now(),null,null)`,
-    [owner, stranger, admin]);
+    values ($1,now(),'host@example.test','{"display_name":"Example Host"}'),($2,now(),null,null),($3,now(),null,null),($4,null,null,null)`,
+    [owner, stranger, admin, unverified]);
   await db.query("insert into public.personal_chat_safety_admins values ($1)", [admin]);
   const token = "a".repeat(64), connection = "b".repeat(64);
   const hash = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -193,6 +197,11 @@ test("private chat authorization, lifecycle and safeguarding", {
   await db.exec("reset role");
   await db.exec("set role service_role");
   await assert.rejects(() => one("insert into public.personal_chat_preview_hosts values ($1)", [owner]), /permission denied/i);
+  await db.exec("reset role");
+  const unverifiedSession = crypto.randomUUID();
+  await db.query("insert into public.adventure_sessions(id,parent_id) values($1,$2)", [unverifiedSession, unverified]);
+  await identity(unverified);
+  await assert.rejects(() => one("select public.personal_chat_enable('story',$1,'chat-preview-3')", [unverifiedSession]), /verified host/i);
   await db.exec("reset role");
   for (const mode of ["story", "game", "draw"]) {
     const id = crypto.randomUUID(), player = crypto.randomUUID();
@@ -220,19 +229,15 @@ test("private chat authorization, lifecycle and safeguarding", {
     const snapshot = async (host, before = null) =>
       (await one("select public.personal_chat_host_snapshot($1,$2,$3,$4) as result",
         [mode, id, host, before])).result;
-    await identity(owner);
-    await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode, id]), /not available/i);
-    await db.exec("reset role");
-    await assert.rejects(() => list(null, token, connection), /not available/i);
-    await db.query("insert into public.personal_chat_preview_hosts values ($1)", [owner]);
+    await assert.rejects(() => list(null, token, connection), /not enabled/i);
     if (mode === "story") await db.query("update public.adventure_sessions set started=false where id=$1", [id]);
     else await db.query(`update public.${mode}_sessions set state=jsonb_set(state,'{phase}','"setup"') where id=$1`, [id]);
     await assert.rejects(() => claim(crypto.randomUUID(), owner, null, null), /not enabled/i);
     await identity(stranger);
-    await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode, id]), /unavailable/i);
+    await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'chat-preview-3')", [mode, id]), /unavailable/i);
     await identity(owner);
     await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'old')", [mode, id]), /notice has changed/i);
-    assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-2') as enabled", [mode, id])).enabled, true);
+    assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-3') as enabled", [mode, id])).enabled, true);
     await db.exec("reset role");
     await db.exec("select public.personal_chat_cleanup()");
     assert.equal((await one("select count(*)::int as n from public.personal_chat_consents where mode=$1 and session_id=$2", [mode,id])).n, 1);
@@ -247,35 +252,22 @@ test("private chat authorization, lifecycle and safeguarding", {
     if (mode === "story") {
       const oldPending = crypto.randomUUID();
       await claim(oldPending, owner, null, null);
-      await db.query("update public.personal_chat_consents set notice_version='chat-preview-1' where mode=$1 and session_id=$2", [mode, id]);
+      await db.query("update public.personal_chat_consents set notice_version='chat-preview-2' where mode=$1 and session_id=$2", [mode, id]);
       await db.exec(sql);
       assert.equal((await snapshot(owner)).enabled, false);
       assert.equal((await snapshot(owner)).messages.length, 0);
       await assert.rejects(() => finish(oldPending, "old pending", false, owner, null, null), /changed/i);
       await identity(owner);
-      await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'chat-preview-1')", [mode, id]), /notice has changed/i);
-      await one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode, id]);
+      await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode, id]), /notice has changed/i);
+      await one("select public.personal_chat_enable($1,$2,'chat-preview-3')", [mode, id]);
       await db.exec("reset role");
       assert.equal((await snapshot(owner)).messages[0].body, "Hello everyone");
       await db.query("update public.personal_chat_attempts set last_attempt_at=now()-interval '3 seconds' where mode=$1 and actor_id=$2", [mode, owner]);
     }
-    const revokedRequest = crypto.randomUUID();
-    await claim(revokedRequest, owner, null, null);
-    await db.query("update public.personal_chat_attempts set last_attempt_at=now()-interval '3 seconds' where mode=$1 and actor_id=$2", [mode, player]);
-    const revokedFlag = crypto.randomUUID();
-    await claim(revokedFlag, null, token, connection);
-    await db.query("delete from public.personal_chat_preview_hosts where user_id=$1", [owner]);
-    await assert.rejects(() => list(null, token, connection), /not available/i);
-    await assert.rejects(() => finish(revokedRequest, "late message", false, owner, null, null), /not available/i);
-    assert.equal((await finish(revokedFlag, "flagged during revocation", true, null, token, connection)).blocked, true);
-    await db.query("delete from public.personal_chat_flags where session_id=$1 and body='flagged during revocation'", [id]);
     await db.query("insert into public.personal_chat_preview_hosts values ($1)", [owner]);
-    await assert.rejects(() => finish(revokedRequest, "late message", false, owner, null, null), /changed/i);
-    await assert.rejects(() => list(owner, null, null), /not enabled/i);
-    assert.equal((await snapshot(owner)).messages.length, 0);
-    await identity(owner);
-    assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-2') as enabled", [mode, id])).enabled, true);
-    await db.exec("reset role");
+    await db.query("delete from public.personal_chat_preview_hosts where user_id=$1", [owner]);
+    assert.equal((await list(null, token, connection))[0].body, "Hello everyone");
+    assert.equal((await snapshot(owner)).enabled, true);
     await db.query("update public.personal_chat_attempts set last_attempt_at=now()-interval '3 seconds' where mode=$1 and actor_id=$2", [mode, owner]);
     if (mode === "story") {
       await db.query(`insert into public.personal_chat_messages(mode,session_id,sender_name,body)
@@ -295,7 +287,7 @@ test("private chat authorization, lifecycle and safeguarding", {
       assert.equal(pausedPage.messages.length, 100);
       assert.equal((await snapshot(owner, pausedPage.messages[0].id)).messages[0].body, "Hello everyone");
       await identity(owner);
-      await one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode, id]);
+      await one("select public.personal_chat_enable($1,$2,'chat-preview-3')", [mode, id]);
       await db.exec("reset role");
       await db.query("delete from public.personal_chat_messages where session_id=$1 and body='pagination test'", [id]);
     }
@@ -315,7 +307,7 @@ test("private chat authorization, lifecycle and safeguarding", {
     assert.equal((await snapshot(owner)).messages[0].body, "Hello everyone");
     await assert.rejects(() => snapshot(stranger), /unavailable/i);
     await identity(owner);
-    assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-2') as enabled", [mode, id])).enabled, true);
+    assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-3') as enabled", [mode, id])).enabled, true);
     await db.exec("reset role");
     await assert.rejects(() => finish(pausedRequest, "late message", false, null, token, connection), /changed/i);
     assert.equal((await list(owner, null, null))[0].body, "Hello everyone");
@@ -326,7 +318,7 @@ test("private chat authorization, lifecycle and safeguarding", {
     assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 1);
     await one("select public.personal_chat_disable($1,$2)", [mode,id]);
     assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 1);
-    await one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode,id]);
+    await one("select public.personal_chat_enable($1,$2,'chat-preview-3')", [mode,id]);
     assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 1);
     await assert.rejects(() => one("select public.personal_chat_review_list()"), /administrator/i);
     await identity(stranger);
@@ -357,11 +349,10 @@ test("private chat authorization, lifecycle and safeguarding", {
       await assert.rejects(() => one("select public.personal_chat_host_review($1,$2)", [mode,id]), /unavailable/i);
     } else {
       assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 0);
-      await one("select public.personal_chat_enable($1,$2,'chat-preview-2')", [mode,id]);
+      await one("select public.personal_chat_enable($1,$2,'chat-preview-3')", [mode,id]);
       assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 0);
     }
     await db.exec("reset role");
-    await db.query("delete from public.personal_chat_preview_hosts where user_id=$1", [owner]);
   }
   await identity(stranger);
   await assert.rejects(() => one("select public.personal_chat_review_list()"), /administrator/i);

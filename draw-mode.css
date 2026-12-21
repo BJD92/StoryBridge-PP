@@ -21,7 +21,6 @@
 #draw-sessions .draw-session-info { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 #draw-sessions .active-session-actions { flex: 0 0 auto; flex-wrap: wrap; max-width: 100%; }
 #draw-sessions .active-session-actions .button { min-height: 44px; margin: 0; }
-#draw-player-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 12px; align-items: start; }
 #draw-player-fields .participant-entry { min-width: 0; margin: 0; }
 #draw-player-fields .field-label { font-size: 10px; margin-bottom: 5px; }
 #draw-player-fields input[type="text"] { height: 40px; padding: 8px 9px; }

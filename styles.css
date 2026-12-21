@@ -191,8 +191,14 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 .field-grid input, .field-grid select { margin-top: 0; }
 .field-grid > .field { display: flex; flex-direction: column; }
 .field-grid > .field > .field-label { flex: 1 1 auto; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 3px; }
-#participant-name-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 0 12px; }
-#participant-name-inputs .participant-entry { grid-template-columns: minmax(0, 1fr) minmax(94px, .8fr); gap: 8px; margin-bottom: 9px; }
+#participant-name-inputs, #game-player-fields, #draw-player-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(calc(50% - 6px), calc(260px / var(--site-scale, 1)))), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+#participant-name-inputs .participant-entry { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; margin-bottom: 0; }
+#participant-name-inputs .participant-entry > div { min-width: 0; }
 #participant-name-inputs .participant-entry .field { margin-bottom: 0; }
 #participant-name-inputs .field-label { font-size: 12px; margin-bottom: 5px; }
 #participant-name-inputs input, #participant-name-inputs select { height: 44px; padding: 8px 9px; }
@@ -658,7 +664,6 @@ body.landing .landing-footer { color: #e5e0ff; text-shadow: 0 1px 8px rgba(8, 7,
   #parent-page .top-actions { gap: 4px; }
   #parent-page .topbar .button { padding-right: 7px; padding-left: 7px; }
   .field-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  #participant-name-inputs .participant-entry { grid-template-columns: minmax(0, 1fr) minmax(94px, .8fr); gap: 8px; }
   .share-row { align-items: stretch; }
   .share-row .button { padding: 8px; }
   .quest-progress { gap: 7px; font-size: 8px; }
@@ -731,7 +736,7 @@ body.landing .landing-footer { color: #e5e0ff; text-shadow: 0 1px 8px rgba(8, 7,
   body.dark-theme:not(.child-body) .studio-form select { height: 44px; padding: 10px 13px; font-size: 16px; }
   body.dark-theme:not(.child-body) .studio-form textarea { min-height: clamp(64px, calc(9vh / var(--site-scale, 1)), 88px); max-height: calc(15vh / var(--site-scale, 1)); padding: 8px 10px; font-size: 16px; }
   body.dark-theme:not(.child-body) .studio-form .tiny-note { margin-top: clamp(5px, calc(.8vh / var(--site-scale, 1)), 9px); font-size: 12px; line-height: 1.4; }
-  body.dark-theme:not(.child-body) #participant-name-inputs .participant-entry { margin-bottom: clamp(5px, calc(.8vh / var(--site-scale, 1)), 9px); }
+  body.dark-theme:not(.child-body) #participant-name-inputs .participant-entry { margin-bottom: 0; }
   body.dark-theme:not(.child-body) #participant-name-inputs .field-label { font-size: 12px; margin-bottom: 3px; }
   body.dark-theme:not(.child-body) #participant-name-inputs input,
   body.dark-theme:not(.child-body) #participant-name-inputs select { height: 44px; padding: 8px 10px; font-size: 16px; }

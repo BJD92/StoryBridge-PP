@@ -30,7 +30,7 @@
 .game-host-main .button { min-height: 44px; }
 .game-player-setup { padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #17143366; }
 .game-player-setup h3 { margin: 0 0 12px; font-size: 14px; }
-.game-player-entry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 12px; }
+.game-player-entry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
 .game-player-entry > div { min-width: 0; }
 #game-player-fields input[type="text"] { height: 48px; }
 .game-token-row { display: flex; align-items: center; gap: 10px; }
@@ -86,7 +86,6 @@
   .game-management { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
-  .game-player-entry { grid-template-columns: 1fr; gap: 10px; }
   .game-host-main .field-label { flex-wrap: wrap; }
   .game-host-main .field-label small { text-align: left; }
 }

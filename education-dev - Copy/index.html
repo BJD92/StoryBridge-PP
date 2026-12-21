@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' http://127.0.0.1:54321 __EDUCATION_API_ORIGIN__; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'">
+  <title>Educational development - StoryBridge</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/education-preview.css">
+  <link rel="stylesheet" href="/dev.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/local-config.js"></script>
+  <script src="/symbols.js" defer></script>
+  <script src="/classroom-code.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body class="dark-theme site-preview education-studio" data-site-preview="education">
+  <header class="topbar"><a class="brand" href="/education.html"><img class="brand-mark" src="/storybridge-mark.svg" alt=""><span>StoryBridge<small>Educational Studio</small></span></a><a class="button button-outline" href="/education.html">Back to Educational Mode</a></header>
+  <main class="preview-main">
+    <aside class="preview-notice"><strong>Local development only.</strong> Use fictional names and test accounts on your trusted Wi-Fi. Player names are held in server memory, but this test connection is not encrypted. Real activities and production access are not available.</aside>
+    <p id="message" class="preview-message" role="status" aria-live="polite"></p>
+    <section id="signed-out">
+      <div class="studio-welcome">
+        <span class="studio-eyebrow">A space to imagine, together</span>
+        <h1 id="studio-welcome-title">Welcome to your<br>Educational Studio.</h1>
+        <p id="studio-welcome-description">One welcoming space for school teachers to bring a little more story to the school day.</p>
+        <div class="studio-highlights"><span>✦ School-managed access</span><span>✦ 5 classrooms per school</span><span>✦ 30 players per classroom</span></div>
+      </div>
+      <div class="studio-auth panel">
+        <form class="preview-card" id="sign-in-form">
+          <h2>Welcome back</h2>
+          <p id="sign-in-description">Sign in with the teacher account provided by your school administrator.</p>
+          <label class="field-label" for="email">Email</label>
+          <input id="email" type="email" required autocomplete="username">
+          <label class="field-label" for="password">Password</label>
+          <input id="password" type="password" required autocomplete="current-password">
+          <button class="button button-primary button-wide" id="sign-in-submit">Open my studio</button>
+          <p class="studio-note" id="sign-in-note">Need an account? Ask your school administrator for an invitation.</p>
+          <p id="registration-return" hidden><button class="studio-text-button" type="button" id="show-register">Return to account setup</button></p>
+        </form>
+        <form class="preview-card" id="register-form" hidden>
+          <h2 id="register-title">Activate your school account</h2>
+          <p id="register-description">Use a different email from any Personal account. All staff must be 18 or older. Confirm your email in the local test mailbox before continuing.</p>
+          <div id="registration-fields-slot"><fieldset id="school-registration-fields" disabled hidden>
+            <legend>Principal and school details</legend>
+            <label class="field-label" for="principal-first">Principal's first name</label>
+            <input id="principal-first" maxlength="50" required autocomplete="given-name">
+            <label class="field-label" for="principal-last">Principal's last name</label>
+            <input id="principal-last" maxlength="100" required autocomplete="family-name">
+            <label class="field-label" for="registration-school">Registered school name</label>
+            <input id="registration-school" maxlength="100" required autocomplete="organization">
+            <label class="field-label" for="school-country">Country or territory</label>
+            <select id="school-country" required autocomplete="country">
+              <option value="">Select a country</option>
+              <option value="AF">Afghanistan</option>
+              <option value="AX">&#197;land Islands</option>
+              <option value="AL">Albania</option>
+              <option value="DZ">Algeria</option>
+              <option value="AS">American Samoa</option>
+              <option value="AD">Andorra</option>
+              <option value="AO">Angola</option>
+              <option value="AI">Anguilla</option>
+              <option value="AQ">Antarctica</option>
+              <option value="AG">Antigua and Barbuda</option>
+              <option value="AR">Argentina</option>
+              <option value="AM">Armenia</option>
+              <option value="AW">Aruba</option>
+              <option value="AU">Australia</option>
+              <option value="AT">Austria</option>
+              <option value="AZ">Azerbaijan</option>
+              <option value="BS">Bahamas</option>
+              <option value="BH">Bahrain</option>
+              <option value="BD">Bangladesh</option>
+              <option value="BB">Barbados</option>
+              <option value="BY">Belarus</option>
+              <option value="BE">Belgium</option>
+              <option value="BZ">Belize</option>
+              <option value="BJ">Benin</option>
+              <option value="BM">Bermuda</option>
+              <option value="BT">Bhutan</option>
+              <option value="BO">Bolivia, Plurinational State of</option>
+              <option value="BQ">Bonaire, Sint Eustatius and Saba</option>
+              <option value="BA">Bosnia and Herzegovina</option>
+              <option value="BW">Botswana</option>
+              <option value="BV">Bouvet Island</option>
+              <option value="BR">Brazil</option>
+              <option value="IO">British Indian Ocean Territory</option>
+              <option value="BN">Brunei Darussalam</option>
+              <option value="BG">Bulgaria</option>
+              <option value="BF">Burkina Faso</option>
+              <option value="BI">Burundi</option>
+              <option value="CV">Cabo Verde</option>
+              <option value="KH">Cambodia</option>
+              <option value="CM">Cameroon</option>
+              <option value="CA">Canada</option>
+              <option value="KY">Cayman Islands</option>
+              <option value="CF">Central African Republic</option>
+              <option value="TD">Chad</option>
+              <option value="CL">Chile</option>
+              <option value="CN">China</option>
+              <option value="CX">Christmas Island</option>
+              <option value="CC">Cocos (Keeling) Islands</option>
+              <option value="CO">Colombia</option>
+              <option value="KM">Comoros</option>
+              <option value="CG">Congo</option>
+              <option value="CD">Congo, Democratic Republic of the</option>
+              <option value="CK">Cook Islands</option>
+              <option value="CR">Costa Rica</option>
+              <option value="CI">C&#244;te d&#39;Ivoire</option>
+              <option value="HR">Croatia</option>
+              <option value="CU">Cuba</option>
+              <option value="CW">Cura&#231;ao</option>
+              <option value="CY">Cyprus</option>
+              <option value="CZ">Czechia</option>
+              <option value="DK">Denmark</option>
+              <option value="DJ">Djibouti</option>
+              <option value="DM">Dominica</option>
+              <option value="DO">Dominican Republic</option>
+              <option value="EC">Ecuador</option>
+              <option value="EG">Egypt</option>
+              <option value="SV">El Salvador</option>
+              <option value="GQ">Equatorial Guinea</option>
+              <option value="ER">Eritrea</option>
+              <option value="EE">Estonia</option>
+              <option value="SZ">Eswatini</option>
+              <option value="ET">Ethiopia</option>
+              <option value="FK">Falkland Islands (Malvinas)</option>
+              <option value="FO">Faroe Islands</option>
+              <option value="FJ">Fiji</option>
+              <option value="FI">Finland</option>
+              <option value="FR">France</option>
+              <option value="GF">French Guiana</option>
+              <option value="PF">French Polynesia</option>
+              <option value="TF">French Southern Territories</option>
+              <option value="GA">Gabon</option>
+              <option value="GM">Gambia</option>
+              <option value="GE">Georgia</option>
+              <option value="DE">Germany</option>
+              <option value="GH">Ghana</option>
+              <option value="GI">Gibraltar</option>
+              <option value="GR">Greece</option>
+              <option value="GL">Greenland</option>
+              <option value="GD">Grenada</option>
+              <option value="GP">Guadeloupe</option>
+              <option value="GU">Guam</option>
+              <option value="GT">Guatemala</option>
+              <option value="GG">Guernsey</option>
+              <option value="GN">Guinea</option>
+              <option value="GW">Guinea-Bissau</option>
+              <option value="GY">Guyana</option>
+              <option value="HT">Haiti</option>
+              <option value="HM">Heard Island and McDonald Islands</option>
+              <option value="VA">Holy See</option>
+              <option value="HN">Honduras</option>
+              <option value="HK">Hong Kong</option>
+              <option value="HU">Hungary</option>
+              <option value="IS">Iceland</option>
+              <option value="IN">India</option>
+              <option value="ID">Indonesia</option>
+              <option value="IR">Iran, Islamic Republic of</option>
+              <option value="IQ">Iraq</option>
+              <option value="IE">Ireland</option>
+              <option value="IM">Isle of Man</option>
+              <option value="IL">Israel</option>
+              <option value="IT">Italy</option>
+              <option value="JM">Jamaica</option>
+              <option value="JP">Japan</option>
+              <option value="JE">Jersey</option>
+              <option value="JO">Jordan</option>
+              <option value="KZ">Kazakhstan</option>
+              <option value="KE">Kenya</option>
+              <option value="KI">Kiribati</option>
+              <option value="KP">Korea, Democratic People&#39;s Republic of</option>
+              <option value="KR">Korea, Republic of</option>
+              <option value="KW">Kuwait</option>
+              <option value="KG">Kyrgyzstan</option>
+              <option value="LA">Lao People&#39;s Democratic Republic</option>
+              <option value="LV">Latvia</option>
+              <option value="LB">Lebanon</option>
+              <option value="LS">Lesotho</option>
+              <option value="LR">Liberia</option>
+              <option value="LY">Libya</option>
+              <option value="LI">Liechtenstein</option>
+              <option value="LT">Lithuania</option>
+              <option value="LU">Luxembourg</option>
+              <option value="MO">Macao</option>
+              <option value="MG">Madagascar</option>
+              <option value="MW">Malawi</option>
+              <option value="MY">Malaysia</option>
+              <option value="MV">Maldives</option>
+              <option value="ML">Mali</option>
+              <option value="MT">Malta</option>
+              <option value="MH">Marshall Islands</option>
+              <option value="MQ">Martinique</option>
+              <option value="MR">Mauritania</option>
+              <option value="MU">Mauritius</option>
+              <option value="YT">Mayotte</option>
+              <option value="MX">Mexico</option>
+              <option value="FM">Micronesia, Federated States of</option>
+              <option value="MD">Moldova, Republic of</option>
+              <option value="MC">Monaco</option>
+              <option value="MN">Mongolia</option>
+              <option value="ME">Montenegro</option>
+              <option value="MS">Montserrat</option>
+              <option value="MA">Morocco</option>
+              <option value="MZ">Mozambique</option>
+              <option value="MM">Myanmar</option>
+              <option value="NA">Namibia</option>
+              <option value="NR">Nauru</option>
+              <option value="NP">Nepal</option>
+              <option value="NL">Netherlands, Kingdom of the</option>
+              <option value="NC">New Caledonia</option>
+              <option value="NZ">New Zealand</option>
+              <option value="NI">Nicaragua</option>
+              <option value="NE">Niger</option>
+              <option value="NG">Nigeria</option>
+              <option value="NU">Niue</option>
+              <option value="NF">Norfolk Island</option>
+              <option value="MK">North Macedonia</option>
+              <option value="MP">Northern Mariana Islands</option>
+              <option value="NO">Norway</option>
+              <option value="OM">Oman</option>
+              <option value="PK">Pakistan</option>
+              <option value="PW">Palau</option>
+              <option value="PS">Palestine, State of</option>
+              <option value="PA">Panama</option>
+              <option value="PG">Papua New Guinea</option>
+              <option value="PY">Paraguay</option>
+              <option value="PE">Peru</option>
+              <option value="PH">Philippines</option>
+              <option value="PN">Pitcairn</option>
+              <option value="PL">Poland</option>
+              <option value="PT">Portugal</option>
+              <option value="PR">Puerto Rico</option>
+              <option value="QA">Qatar</option>
+              <option value="RE">R&#233;union</option>
+              <option value="RO">Romania</option>
+              <option value="RU">Russian Federation</option>
+              <option value="RW">Rwanda</option>
+              <option value="BL">Saint Barth&#233;lemy</option>
+              <option value="SH">Saint Helena, Ascension and Tristan da Cunha</option>
+              <option value="KN">Saint Kitts and Nevis</option>
+              <option value="LC">Saint Lucia</option>
+              <option value="MF">Saint Martin (French part)</option>
+              <option value="PM">Saint Pierre and Miquelon</option>
+              <option value="VC">Saint Vincent and the Grenadines</option>
+              <option value="WS">Samoa</option>
+              <option value="SM">San Marino</option>
+              <option value="ST">Sao Tome and Principe</option>
+              <option value="SA">Saudi Arabia</option>
+              <option value="SN">Senegal</option>
+              <option value="RS">Serbia</option>
+              <option value="SC">Seychelles</option>
+              <option value="SL">Sierra Leone</option>
+              <option value="SG">Singapore</option>
+              <option value="SX">Sint Maarten (Dutch part)</option>
+              <option value="SK">Slovakia</option>
+              <option value="SI">Slovenia</option>
+              <option value="SB">Solomon Islands</option>
+              <option value="SO">Somalia</option>
+              <option value="ZA">South Africa</option>
+              <option value="GS">South Georgia and the South Sandwich Islands</option>
+              <option value="SS">South Sudan</option>
+              <option value="ES">Spain</option>
+              <option value="LK">Sri Lanka</option>
+              <option value="SD">Sudan</option>
+              <option value="SR">Suriname</option>
+              <option value="SJ">Svalbard and Jan Mayen</option>
+              <option value="SE">Sweden</option>
+              <option value="CH">Switzerland</option>
+              <option value="SY">Syrian Arab Republic</option>
+              <option value="TW">Taiwan, Province of China</option>
+              <option value="TJ">Tajikistan</option>
+              <option value="TZ">Tanzania, United Republic of</option>
+              <option value="TH">Thailand</option>
+              <option value="TL">Timor-Leste</option>
+              <option value="TG">Togo</option>
+              <option value="TK">Tokelau</option>
+              <option value="TO">Tonga</option>
+              <option value="TT">Trinidad and Tobago</option>
+              <option value="TN">Tunisia</option>
+              <option value="TR">T&#252;rkiye</option>
+              <option value="TM">Turkmenistan</option>
+              <option value="TC">Turks and Caicos Islands</option>
+              <option value="TV">Tuvalu</option>
+              <option value="UG">Uganda</option>
+              <option value="UA">Ukraine</option>
+              <option value="AE">United Arab Emirates</option>
+              <option value="GB">United Kingdom of Great Britain and Northern Ireland</option>
+              <option value="UM">United States Minor Outlying Islands</option>
+              <option value="US">United States of America</option>
+              <option value="UY">Uruguay</option>
+              <option value="UZ">Uzbekistan</option>
+              <option value="VU">Vanuatu</option>
+              <option value="VE">Venezuela, Bolivarian Republic of</option>
+              <option value="VN">Viet Nam</option>
+              <option value="VG">Virgin Islands (British)</option>
+              <option value="VI">Virgin Islands (U.S.)</option>
+              <option value="WF">Wallis and Futuna</option>
+              <option value="EH">Western Sahara</option>
+              <option value="YE">Yemen</option>
+              <option value="ZM">Zambia</option>
+              <option value="ZW">Zimbabwe</option>
+            </select>
+            <p class="studio-note" id="school-address-prompt">Select a country or territory to see the address fields.</p>
+            <div id="school-address-fields" hidden>
+              <div id="school-address-group"><label class="field-label" for="school-address" id="school-address-label">School street address</label><input id="school-address" maxlength="200" autocomplete="street-address"></div>
+              <div id="school-locality-group"><label class="field-label" for="school-locality" id="school-locality-label">Suburb or district</label><input id="school-locality" maxlength="100" autocomplete="address-level3"></div>
+              <div id="school-city-group"><label class="field-label" for="school-city" id="school-city-label">City</label><input id="school-city" maxlength="100" autocomplete="address-level2"></div>
+              <div id="school-region-group"><label class="field-label" for="school-region" id="school-region-label">State or region</label><input id="school-region" maxlength="100" autocomplete="address-level1"></div>
+              <div id="school-postcode-group"><label class="field-label" for="school-postcode" id="school-postcode-label">Postal code</label><input id="school-postcode" maxlength="20" autocomplete="postal-code"></div>
+              <div id="school-sorting-group"><label class="field-label" for="school-sorting" id="school-sorting-label">Sorting code</label><input id="school-sorting" maxlength="20"></div>
+            </div>
+            <label class="field-label" for="school-phone">School contact number</label>
+            <input id="school-phone" type="tel" maxlength="30" required autocomplete="tel">
+            <label class="field-label" for="school-website">School website (optional)</label>
+            <input id="school-website" type="url" maxlength="200" placeholder="https://">
+            <label class="field-label" for="school-registration-number">School registration number (optional)</label>
+            <input id="school-registration-number" maxlength="100">
+            <label class="school-authority"><input id="school-authority" type="checkbox" required> <span>I am the principal and am authorised to register this school.</span></label>
+          </fieldset></div>
+          <label class="field-label" for="new-email" id="new-email-label">Education email</label>
+          <input id="new-email" type="email" maxlength="254" required autocomplete="email">
+          <label class="field-label" for="new-password">Password</label>
+          <input id="new-password" type="password" minlength="8" required autocomplete="new-password">
+          <label class="field-label" for="birth-date">Date of birth</label>
+          <input id="birth-date" type="date" required>
+          <div id="administrator-fields-slot"><fieldset id="school-administrator-fields" disabled hidden>
+            <label class="field-label" for="registration-admin-email">School administrator's email</label>
+            <input id="registration-admin-email" type="email" maxlength="254" required autocomplete="off">
+            <p class="tiny-note">Use a different email from the principal's. After approval, share the separate invitation link so the administrator can create their account.</p>
+          </fieldset></div>
+          <p class="tiny-note">You will be asked to review the draft Educational Terms and Privacy Notice before submitting.</p>
+          <button class="button button-primary button-wide" id="register-submit">Continue account setup</button>
+          <p><a href="http://127.0.0.1:54324" target="_blank" rel="noopener noreferrer">Open local test mailbox</a></p>
+          <p><button class="studio-text-button" type="button" id="show-sign-in">Already have an account? Sign in</button></p>
+        </form>
+      </div>
+      <p class="studio-player-link">Here to join an adventure? <a href="/player.html">Join a classroom</a></p>
+    </section>
+    <section id="signed-in" hidden>
+      <div class="preview-card-heading"><h1 id="account-title">Educational workspace</h1><button class="button button-outline" id="sign-out" type="button">Sign out</button></div>
+      <p id="account-status"></p>
+      <div class="panel preview-card" id="invitation-panel" hidden>
+        <h2>School invitation</h2>
+        <p>Sign in with the verified Educational email address used for your invitation. School approval is required before an invitation can be accepted.</p>
+        <button class="button button-primary" id="accept-invitation" type="button">Accept invitation</button>
+      </div>
+      <div id="request-forms" class="preview-grid" hidden>
+        <form class="panel preview-card" id="school-form">
+          <h2>Complete your school registration</h2>
+          <p>Enter the school details for your existing account. StoryBridge reviews the request after submission.</p>
+          <div id="existing-school-fields"></div>
+          <button class="button button-primary">Submit for platform approval</button>
+        </form>
+      </div>
+      <div class="panel preview-card" id="workspace" hidden>
+        <h2>Start a classroom</h2>
+        <p id="staff-identity"></p>
+        <p>Share the code or link with your players. Rooms and player names expire after two hours; deletion is scheduled while the test database is running. This milestone does not launch a game.</p>
+        <p>School ID: <code id="school-id"></code></p>
+        <form id="create-lobby-form">
+          <label class="field-label" for="class-first">Your first name</label>
+          <input id="class-first" maxlength="50" required autocomplete="given-name">
+          <label class="field-label" for="class-initial">Your last initial</label>
+          <input id="class-initial" maxlength="2" required autocomplete="off">
+          <button class="button button-primary" id="create-lobby">Create waiting room</button>
+        </form>
+        <div id="lobby" hidden>
+          <p class="preview-code">Classroom code <strong id="lobby-code"></strong></p>
+          <p>Player link: <a id="player-link"></a></p>
+          <p id="lobby-state"></p>
+          <ul class="preview-roster" id="roster"></ul>
+          <button class="button button-outline" id="toggle-lobby" type="button">Lock joining</button>
+          <button class="button button-outline" id="end-lobby" type="button">End waiting room</button>
+        </div>
+      </div>
+      <div class="panel preview-card" id="school-management" hidden>
+        <h2>Your school team</h2>
+        <p>Principal and administrator accounts do not use classroom connections. Only teachers can lead classrooms.</p>
+        <p id="connection-count"></p>
+        <button class="button button-outline" id="refresh-staff" type="button">Refresh school overview</button>
+        <form id="admin-invite-form" hidden>
+          <h3>Assign your school administrator</h3>
+          <label class="field-label" for="admin-invite-email">Administrator email</label>
+          <input id="admin-invite-email" type="email" required autocomplete="off">
+          <button class="button button-primary">Create administrator invitation</button>
+        </form>
+        <form id="teacher-invite-form" hidden>
+          <h3>Invite a teacher</h3>
+          <label class="field-label" for="teacher-email">Email</label>
+          <input id="teacher-email" type="email" required autocomplete="off">
+          <label class="field-label" for="teacher-first">First name</label>
+          <input id="teacher-first" maxlength="50" required autocomplete="given-name">
+          <label class="field-label" for="teacher-initial">Last initial</label>
+          <input id="teacher-initial" maxlength="2" required autocomplete="off">
+          <button class="button button-primary">Create teacher invitation</button>
+        </form>
+        <h3>Pending invitations</h3>
+        <p>Copy and share each invitation link privately. Invitations expire after seven days and are not emailed automatically in this local preview.</p>
+        <div id="school-invitations"></div>
+        <h3>Teachers</h3>
+        <div id="school-staff"></div>
+        <h3>Classroom activity</h3>
+        <p>Local test records only. A retention period has not been decided.</p>
+        <div id="school-audit"></div>
+      </div>
+      <div class="panel preview-card" id="admin" hidden>
+        <h2>Platform approval</h2>
+        <button class="button button-outline" id="refresh-requests" type="button">Refresh requests</button>
+        <div id="requests"></div>
+      </div>
+    </section>
+  </main>
+  <dialog class="signup-terms-dialog" id="signup-terms-dialog" aria-labelledby="signup-terms-title" aria-describedby="signup-terms-instructions">
+    <h2 id="signup-terms-title">Draft Educational Terms and Privacy Notice</h2>
+    <p id="signup-terms-instructions">Scroll to the bottom to enable I agree. This draft is for local testing only.</p>
+    <p id="signup-terms-country" hidden></p>
+    <div class="signup-terms-content" id="signup-terms-content" role="region" aria-label="Full draft Educational Terms and Privacy Notice" tabindex="0"></div>
+    <p class="form-message" id="signup-terms-status" role="status" aria-live="polite"></p>
+    <div class="signup-terms-actions">
+      <button class="button button-primary" id="signup-terms-agree" type="button" disabled>I agree</button>
+      <button class="button button-outline" id="signup-terms-decline" type="button">I decline</button>
+    </div>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,134 @@
+.draw-main { width: min(1500px, 100%); margin: 0 auto; padding: 14px clamp(10px, calc(2vw / var(--site-scale, 1)), 28px); }
+.draw-workspace { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.draw-settings { padding: clamp(20px, calc(2.5vw / var(--site-scale, 1)), 31px); min-width: 0; }
+.draw-settings form > .field-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.draw-settings > summary { cursor: pointer; }
+.draw-settings > summary::after { content: "+"; color: var(--muted); font-size: 20px; }
+.draw-settings[open] > summary::after { content: "\2212"; }
+.draw-settings select { height: auto; min-height: 48px; padding: 10px 36px 10px 13px; line-height: 1.4; }
+.draw-audience-colours > .field > .field-label { flex: 0 0 auto; }
+.draw-audience-colours input { height: 48px; padding: 10px 13px; }
+#draw-surprise, #draw-custom-palette-open { min-height: 48px; width: 100%; }
+.draw-palette-dialog { width: min(800px, calc(100% - 24px)); max-height: calc(85vh / var(--site-scale, 1)); padding: 22px; overflow-y: auto; border: 1px solid #a79bcf; border-radius: 18px; background: #201b38; color: #f5f1ff; }
+.draw-palette-dialog::backdrop { background: #110c24b3; }
+.draw-palette-scroll { display: contents; }
+.draw-custom-colours { display: flex; flex-wrap: wrap; gap: 8px; }
+.draw-custom-colours button { min-height: 44px; color: inherit; cursor: pointer; }
+.draw-custom-colours button[aria-pressed="true"] { outline: 2px solid #ffdf89; }
+.draw-colour-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 4px; }
+.draw-colour-option { min-width: 0; min-height: 44px; aspect-ratio: 1; padding: 0; border: 1px solid #ffffff80; border-radius: 4px; cursor: pointer; }
+.draw-colour-option[aria-pressed="true"], .draw-colour-option:focus-visible { outline: 3px solid #ffdf89; outline-offset: 1px; }
+#draw-sessions .draw-session-info { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+#draw-sessions .active-session-actions { flex: 0 0 auto; flex-wrap: wrap; max-width: 100%; }
+#draw-sessions .active-session-actions .button { min-height: 44px; margin: 0; }
+#draw-player-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 12px; align-items: start; }
+#draw-player-fields .participant-entry { min-width: 0; margin: 0; }
+#draw-player-fields .field-label { font-size: 10px; margin-bottom: 5px; }
+#draw-player-fields input[type="text"] { height: 40px; padding: 8px 9px; }
+.draw-management { min-width: 0; padding: 18px; }
+.draw-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.draw-actions .button { min-height: 44px; }
+#draw-message:empty, #draw-action-message:empty { display: none; }
+.draw-art-viewport { position: relative; flex: 1 1 auto; min-height: 240px; height: min(calc(65vh / var(--site-scale, 1)), 700px); overflow: hidden; border: 2px solid #a79bcf; border-radius: 18px; background: #ded8ef; }
+.draw-art-stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; transition: transform 650ms ease; }
+.draw-art-stage canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+.draw-focus-outline { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; animation: draw-focus-pulse 2s ease-in-out infinite; }
+.draw-focus-outline path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.draw-focus-outer { stroke: #ffffff; stroke-width: 9px; }
+.draw-focus-inner { stroke: #e600b9; stroke-width: 5px; }
+@keyframes draw-focus-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+.draw-palette { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; max-height: 170px; overflow-y: auto; scrollbar-width: auto; }
+.draw-swatch { display: flex; align-items: center; gap: 5px; padding: 6px 8px; border: 1px solid #8d81ad; border-radius: 10px; background: #2c254e; }
+.draw-swatch input[type="color"] { width: 44px; height: 36px; padding: 2px; }
+.draw-colour-dot { display: inline-block; width: 20px; height: 20px; border: 1px solid #ffffff80; border-radius: 6px; }
+.draw-swatch.is-rolled { border: 2px solid #ffe28a; background: #46335f; }
+.draw-swatch.is-complete { opacity: .55; }
+.draw-invitations { display: grid; gap: 8px; margin: 12px 0; }
+.draw-invitation { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px solid #ffffff30; padding: 10px; border-radius: 12px; }
+.draw-invitation .join-code-row { min-width: 0; }
+.draw-invitation .join-code-value { overflow-wrap: anywhere; }
+.draw-invitation .button { min-height: 44px; }
+.draw-dice-dialog { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; }
+.draw-dice-dialog .dice-overlay-die:not(.landed) { font-size: 80px; }
+#draw-dice-close { margin-top: 18px; min-height: 44px; }
+#draw-completion-message:empty { display: none; }
+.draw-player-page { display: flex; flex-direction: column; height: calc(100vh / var(--site-scale, 1)); height: calc(100dvh / var(--site-scale, 1)); overflow: hidden; }
+.draw-player-page .draw-main { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
+.draw-player-page .game-player-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.draw-host-studio { flex: 0 0 auto; min-width: 0; padding: 10px 14px; }
+.draw-host-studio > summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 700; }
+.draw-host-studio > summary small { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.draw-host-studio iframe { display: block; width: 100%; height: min(calc(72vh / var(--site-scale, 1)), 750px); min-height: 320px; border: 1px solid #ffffff30; border-radius: 12px; background: #17132c; }
+.draw-player-page.draw-studio-expanded { height: auto; min-height: calc(100vh / var(--site-scale, 1)); min-height: calc(100dvh / var(--site-scale, 1)); overflow: auto; }
+.draw-studio-expanded .game-player-panel { min-height: 620px; }
+.draw-embedded-studio > .topbar, .draw-embedded-studio .draw-main > h1, .draw-embedded-studio .draw-main > .lead { display: none; }
+.draw-embedded-studio .draw-main { padding: 12px; }
+.draw-player-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; }
+.draw-player-toolbar h1 { margin: 0; flex: 1 1 auto; font-size: clamp(20px, calc(2.5vw / var(--site-scale, 1)), 32px); }
+.draw-player-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; }
+.draw-player-colour { display: flex; align-items: center; gap: 6px; margin: 4px 0 10px; font-size: 13px; }
+.draw-player-layout { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 12px; flex: 1 1 auto; min-height: 0; }
+.draw-player-controls { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 18px; background: #30245f; overflow-y: auto; }
+.draw-player-controls .button:not(.game-action-button) { min-height: 44px; padding: 8px; }
+.draw-player-controls .game-action-button { flex: 0 0 auto; min-height: 64px; }
+.draw-player-art { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.draw-player-art .draw-art-viewport { height: auto; min-height: 100px; }
+.draw-scores { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 6px; padding: 0; margin: 8px 0 0; list-style: none; max-height: 90px; overflow-y: auto; }
+.draw-scores li { padding: 6px 10px; border: 1px solid #8375ab; border-radius: 10px; background: #30294d; font-size: 12px; }
+.draw-scores .is-current { border-color: #ffdf89; }
+.draw-scores .is-own { color: #8dffb4; }
+.draw-player-page #draw-status { margin: 4px 0; font-size: 13px; }
+.draw-player-page #draw-status:empty { display: none; }
+.draw-player-page .topbar { flex: 0 0 auto; }
+@media (pointer: coarse) {
+  .draw-settings input[type="text"], .draw-settings input[type="number"], .draw-settings select { min-height: 44px; font-size: 16px; }
+  #draw-player-fields .field-label { font-size: 13px; }
+}
+@media (max-width: 1100px) {
+  .draw-host-page .top-actions { gap: 8px; }
+}
+@media (max-width: 900px) and (max-height: 450px) {
+  .draw-host-page .topbar { gap: 8px; padding: 8px 16px; }
+  .draw-host-page .top-actions { gap: 6px; }
+  .draw-host-page .topbar .button { min-height: 44px; padding: 10px 6px; font-size: 13px; }
+  .draw-host-page .service-status-trigger, .draw-host-page .service-status summary { padding: 9px 6px; font-size: 13px; }
+}
+@media (max-width: 600px) {
+  .draw-player-page .topbar { padding: 8px 10px; gap: 8px; }
+  .draw-player-page .topbar .brand { font-size: 18px; }
+  .draw-player-page .topbar .button { padding: 8px; font-size: 11px; min-height: 44px; }
+  .draw-player-layout { grid-template-columns: 80px minmax(0,1fr); gap: 6px; }
+  .draw-player-controls { padding: 6px; font-size: 11px; }
+  .draw-main { padding: 8px; }
+  .draw-player-page .game-player-panel { padding: 8px; }
+  .draw-swatch { padding: 4px; }
+}
+@media (max-width: 720px), (max-width: 900px) and (max-height: 450px) {
+  .draw-palette-dialog[open] { display: flex; flex-direction: column; max-width: none; max-height: calc(calc(100vh / var(--site-scale, 1)) - 24px); max-height: calc(calc(100dvh / var(--site-scale, 1)) - 24px); padding: 16px; overflow: hidden; }
+  .draw-palette-dialog > h2 { flex: 0 0 auto; margin-bottom: 8px; }
+  .draw-palette-scroll { display: block; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+  #draw-custom-selection { position: sticky; top: 0; z-index: 1; margin: 8px 0; padding: 10px 4px; background: #201b38; font-size: 13px; line-height: 1.4; }
+  .draw-palette-dialog > .draw-actions { flex: 0 0 auto; margin: 0; padding: 12px 0 env(safe-area-inset-bottom); background: #201b38; }
+}
+@media (max-width: 599px) and (orientation: portrait) {
+  .draw-player-page { height: auto; min-height: calc(100vh / var(--site-scale, 1)); min-height: calc(100dvh / var(--site-scale, 1)); overflow: auto; }
+  .draw-player-page .draw-main, .draw-player-page .game-player-panel { flex: 0 0 auto; }
+  .draw-player-layout { flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .draw-player-art { grid-column: 1; grid-row: 1; }
+  .draw-player-controls { grid-column: 1; grid-row: 2; flex-direction: row; overflow: visible; }
+  .draw-player-controls .game-action-button { flex: 1 1 auto; min-height: 72px; aspect-ratio: auto; flex-direction: row; gap: 12px; padding: 12px; font-size: 14px; }
+  .draw-player-controls .game-action-picture { width: 40px; height: 40px; }
+  .draw-player-art .draw-art-viewport { flex: 0 0 auto; height: clamp(260px, calc(70vw / var(--site-scale, 1)), 380px); }
+}
+@media (max-height: 450px) {
+  .draw-player-toolbar h1 { font-size: 18px; }
+  .draw-scores { max-height: 35px; }
+}
+@media (max-height: 600px), (max-width: 360px) {
+  .draw-player-page { height: auto; min-height: calc(100vh / var(--site-scale, 1)); min-height: calc(100dvh / var(--site-scale, 1)); overflow: auto; }
+  .draw-player-page .draw-main { display: block; }
+  .draw-player-page .game-player-panel { min-height: 580px; }
+  .draw-player-layout { flex: 1 0 360px; min-height: 360px; }
+  .draw-player-art .draw-art-viewport { min-height: 260px; }
+}
+@media (prefers-reduced-motion: reduce) { .draw-art-stage { transition: none; } .draw-focus-outline { animation: none; } }

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en" class="player-document">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171433">
+  <meta name="referrer" content="no-referrer">
+  <title>StoryBridge Play - Player Adventure</title>
+  <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
+  <link rel="stylesheet" href="styles.css?v=compact-layout3">
+  <link rel="stylesheet" href="device-guard.css?v=compact-layout1">
+  <script src="js/device-guard.js?v=compact-layout1" defer></script>
+  <script src="js/service-status.js?v=5" defer></script>
+  <script src="js/reference-viewer.js?v=2" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/common.js?v=master-names1" defer></script>
+  <script src="js/game-board.js?v=card-close-order1" defer></script>
+  <script src="js/game-character-catalogue.js?v=game-feedback1" defer></script>
+  <script src="js/story.js?v=master-names1" defer></script>
+</head>
+<body class="child-body dark-theme">
+  <header class="topbar child-topbar">
+    <div class="header-identity">
+      <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>StoryBridge Play · Where Stories Connect</small></span></a>
+      <div class="header-info">
+        <p><span aria-hidden="true">👥</span> 1–10 players · Hosts 18+</p>
+        <p>Age guide: Children 5–15 · Adults 16+</p>
+      </div>
+    </div>
+    <div class="topbar-tools">
+      <button type="button" class="text-size-button" id="text-size" aria-label="Change text size" title="Change text size">Aa</button>
+      <div class="timer hidden" id="timer-pill" aria-label="Adventure timer"><span class="timer-dot" id="timer-dot"></span><strong id="timer-display">30:00</strong><span id="timer-caption">to play</span></div>
+      <a class="button button-outline" href="how-to-play.html?from=player&amp;v=personal-help1" data-reference-title="How to Play">How to play</a>
+      <a class="button button-outline" href="language-device-help.html?from=player" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
+      <section class="service-status" aria-label="Service status">
+        <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>
+        <details id="service-status-fallback">
+          <summary id="service-status-fallback-summary" aria-label="Service Status: not checked">Service Status</summary>
+          <div id="service-status-content"><p>Check the official pages: <a href="https://status.supabase.com/">Supabase</a>, <a href="https://status.openai.com/">OpenAI</a>, <a href="https://www.githubstatus.com/">GitHub</a>.</p></div>
+        </details>
+        <dialog class="service-status-dialog" id="service-status-dialog" aria-labelledby="service-status-title">
+          <header class="service-status-header"><h2 id="service-status-title">Service status</h2><button class="service-status-close" id="service-status-close" type="button" autofocus>Close</button></header>
+          <div id="service-status-dialog-content"></div>
+        </dialog>
+        <span class="service-status-announcement" id="service-status-announcement" role="status"></span>
+      </section>
+    </div>
+  </header>
+  <dialog class="reference-dialog" id="reference-dialog" aria-labelledby="reference-title">
+    <header class="reference-header"><h2 id="reference-title"></h2><button class="button button-outline" id="reference-back" type="button">← Back to player page</button></header>
+    <iframe id="reference-frame" title="Reference page"></iframe>
+  </dialog>
+  <main class="child-main">
+    <section class="child-loading panel" id="child-message">
+      <div class="auth-icon" aria-hidden="true">🧭</div>
+      <h1>Finding your adventure…</h1>
+      <p class="lead">Your adventure is loading.</p>
+      <button class="button button-primary hidden" id="retry-connection" type="button">Rejoin my adventure</button>
+      <form class="join-form hidden" id="join-form">
+        <p class="tiny-note">Ask your host for your code, then enter it below.</p>
+        <div>
+          <label class="field-label" for="join-code">Your player code</label>
+          <input id="join-code" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-FGHJK" required>
+        </div>
+        <button class="button button-primary button-wide" id="join-submit" type="submit">Join the adventure</button>
+        <dialog class="game-character-catalogue" id="game-character-catalogue" aria-labelledby="game-character-catalogue-title">
+          <h2 id="game-character-catalogue-title">Choose your Game Master character</h2>
+          <p>Your Game Master chooses the Children or Adults set for the game. Pick from that column and tell them your choice during setup. Each player must have a different character.</p>
+          <div class="game-character-columns">
+            <section aria-labelledby="game-child-characters-title" aria-describedby="game-child-characters-age"><h3 id="game-child-characters-title">Children</h3><ul id="game-child-characters"></ul><p class="tiny-note" id="game-child-characters-age">Ages 5–15</p></section>
+            <section aria-labelledby="game-adult-characters-title" aria-describedby="game-adult-characters-age"><h3 id="game-adult-characters-title">Adults</h3><ul id="game-adult-characters"></ul><p class="tiny-note" id="game-adult-characters-age">Ages 16+</p></section>
+          </div>
+          <button class="button button-outline" id="game-character-catalogue-close" type="button">Close</button>
+        </dialog>
+        <p class="form-message" id="join-message" role="status" aria-live="polite"></p>
+        <button class="button button-outline button-wide" id="game-character-catalogue-open" type="button">View Children and Adult characters</button>
+        <button class="button button-outline button-wide hidden" id="resume-adventure" type="button">Continue last adventure</button>
+        <a class="button button-outline button-wide" href="personal.html">Back to main screen</a>
+        <p class="tiny-note">Players don't need an account. <a href="terms.html?v=2026-12-20.2&amp;from=player" data-reference-title="Terms and Privacy">What information is used</a></p>
+      </form>
+    </section>
+    <section id="child-story" class="hidden">
+      <div class="quest-progress">
+        <span id="chapter-count">CHAPTER 1</span>
+        <ol class="quest-map" id="quest-map" role="progressbar" aria-label="Adventure progress" aria-valuemin="1" aria-valuemax="10" aria-valuenow="1"></ol>
+        <span>THE QUEST</span>
+      </div>
+      <article class="child-card">
+        <div class="child-illustration">
+          <img class="generated-scene-image hidden" id="child-image" alt="" aria-hidden="true">
+          <span class="illustration-caption" id="child-scene-label">🌙 &nbsp; Moonlit clearing</span>
+          <span class="illustration-cloud" aria-hidden="true">☁️</span>
+          <span class="illustration-bird" aria-hidden="true">✦</span>
+          <span class="hero-emoji" id="child-emoji" aria-hidden="true">🐉</span>
+          <div class="image-load-feedback hidden" data-image-feedback role="status" aria-live="polite"><span data-image-message></span><button type="button" class="button button-outline hidden" data-image-retry>Retry picture</button></div>
+        </div>
+        <div class="child-story" role="region" aria-label="Story and choices" tabindex="0">
+          <div class="chapter-label" id="child-chapter-label">THE FIRST CLUE</div>
+          <h1 id="child-title">The Moonlit Forest</h1>
+          <section class="adventure-start hidden" id="player-character" aria-labelledby="player-character-title">
+            <h2 id="player-character-title">Create your character</h2>
+            <p id="player-character-intro">Complete each field to create your hero. Your story will be created once everyone has saved their character.</p>
+            <form id="player-character-form">
+              <p>Pick a made-up name if you like. Don't write your full name, school, address, phone number or other private details. Your character details are sent to OpenAI to make the story.</p>
+              <div>
+                <label class="field-label" for="player-character-name">Character name</label>
+                <input id="player-character-name" maxlength="24" autocomplete="off" required>
+              </div>
+              <div>
+                <label class="field-label" for="player-character-gender">Illustration appearance</label>
+                <select id="player-character-gender"><option value="girl">Girl / woman</option><option value="boy">Boy / man</option></select>
+              </div>
+              <div>
+                <label class="field-label" for="player-character-strength">Strength</label>
+                <input id="player-character-strength" maxlength="80" autocomplete="off" placeholder="e.g. kindness" required>
+              </div>
+              <div>
+                <label class="field-label" for="player-character-item">Special item</label>
+                <input id="player-character-item" maxlength="80" autocomplete="off" placeholder="e.g. a silver compass" required>
+              </div>
+              <button type="submit" class="button button-primary" id="player-character-save" disabled>Save my character</button>
+            </form>
+            <p id="player-character-status" role="status" aria-live="polite"></p>
+            <button type="button" class="button button-outline hidden" id="retry-character">Retry loading character</button>
+          </section>
+          <section class="adventure-start" id="adventure-start" aria-labelledby="start-title">
+            <div class="start-magic" aria-hidden="true">🗺️<span>✦</span></div>
+            <div class="start-copy">
+              <h2 id="start-title">Ready to step inside?</h2>
+              <p id="start-instructions">Your story is waiting. Tap below to start the adventure timer and begin together.</p>
+            </div>
+            <button type="button" class="button button-start" id="child-start">✨ &nbsp;Start the Adventure&nbsp; ✨</button>
+            <span class="start-note" id="start-note">The timer begins when you tap</span>
+          </section>
+          <div id="active-story-content" class="hidden">
+            <p class="play-flow">Most chapters: read or listen → talk together → try any challenge → choose or roll when it is your turn.</p>
+            <div class="dice-result hidden" id="dice-result" role="status"></div>
+            <p class="child-narrative" id="child-narrative"></p>
+            <div class="story-controls">
+              <button type="button" class="button button-outline" id="read-aloud">🔊 &nbsp;Read to me</button>
+              <button type="button" class="button button-outline" id="restart-aloud" title="Restart the story reading from the beginning">↻ &nbsp;Restart reading</button>
+              <button type="button" class="button button-outline" id="child-pause">Ⅱ &nbsp;Pause</button>
+              <button type="button" class="button button-outline hidden" id="recap-toggle" aria-expanded="false" aria-controls="recap-panel">📖 &nbsp;Story so far</button>
+            </div>
+            <p class="tiny-note">If your device doesn't have a matching voice, StoryBridge sends the text to OpenAI for an AI-generated voice, which may mispronounce words.</p>
+            <section class="recap-panel hidden" id="recap-panel" aria-label="Story so far">
+              <div class="challenge-heading">
+                <h2>Story so far</h2>
+                <button type="button" class="audio-button" id="read-recap" aria-label="Read the story so far aloud" title="Read the story so far aloud">🔊</button>
+              </div>
+              <ol id="recap-list"></ol>
+            </section>
+            <section class="activity-card" id="child-activity-card" aria-labelledby="activity-title">
+              <div class="challenge-heading">
+                <h2 id="activity-title">Try This Together</h2>
+                <button type="button" class="audio-button" id="read-activity" aria-label="Read this aloud" title="Read this aloud">🔊</button>
+              </div>
+              <p id="child-activity"></p>
+              <div class="player-discussion-notes hidden" id="player-discussion-notes">
+                <h3>Discussion notes</h3>
+                <p id="player-discussion-note"></p>
+              </div>
+            </section>
+            <section class="activity-card hidden" id="child-challenge" aria-labelledby="child-challenge-title">
+              <div class="challenge-heading">
+                <h2 id="child-challenge-title">Chapter challenge</h2>
+                <button type="button" class="audio-button" id="read-challenge" aria-label="Read the challenge aloud" title="Read the challenge aloud">🔊</button>
+              </div>
+              <p id="child-challenge-question"></p>
+              <p id="teamwork-clue" class="hidden" role="status" aria-live="polite"></p>
+              <button type="button" class="button button-outline hidden" id="retry-teamwork-clue">Retry my clue</button>
+              <div class="challenge-options" id="child-challenge-options"></div>
+              <p class="challenge-status" id="child-challenge-status" role="status" aria-live="polite"></p>
+            </section>
+            <p class="choice-guidance" id="child-choice-guidance" role="status" aria-live="polite"></p>
+            <div class="challenge-heading hidden" id="choice-audio-row">
+              <strong>Your choices</strong>
+              <button type="button" class="audio-button" id="read-choices" aria-label="Read the choices aloud" title="Read the choices aloud">🔊</button>
+            </div>
+            <div id="child-choice-area" class="child-choices"></div>
+            <div id="ending-area"></div>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+  <div class="break-overlay hidden" id="break-overlay" role="status" aria-live="polite">
+    <div class="break-card">
+      <div class="break-cup" aria-hidden="true">☕</div>
+      <h2>Taking a short break</h2>
+      <p>The timer is paused and your story is safe. Your Story Master will carry on when everyone is ready.</p>
+      <button type="button" class="button button-primary" id="break-resume">▶ &nbsp;Carry on</button>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="js/small-screen.js?v=1" defer></script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'">
+  <title>Classroom Portal - local development</title>
+  <link rel="icon" type="image/svg+xml" href="/storybridge-mark.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/education-preview.css">
+  <link rel="stylesheet" href="/dev.css">
+  <script src="/symbols.js" defer></script>
+  <script src="/classroom-code.js" defer></script>
+  <script src="/player.js" defer></script>
+</head>
+<body class="child-body dark-theme site-preview education-home classroom-portal">
+  <header class="topbar child-topbar">
+    <div class="brand"><img class="brand-mark" src="/storybridge-mark.svg" alt="" aria-hidden="true"><span>StoryBridge<small>Classroom Portal</small></span></div>
+    <span class="preview-badge">Local development preview</span>
+  </header>
+  <main class="child-main">
+    <aside class="preview-notice"><strong>Local test only.</strong> Use a fictional first name; don't enter personal information.</aside>
+    <section class="child-loading panel classroom-card">
+      <div class="auth-icon" aria-hidden="true">🧭</div>
+      <div id="join-intro">
+        <h1>Ready for your classroom?</h1>
+        <p class="lead">Ask your teacher for the classroom code.</p>
+      </div>
+      <p class="preview-message" id="message" role="status" aria-live="polite"></p>
+      <button class="button button-primary" id="retry-connection" type="button" hidden>Retry connection</button>
+      <form class="join-form" id="join-form">
+        <div>
+          <label class="field-label" for="code">Your Classroom Code</label>
+          <input id="code" type="text" maxlength="14" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-2345">
+        </div>
+        <div>
+          <label class="field-label" for="nickname">First Name</label>
+          <input id="nickname" type="text" maxlength="30" required autocomplete="off" placeholder="Your first name">
+        </div>
+        <button class="button button-primary button-wide">Join the Classroom</button>
+        <a class="button button-outline button-wide" href="/education.html">Back to main screen</a>
+        <p class="tiny-note">You don't need an account. Please don't enter your full name or other private details.</p>
+      </form>
+      <div id="waiting" hidden>
+        <h1 id="greeting"></h1><p class="lead" id="state"></p>
+        <div class="classroom-symbol"><span id="symbol-icon" class="classroom-symbol-icon" aria-hidden="true"></span><p>Your symbol is <strong id="symbol-name"></strong></p><p class="tiny-note">Your teacher can see your symbol too.</p></div>
+        <button class="button button-outline" id="leave" type="button">Leave waiting room</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

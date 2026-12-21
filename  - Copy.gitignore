@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Local Educational demo; the production education-preview.css stays included.
+/preview.html
+/education-preview.html
+/js/education-preview.mjs
+/tests/education-preview.test.cjs
+/tests/education-foundation.test.cjs
+
+# Local-only Educational development app; never publish its test configuration.
+/education-dev/
+/supabase/education-foundation.sql
+/supabase/education-development.sql
+/supabase/education-*-development.sql

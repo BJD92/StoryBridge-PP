@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171433">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+  <title>StoryBridge Educational Mode - In Development - Available Soon (Local Preview)</title>
+  <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
+  <link rel="stylesheet" href="styles.css?v=compact-layout3">
+  <link rel="stylesheet" href="education-preview.css?v=compact-layout1">
+  <link rel="stylesheet" href="device-guard.css?v=compact-layout1">
+  <script src="js/device-guard.js?v=compact-layout1" defer></script>
+  <script type="module" src="js/education-preview.mjs?v=1"></script>
+</head>
+<body class="dark-theme site-preview" id="education-preview" data-site-preview="education">
+  <header class="topbar">
+    <a class="brand" href="education/index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt=""><span>StoryBridge<small>Educational Mode</small></span></a>
+    <div class="top-actions"><a class="button button-outline" href="preview.html">Choose experience</a><button class="button button-outline" id="reset-education" type="button">Reset educational demo</button></div>
+  </header>
+  <main class="preview-main">
+    <aside class="preview-notice"><strong>In Development - Available Soon. Local visual prototype.</strong> No real sign-in, accounts, emails, shared connections or AI requests. Sample data lives only in this tab and resets on refresh. Use fictional names.</aside>
+    <nav class="preview-nav" id="education-nav" aria-label="Educational preview screens">
+      <a href="#welcome">Overview</a><a href="#access">Host access</a><a href="#school">School workspace</a><a href="#approval">Admin review</a><a href="#lobby">Classroom lobby</a><a href="#join">Player preview</a>
+    </nav>
+    <p class="preview-message" id="education-message" role="status" aria-live="polite"></p>
+    <section data-preview-screen="welcome">
+      <div class="preview-hero">
+        <span class="preview-badge">In Development - Available Soon</span>
+        <h1 tabindex="-1">A shared adventure.<br>A whole classroom.</h1>
+        <p class="lead">Give every group a voice, with a school workspace that keeps the host in control.</p>
+        <div class="preview-actions"><a class="button button-primary" href="#setup">Preview school setup</a><a class="button button-outline" href="#access">Preview host access</a><a class="button button-outline" href="#join">Preview player joining</a></div>
+      </div>
+      <div class="preview-stats"><div><strong>1</strong>School workspace</div><div><strong>5</strong>Named host accounts</div><div><strong>30</strong>Players per classroom</div></div>
+      <div class="preview-mode-grid">
+        <article class="panel preview-card"><p class="eyebrow">Imagine together</p><h2>Story Master</h2><p>Explore a shared story and give the group choices to discuss.</p></article>
+        <article class="panel preview-card"><p class="eyebrow">Play together</p><h2>Game Master</h2><p>Bring teamwork and group decisions into an interactive activity.</p></article>
+        <article class="panel preview-card"><p class="eyebrow">Create together</p><h2>Draw Master</h2><p>Explore a colourful, collaborative classroom experience.</p></article>
+      </div>
+      <div class="panel preview-card"><h2>Try the complete sample journey</h2><ol class="preview-features"><li>Submit a sample school request.</li><li>Approve it in Admin review.</li><li>Choose the sample School Admin in Host access.</li><li>Add host invitations and open a mode's classroom lobby.</li><li>Join from Player preview, then return to the lobby to start.</li></ol><p>Administration controls are visible here so you can review the design. They are not real permissions or access control.</p></div>
+    </section>
+    <section data-preview-screen="setup" hidden>
+      <h1 tabindex="-1">Set up your school</h1>
+      <p class="lead">A school representative requests access before host accounts can use Educational Mode.</p>
+      <div class="preview-grid">
+        <form class="panel preview-card" id="school-request">
+          <label class="field-label" for="school-name">Sample school or organisation name</label>
+          <input id="school-name" name="school-name" maxlength="70" value="Sample School" required autocomplete="off">
+          <p>Use fictional details only. This form does not submit a real application.</p>
+          <button class="button button-primary" id="request-school" type="submit">Submit demo request</button>
+        </form>
+        <article class="panel preview-card"><h2>Approval before access</h2><p>The future account flow will verify individual hosts and require StoryBridge administrator approval for the organisation.</p><p>In this prototype, request and approval states are simulated in this tab.</p><a class="button button-outline" href="#approval">Open Admin review</a></article>
+      </div>
+    </section>
+    <section data-preview-screen="approval" hidden>
+      <h1 tabindex="-1">StoryBridge admin review</h1>
+      <p class="lead">Sample platform-administrator screen. School administrators will not be able to approve their own organisation.</p>
+      <article class="panel preview-card">
+        <div class="preview-card-heading"><h2 data-school-name>Sample School</h2><span class="preview-badge" data-school-status>Not submitted</span></div>
+        <p>Requested package: five named host accounts and classrooms of up to 30 players.</p>
+        <button class="button button-primary" id="approve-school" type="button" disabled>Approve sample school</button>
+        <a class="button button-outline" href="#access">Continue to host access</a>
+        <p>This approval changes sample data only. Real administrator verification is not connected.</p>
+      </article>
+    </section>
+    <section data-preview-screen="access" hidden>
+      <h1 tabindex="-1">Educational host access</h1>
+      <p class="lead">A separate host entrance for approved schools and organisations.</p>
+      <div class="preview-grid">
+        <form class="panel preview-card" id="sample-access">
+          <h2>Choose a sample account</h2>
+          <p>This is not a sign-in form. No password, authentication or real account is used.</p>
+          <label class="field-label" for="sample-host">Sample host</label>
+          <select id="sample-host"></select>
+          <p id="access-note"></p>
+          <button class="button button-primary" id="use-sample-host" type="submit" disabled>Continue with sample account</button>
+        </form>
+        <article class="panel preview-card"><h2>New school?</h2><p>Start with a school access request. Once approved, its school administrator can invite additional hosts within the five-account allowance.</p><a class="button button-outline" href="#setup">Preview school setup</a><a class="button button-outline" href="#approval">Review approval status</a><p>Existing Personal accounts are not changed by this preview.</p></article>
+      </div>
+    </section>
+    <section data-preview-screen="school" hidden>
+      <div class="preview-card-heading"><h1 tabindex="-1" data-school-name>Sample School</h1><span class="preview-badge" data-school-status>Not submitted</span></div>
+      <p class="lead" id="school-access-note"></p>
+      <div class="preview-grid">
+        <article class="panel preview-card">
+          <div class="preview-card-heading"><h2>Host accounts</h2><span class="preview-badge" id="host-count">1 / 5 reserved</span></div>
+          <ul class="preview-roster" id="host-roster"></ul>
+          <form id="host-invitation">
+            <label class="field-label" for="host-name">Fictional host display name</label>
+            <input id="host-name" maxlength="30" placeholder="Sample Host 2" required autocomplete="off">
+            <p>Invitations reserve a seat until accepted or removed. No invitation email is sent.</p>
+            <button class="button button-outline" id="invite-host" type="submit" disabled>Add demo invitation</button>
+          </form>
+          <p id="host-permissions-note"></p>
+        </article>
+        <article class="panel preview-card">
+          <h2>Open a classroom</h2><p>Choose a mode to review a sample lobby and player screen. These are illustrative activities, not the live game engines.</p>
+          <div class="preview-mode-actions">
+            <button class="button button-primary" type="button" data-prepare-mode="story" disabled>Open Story Master lobby</button>
+            <button class="button button-outline" type="button" data-prepare-mode="game" disabled>Open Game Master lobby</button>
+            <button class="button button-outline" type="button" data-prepare-mode="draw" disabled>Open Draw Master lobby</button>
+          </div>
+          <a class="preview-text-link" href="#access">Switch sample account</a>
+        </article>
+      </div>
+    </section>
+    <section data-preview-screen="lobby" hidden>
+      <div class="preview-card-heading"><h1 tabindex="-1">Classroom lobby</h1><span class="preview-badge" id="lobby-phase">Not prepared</span></div>
+      <p class="lead" id="lobby-title"></p>
+      <div class="preview-grid">
+        <article class="panel preview-card">
+          <h2>One classroom. One join screen.</h2>
+          <p class="preview-code">Demo code <strong>CLASS30</strong></p>
+          <a class="button button-outline" href="#join">Open player join preview</a>
+          <p>A real classroom will use one shareable link or code. This demo connects only within this tab; it cannot connect another device.</p>
+          <div class="preview-card-heading"><h2>Player roster</h2><span class="preview-badge" id="player-count">0 / 30 players</span></div>
+          <ul class="preview-roster preview-player-roster" id="player-roster"></ul>
+          <div class="preview-actions">
+            <button class="button button-outline" id="add-samples" type="button" disabled>Add 5 sample players</button>
+            <button class="button button-outline" id="fill-classroom" type="button" disabled>Fill sample classroom</button>
+            <button class="button button-outline" id="lock-classroom" type="button" disabled>Lock joining</button>
+            <button class="button button-primary" id="start-classroom" type="button" disabled>Start demo activity</button>
+            <button class="button button-outline" id="end-classroom" type="button" disabled>End demo activity</button>
+            <button class="button button-outline" id="reopen-classroom" type="button" disabled>Return to demo lobby</button>
+          </div>
+          <p id="lobby-note"></p>
+        </article>
+        <article class="panel preview-card"><h2>Sample player view</h2><p>The host can review the player presentation alongside the classroom roster.</p><div id="host-player-preview"></div><p id="choice-summary"></p></article>
+      </div>
+    </section>
+    <section data-preview-screen="join" hidden>
+      <div class="preview-hero"><span class="preview-badge">Player screen preview</span><h1 tabindex="-1">Your classroom adventure<br>starts here.</h1><p class="lead">One code, your first name or nickname, and a group ready to explore.</p></div>
+      <form class="panel preview-card preview-join-card" id="player-join">
+        <label class="field-label" for="classroom-code">Classroom code</label>
+        <input id="classroom-code" maxlength="20" placeholder="CLASS30" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <label class="field-label" for="player-name">Your sample first name or nickname</label>
+        <input id="player-name" maxlength="30" placeholder="Choose a fictional name" required autocomplete="off">
+        <button class="button button-primary button-wide" type="submit">Join demo classroom</button>
+        <p>Use demo code CLASS30 after preparing a lobby. Joining is simulated in this tab, not across devices.</p>
+      </form>
+      <article class="panel preview-card preview-join-card" id="joined-player" hidden>
+        <h2 id="joined-name"></h2><p id="player-waiting"></p><div id="player-activity"></div>
+        <button class="button button-outline" id="leave-classroom" type="button">Leave demo classroom</button>
+      </article>
+      <a class="preview-text-link" href="#welcome">Back to Educational overview</a>
+    </section>
+    <noscript><p class="preview-notice">Enable JavaScript to explore the sample workflow. No live Educational service is available.</p></noscript>
+  </main>
+  <footer class="preview-footer">Visual prototype only. Real account verification, backend permissions, invitations and multiplayer connections are not implemented here.</footer>
+</body>
+</html>

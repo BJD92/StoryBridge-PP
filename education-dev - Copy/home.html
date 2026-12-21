@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'">
+  <title>Educational Mode - local preview</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/education-preview.css">
+  <link rel="stylesheet" href="/dev.css">
+  <script src="/local-config.js"></script>
+  <script src="/app.js" defer></script>
+</head>
+<body class="landing dark-theme site-preview education-home">
+  <header class="topbar"><a class="brand" href="/education.html"><img class="brand-mark" src="/storybridge-mark.svg" alt=""><span>StoryBridge<small>Educational Mode</small></span></a><div class="education-header-actions"><span class="preview-badge">Local development preview</span><a class="button button-outline" href="/?view=school-admin">School Admin</a><a class="button button-outline" href="/?view=school">Register Your School</a></div></header>
+  <main class="landing-main">
+    <aside class="preview-notice"><strong>Fictional test data only.</strong> This local prototype is unencrypted and is not ready for real school accounts or children.</aside>
+    <div class="landing-art education-brand-art" aria-label="StoryBridge Educational Mode">
+      <img src="/storybridge-mark.svg" alt="">
+      <span class="education-brand-name">Story<span>Bridge</span><small>Educational Mode</small></span>
+    </div>
+    <span class="preview-badge">A little more magic in every classroom</span>
+    <h1>Better stories.<br>Brighter classrooms.</h1>
+    <p class="lead">Bring your school community together through shared stories, play and imagination.</p>
+    <div class="landing-actions">
+      <div class="landing-action-buttons education-landing-buttons">
+        <a class="button button-primary" href="/?view=studio">Open Educational Studio</a>
+        <a class="button button-outline" href="/player.html">Join a classroom</a>
+        <button class="button button-outline" id="share-classroom" type="button">Share Classroom</button>
+      </div>
+      <p class="share-status" id="share-classroom-status" role="status" aria-live="polite"></p>
+    </div>
+    <div class="preview-stats"><div><strong>1</strong>School workspace</div><div><strong>5</strong>Classrooms at once per school</div><div><strong>30</strong>Players per classroom</div></div>
+    <div class="preview-grid">
+      <section class="panel preview-card"><h2>For principals and administrators</h2><p>Register your school, assign an administrator and manage your teaching team from one space.</p></section>
+      <section class="panel preview-card"><h2>For teachers</h2><p>Accept an invitation from your school administrator, then sign in and start a classroom when a connection is free.</p></section>
+    </div>
+  </main>
+  <footer class="preview-footer">StoryBridge Educational Mode &middot; Local prototype, not for publication</footer>
+</body>
+</html>

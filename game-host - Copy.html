@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171433">
+  <title>StoryBridge - Game Master Studio</title>
+  <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
+  <link rel="stylesheet" href="styles.css?v=compact-layout3">
+  <link rel="stylesheet" href="device-guard.css?v=compact-layout1">
+  <script src="js/device-guard.js?v=compact-layout1" defer></script>
+  <link rel="stylesheet" href="game-player.css?v=compact-layout1">
+  <link rel="stylesheet" href="game-host.css?v=compact-layout1">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/service-status.js?v=5" defer></script>
+  <script src="js/reference-viewer.js?v=2" defer></script>
+  <script src="js/common.js?v=story-presence1" defer></script>
+  <script src="js/game-board.js?v=adventure3" defer></script>
+  <script src="js/game-host.js?v=story-presence1" defer></script>
+</head>
+<body class="dark-theme">
+  <header class="topbar game-host-header">
+    <div class="header-identity">
+      <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>Game Master Studio</small></span></a>
+      <div class="header-info">
+        <p><span aria-hidden="true">👥</span> 2–10 players · Game Masters 18+</p>
+        <p>Age guide: Children 5–15 · Adults 16+</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
+      <a class="button button-outline" href="how-to-play.html?from=game-studio&amp;mode=game&amp;v=personal-help1" data-reference-title="How to Play: Game Master">How to play</a>
+      <button class="button button-outline" id="game-reset-fields" type="button" aria-label="Clear game text fields" title="Clear the game concept and player names">Reset</button>
+      <button class="button button-outline" id="game-return-modes" type="button" aria-label="Return to mode selection">Mode selection</button>
+      <a class="button button-outline" href="language-device-help.html?from=game-studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
+      <section class="service-status" aria-label="Service status">
+        <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>
+        <details id="service-status-fallback">
+          <summary id="service-status-fallback-summary" aria-label="Service Status: not checked">Service Status</summary>
+          <div id="service-status-content"><p>Check the official pages: <a href="https://status.supabase.com/">Supabase</a>, <a href="https://status.openai.com/">OpenAI</a>, <a href="https://www.githubstatus.com/">GitHub</a>.</p></div>
+        </details>
+        <dialog class="service-status-dialog" id="service-status-dialog" aria-labelledby="service-status-title">
+          <header class="service-status-header"><h2 id="service-status-title">Service status</h2><button class="service-status-close" id="service-status-close" type="button" autofocus>Close</button></header>
+          <div id="service-status-dialog-content"></div>
+        </dialog>
+        <span class="service-status-announcement" id="service-status-announcement" role="status"></span>
+      </section>
+    </div>
+  </header>
+  <dialog class="reference-dialog" id="reference-dialog" aria-labelledby="reference-title">
+    <header class="reference-header"><h2 id="reference-title"></h2><button class="button button-outline" id="reference-back" type="button">← Back to Game Master Studio</button></header>
+    <iframe id="reference-frame" title="Reference page"></iframe>
+  </dialog>
+  <dialog id="game-confirm" class="game-confirm" aria-labelledby="game-confirm-title" aria-describedby="game-confirm-message">
+    <h2 id="game-confirm-title"></h2>
+    <p id="game-confirm-message"></p>
+    <form method="dialog" class="game-confirm-actions">
+      <button class="button button-outline" value="cancel" autofocus>Cancel</button>
+      <button class="button button-primary" id="game-confirm-accept" value="confirm">Continue</button>
+    </form>
+  </dialog>
+  <main class="page-main game-host-main">
+    <div class="game-heading">
+      <p class="eyebrow">A little imagination goes a long way</p>
+      <h1>Build a board-game adventure.</h1>
+      <p class="lead">Set the scene, guide the game, and share a private code with each player.</p>
+    </div>
+    <section class="panel active-sessions game-active-sessions" aria-labelledby="active-games-title">
+      <h2 id="active-games-title">Your active and saved adventures</h2>
+      <p class="tiny-note">Open an active game or reactivate a saved adventure within eight days. Save or end any other active game first. End games you no longer need.</p>
+      <ul id="active-games" class="active-session-list"></ul>
+    </section>
+    <div class="studio-workspace game-workspace">
+    <details class="panel game-settings" id="game-settings" open>
+      <summary><span>Game Master Studio</span><small>Game settings</small></summary>
+      <form id="game-create-form">
+        <h2 class="setup-step-heading">1. Choose your audience</h2>
+        <p class="setup-step-note">Choose who the game is for and its challenge difficulty.</p>
+        <div class="field"><label class="field-label" for="game-audience">Game audience <small>Choose Children if anyone is under 16</small></label>
+          <select id="game-audience" aria-describedby="game-audience-note"><option value="children">Children (5–15)</option><option value="adult">Adults (16+)</option></select>
+          <p class="tiny-note" id="game-audience-note">Adults (16+): more nuanced themes, age-appropriate, non-explicit and non-graphic.</p></div>
+        <div class="field"><label class="field-label" for="game-difficulty">Challenge difficulty <small id="game-difficulty-guide">Children: Easy ages 5–9, Medium ages 10–12, Hard ages 13–15. These are guides, not limits.</small></label>
+          <select id="game-difficulty" aria-describedby="game-difficulty-guide"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></div>
+        <h2 class="setup-step-heading">2. Add your players</h2>
+        <p class="setup-step-note">Choose a name and a different token for every player before creating the game. To play along, select the Game Master option for Player 1.</p>
+        <section class="game-player-setup" aria-labelledby="game-players-title">
+          <h3 id="game-players-title">Who is playing?</h3>
+          <div class="field"><label class="field-label" for="game-player-count">Number of players <small>Each player gets a private code. Multiplayer is 2 to 10 players.</small></label>
+            <select id="game-player-count"><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></div>
+          <div id="game-player-fields"></div>
+          <p class="tiny-note">Use different first names or nicknames. Choosing a token already in use swaps the two players' tokens. Names and tokens are not sent to OpenAI.</p>
+        </section>
+        <h2 class="setup-step-heading">3. Describe your adventure</h2>
+        <p class="setup-step-note">Give the AI a starting idea for the board and challenges.</p>
+        <div class="field"><label class="field-label" for="game-concept">What's the adventure about? <small>One sentence is plenty</small></label>
+          <textarea id="game-concept" rows="3" maxlength="400" required placeholder="A moonlit forest where a dragon has lost a glowing stone"></textarea>
+          <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Preparation may retry text generation once and requests up to two images: a map and a stone. It may incur charges, including if it fails. Up to six preparations or map regenerations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-20.2&amp;from=game-studio" data-reference-title="Terms and Privacy">Terms &amp; Privacy</a></p></div>
+        <p class="tiny-note" id="game-copyright-disclaimer"><strong>Copyright Disclaimer:</strong> Use original characters and unbranded scenes; famous characters, logos, copied artwork and named-artist imitation may be blocked. AI safety checks and generated content can make mistakes and do not guarantee legal clearance.</p>
+        <h2 class="setup-step-heading">4. Choose your board</h2>
+        <p class="setup-step-note">Choose the length and how many special stones appear on the board.</p>
+        <div class="field"><label class="field-label" for="game-size">Stepping stones</label>
+          <select id="game-size"><option selected>100</option><option>150</option><option>200</option></select>
+          <p class="tiny-note" id="game-board-recommendation"></p></div>
+        <div class="field"><label class="field-label" for="game-card-count">Card stones <small>Story events</small></label>
+          <input id="game-card-count" type="number" min="6" step="1" value="10" required></div>
+        <div class="field"><label class="field-label" for="game-challenge-count">Challenge stones <small>Questions worth 2 points</small></label>
+          <input id="game-challenge-count" type="number" min="6" step="1" value="10" required>
+          <p class="tiny-note" id="game-special-recommendation"></p>
+          <button class="button button-outline" id="game-use-suggested" type="button">Use suggested counts</button></div>
+        <h2 class="setup-step-heading">5. Create your game</h2>
+        <p class="setup-step-note">Start the game when it is ready, then share each player's private code. Creating a new game ends your active games, even if preparation fails. Saved and closed adventures are kept.</p>
+        <button class="button button-primary" id="game-create" type="submit" disabled>Create and prepare game</button>
+      </form>
+    </details>
+    <p id="host-game-message" role="status" aria-live="polite"></p>
+    <div id="game-recovery" class="hidden">
+      <p>A previous creation could not be confirmed. Retry recovery before creating another game, so player credentials are not lost.</p>
+      <button class="button button-outline" id="game-recover" type="button">Retry recovery</button>
+      <button class="button button-outline" id="game-discard-draft" type="button">Discard saved creation details</button>
+    </div>
+    <section class="game-management hidden" id="game-management" aria-label="Current game">
+      <section class="panel game-host-panel" id="game-host-controls" aria-labelledby="game-panel-title" tabindex="0">
+        <div class="panel-heading">
+          <div><h2 id="game-panel-title">Active adventure</h2><p class="subcopy">Guide the game and invite your players.</p></div>
+        </div>
+        <p class="play-flow">Preview the board before starting. During play, follow each turn and help your players with challenges.</p>
+        <section class="stage-card game-stage-card" aria-labelledby="game-management-title">
+          <span class="stage-chapter">GAME MASTER</span>
+          <strong class="stage-title" id="game-management-title">Your game</strong>
+          <p class="stage-detail" id="game-management-status"></p>
+          <p id="game-management-settings" class="tiny-note"></p>
+        </section>
+        <section class="player-readiness" aria-labelledby="game-checkin-title">
+          <div class="player-readiness-heading"><strong id="game-checkin-title">Player check-in</strong><span id="game-checkin-summary"></span></div>
+          <div class="player-readiness-list" id="game-checkin-list"></div>
+          <p id="game-checkin-message" role="status"></p>
+        </section>
+        <section class="player-readiness" aria-labelledby="game-activity-title">
+          <div class="player-readiness-heading"><strong id="game-activity-title">Live activity</strong><span>Updates every few seconds</span></div>
+          <ol class="activity-list" id="game-activity-list" aria-live="polite"></ol>
+        </section>
+        <div class="game-host-actions">
+          <button class="button button-outline" id="game-regenerate" type="button">Prepare again using the concept above</button>
+          <button class="button button-outline" id="game-regenerate-map" type="button">Regenerate map image</button>
+          <button class="button button-primary" id="game-start" type="button">Start game</button>
+          <button class="button button-primary hidden" id="game-play-as-host" type="button">Play as Player 1</button>
+          <button class="button button-outline" id="game-skip" type="button">Skip current turn</button>
+          <button class="button button-outline" id="game-end" type="button">End game</button>
+          <button class="button button-outline hidden" id="game-save-close" type="button">Save and Close</button>
+        </div>
+        <details class="share-card hidden" id="game-character-selection" open>
+          <summary>Choose player characters</summary>
+          <p>Each player has a different character. Choosing one already assigned swaps the two characters.</p>
+          <div id="game-character-assignments"></div>
+          <div id="game-character-gallery" class="game-character-gallery"></div>
+        </details>
+        <p id="host-character-message" role="status" aria-live="polite"></p>
+        <button class="button button-outline hidden" id="host-character-retry" type="button">Retry character pictures</button>
+        <h3>Live board positions</h3>
+        <ul id="game-host-players" class="game-host-list"></ul>
+        <button class="button button-outline hidden" id="game-challenge-reopen" type="button">View challenge</button>
+        <div class="share-card game-share-card">
+          <h3>Invite your players</h3>
+          <p>Share each player's own code privately. One-use codes follow the active game and close when it finishes, is ended, or is saved and closed. The game expires after five hours without host or player interaction; simply leaving a page open does not keep it active. Save and Close keeps progress for eight days. Reactivate to continue with new codes.</p>
+          <div id="game-invitations"></div>
+        </div>
+        <p class="tiny-note game-safety-note">AI safety checks are automatic but imperfect. Generated artwork and cards may contain mistakes or unsuitable content.</p>
+      </section>
+      <section class="game-live-view" aria-labelledby="game-live-title">
+        <div class="game-preview-head"><h2 id="game-live-title">Live Player View</h2><span>Preview the map before starting; the board updates as you play</span></div>
+        <p id="game-board-placeholder" class="panel game-board-placeholder">The board will appear when preparation is complete.</p>
+        <button class="button button-outline hidden" id="host-map-retry" type="button">Retry map</button>
+        <div id="host-board-viewport" class="game-board-viewport hidden">
+          <div id="host-board" class="game-board-art hidden">
+            <img id="host-board-map" alt="" aria-hidden="true">
+            <ol id="host-board-stones" class="game-stones" aria-label="Game board stepping stones"></ol>
+            <div id="host-board-start" class="game-board-start" role="group" aria-label="Players at the start"></div>
+          </div>
+        </div>
+        <div class="game-map-controls hidden" id="host-map-controls">
+          <button class="button button-outline" id="host-map-overview" type="button">Show whole map</button>
+          <button class="button button-outline" id="host-map-follow" type="button">Focus latest move</button>
+        </div>
+      </section>
+    </section>
+    </div>
+  </main>
+  <dialog id="game-over" class="game-notice game-over" aria-labelledby="game-over-title">
+    <h2 id="game-over-title">Adventure complete!</h2>
+    <p id="game-over-text"></p>
+    <p>End this game to disconnect its players and close the adventure.</p>
+    <button class="button button-primary" id="game-over-end" type="button">End game for everyone</button>
+  </dialog>
+  <dialog id="game-notice" class="game-notice" aria-labelledby="game-notice-title">
+    <h2 id="game-notice-title"></h2>
+    <p id="game-notice-text"></p>
+    <div id="game-notice-answers" class="game-controls"></div>
+    <button class="button button-outline" id="game-notice-close" type="button">Close</button>
+  </dialog>
+  <script src="js/small-screen.js?v=1" defer></script>
+</body>
+</html>

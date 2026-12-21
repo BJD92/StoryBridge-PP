@@ -993,6 +993,8 @@
 
   function renderParticipantLinks(sessionId) {
     var container = $("participant-links");
+    container.dataset.expectedCount = currentSession.participant_count;
+    container.dataset.invitationsOpen = String(!currentSession.ended && !currentSession.ended_by_parent);
     if (container.dataset.sessionId === sessionId) return;
     container.dataset.sessionId = sessionId;
     container.replaceChildren();

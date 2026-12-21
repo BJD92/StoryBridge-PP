@@ -17,7 +17,8 @@
   <script src="js/site-reviews.js?v=5" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=preview9" defer></script>
-  <script src="js/host.js?v=chat-preview3" defer></script>
+  <script src="js/invitation-share.js?v=1" defer></script>
+  <script src="js/host.js?v=invitation-share1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -328,6 +329,9 @@
             <div class="share-card">
               <strong>Invite your players</strong>
               <p>Send each player their own private one-use code. Codes follow the active story and close when it ends. Stories expire after two hours without host or player interaction; simply leaving a page open does not keep them active. Story Master cannot be saved and closed.</p>
+              <p>Only share the complete list with a trusted group: anyone who sees a code could use it as that player.</p>
+              <button class="button button-outline" type="button" data-invitation-list="participant-links" data-invitation-status="participant-share-status">Copy all player codes</button>
+              <p class="form-message" id="participant-share-status" role="status" aria-live="polite"></p>
               <div id="participant-links"></div>
             </div>
             <section class="share-card hidden" id="story-twist" aria-labelledby="story-twist-title">

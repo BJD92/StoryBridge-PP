@@ -19,7 +19,8 @@
   <script src="js/draw-board.js?v=compact-layout1" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=preview9" defer></script>
-  <script src="js/draw-host.js?v=chat-preview2" defer></script>
+  <script src="js/invitation-share.js?v=1" defer></script>
+  <script src="js/draw-host.js?v=invitation-share1" defer></script>
 </head>
 <body class="dark-theme draw-host-page">
   <header class="topbar">
@@ -156,6 +157,9 @@
         <div class="draw-art-viewport" id="draw-viewport"><div class="draw-art-stage" id="draw-stage-art"><canvas id="draw-canvas" aria-label="Shared colouring picture"></canvas></div></div>
         <p id="draw-checkin"></p>
         <h3>Private player invitations</h3>
+        <p>Only share the complete list with a trusted group: anyone who sees a code could use it as that player.</p>
+        <button class="button button-outline" type="button" data-invitation-list="draw-invitations" data-invitation-status="draw-share-status">Copy all player codes</button>
+        <p class="form-message" id="draw-share-status" role="status" aria-live="polite"></p>
         <div class="draw-invitations" id="draw-invitations"></div>
         <ul class="draw-scores" id="draw-scores"></ul>
       </section>

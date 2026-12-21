@@ -19,7 +19,8 @@
   <script src="js/game-board.js?v=adventure3" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=preview9" defer></script>
-  <script src="js/game-host.js?v=chat-preview2" defer></script>
+  <script src="js/invitation-share.js?v=1" defer></script>
+  <script src="js/game-host.js?v=invitation-share1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar game-host-header">
@@ -165,6 +166,9 @@
         <div class="share-card game-share-card">
           <h3>Invite your players</h3>
           <p>Share each player's own code privately. One-use codes follow the active game and close when it finishes, is ended, or is saved and closed. The game expires after five hours without host or player interaction; simply leaving a page open does not keep it active. Save and Close keeps progress for eight days. Reactivate to continue with new codes.</p>
+          <p>Only share the complete list with a trusted group: anyone who sees a code could use it as that player.</p>
+          <button class="button button-outline" type="button" data-invitation-list="game-invitations" data-invitation-status="game-share-status">Copy all player codes</button>
+          <p class="form-message" id="game-share-status" role="status" aria-live="polite"></p>
           <div id="game-invitations"></div>
         </div>
         <p class="tiny-note game-safety-note">AI safety checks are automatic but imperfect. Generated artwork and cards may contain mistakes or unsuitable content.</p>

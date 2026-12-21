@@ -660,6 +660,7 @@
   function renderInvitations() {
     var area = $("game-invitations");
     area.replaceChildren();
+    area.dataset.expectedCount = current.state.players.length;
     initialCodeCreators = [];
     hostPlayerCode = "";
     var sessionId = current.id;

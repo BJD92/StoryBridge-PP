@@ -196,6 +196,7 @@
     var nextKey = current.id + ":" + setup + ":" + finished;
     if (nextKey !== invitationKey) {
       invitationKey = nextKey; codes = {}; $("draw-invitations").replaceChildren();
+      $("draw-invitations").setAttribute("data-expected-count", String(state.players.length));
       state.players.forEach(function (player, slot) {
         var row = document.createElement("div"), name = document.createElement("strong"), codeRow = document.createElement("div"),
           code = document.createElement("span"), button = document.createElement("button"), copy = document.createElement("button");

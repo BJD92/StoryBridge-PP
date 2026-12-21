@@ -547,7 +547,7 @@
   if (window.StoryBridgePersonalChat) window.StoryBridgePersonalChat.create({
     mode: "draw", role: "host", getContext: function () {
       return client && user && current && !current.saved_until && !signingOut && current.state &&
-        !["setup", "finished"].includes(current.state.phase) ? {client: client, id: current.id} : null;
+        current.state.phase !== "finished" ? {client: client, id: current.id} : null;
     }
   });
   init().catch(error);

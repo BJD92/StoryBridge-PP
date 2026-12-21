@@ -67,7 +67,7 @@
   body.personal-chat-expanded > main { width: calc(100% - calc(395px / var(--site-scale, 1))); margin-left: 0; margin-right: auto; }
 }
 .chat-review-panel { max-width: 900px; padding: 24px; }
-.chat-review-panel [hidden] { display: none !important; }
+.chat-review-panel[hidden], .chat-review-panel [hidden] { display: none !important; }
 .chat-review-panel form { display: grid; gap: 8px; max-width: 420px; }
 .chat-review-entry { margin-top: 16px; padding: 16px; border: 1px solid #afa1d0; border-radius: 12px; }
 .chat-review-message { white-space: pre-wrap; overflow-wrap: anywhere; }

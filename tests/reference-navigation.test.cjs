@@ -274,7 +274,8 @@ test("public edition entrance preserves Personal access and cannot launch Educat
   assert.match(personal, /href="story\.html\?join=1">Join with a player code/);
   const personalHeader = personal.slice(personal.indexOf('<header class="topbar'), personal.indexOf("<main"));
   assert.match(personalHeader, /href="index\.html">Choose experience/);
-  assert.doesNotMatch(personalHeader, /href="(?:our-story|admin)\.html"/);
+  assert.match(personalHeader, /href="admin\.html">Admin Portal/);
+  assert.doesNotMatch(personalHeader, /href="our-story\.html"/);
   const educationalHeader = educational.slice(educational.indexOf('<header class="topbar'), educational.indexOf("<main"));
   assert.match(educationalHeader, /href="\.\.\/index\.html">Choose experience/);
   assert.doesNotMatch(educationalHeader, /href="\.\.\/personal\.html"/);

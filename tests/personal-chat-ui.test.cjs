@@ -31,6 +31,7 @@ function harness(role = "host", preview = true) {
   const body = new Node("body");
   const document = {
     body, hidden: false, createElement: tag => new Node(tag),
+    createTextNode: text => { const node = new Node("#text"); node.textContent = text; return node; },
     createDocumentFragment: () => new Node("#fragment"),
     querySelectorAll: () => [], addEventListener() {}
   };
@@ -39,6 +40,10 @@ function harness(role = "host", preview = true) {
   const client = {
     async rpc(name, args) {
       state.calls.push({name, args});
+      if (name === "personal_chat_host_review") return {data: [{
+        id: "flag", sender_name: "Player", body: "Blocked fictional test", categories: ["test"],
+        created_at: "2026-01-01T00:00:00Z"
+      }]};
       state.enabled = name === "personal_chat_enable";
       return {data: true};
     },
@@ -83,8 +88,10 @@ test("host must enable each chat, with plain text and a blocked-message alert", 
   const app = harness();
   await new Promise(setImmediate);
   assert.ok(app.find(node => node.textContent === "Chat is off until you enable it."));
+  assert.equal(app.find(node => node.className === "personal-chat-messages").hidden, true);
   const enable = app.find(node => node.textContent === "I understand and enable chat");
   await enable.events.click();
+  assert.equal(app.find(node => node.className === "personal-chat-messages").hidden, false);
   const form = app.find(node => node.tagName === "form");
   const input = app.find(node => node.tagName === "textarea");
   input.value = "<img onerror=alert(1)> hello";
@@ -118,6 +125,20 @@ test("late replies cannot show a message after the session is left", async () =>
   assert.equal(app.find(node => node.tagName === "aside").hidden, true);
   assert.equal(app.find(node => node.tagName === "textarea").value, "");
   assert.equal(app.find(node => node.textContent === "Message sent."), undefined);
+});
+
+test("host reviews only the current session inside chat and clears it on leave", async () => {
+  const app = harness();
+  await new Promise(setImmediate);
+  const review = app.find(node => node.textContent === "Chat safety review");
+  await review.events.click();
+  await new Promise(setImmediate);
+  assert.equal(app.state.calls.find(call => call.name === "personal_chat_host_review").args.p_session_id, "session");
+  assert.ok(app.find(node => node.textContent === "Blocked fictional test"));
+  app.leave();
+  app.tick();
+  assert.equal(app.find(node => node.textContent === "Blocked fictional test"), undefined);
+  assert.equal(app.find(node => node.tagName === "aside").hidden, true);
 });
 
 test("turning chat off discards an in-flight reply from the previous chat state", async () => {

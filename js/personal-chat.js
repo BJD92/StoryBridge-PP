@@ -34,7 +34,7 @@
     var enableButton = element("button", "personal-chat-button", "I understand and enable chat");
     enableButton.type = "button";
     var privacy = element("a", "personal-chat-review", "Read the chat privacy notice");
-    privacy.href = "terms.html?v=2026-12-21.2#session-chat";
+    privacy.href = "terms.html?v=2026-12-21.3#session-chat";
     privacy.target = "_blank";
     privacy.rel = "noopener noreferrer";
     enable.append(explanation, privacy, enableButton);
@@ -58,15 +58,26 @@
     feedback.setAttribute("role", "status");
     form.append(label, input, send, feedback);
     content.append(heading, note, status, safetyAlert, enable, older, messages, form);
-    var disableButton = null;
+    var disableButton = null, reviewButton = null, reviewList = null, reviewStatus = null, reviewMore = null;
+    var reviewCursor = null, reviewing = false;
     if (options.role === "host") {
       disableButton = element("button", "personal-chat-button", "Turn chat off");
       disableButton.type = "button";
       disableButton.hidden = true;
       content.append(disableButton);
-      var review = element("a", "personal-chat-review", "Review blocked messages");
-      review.href = "chat-review.html";
-      content.append(review);
+      reviewButton = element("button", "personal-chat-button", "Chat safety review");
+      reviewButton.type = "button";
+      reviewStatus = element("p", "personal-chat-status");
+      reviewStatus.setAttribute("role", "status");
+      reviewList = element("div", "personal-chat-review-list");
+      reviewMore = element("button", "personal-chat-button", "Load older blocked messages");
+      reviewMore.type = "button";
+      reviewMore.hidden = true;
+      var contact = element("p", "personal-chat-note", "After the session ends, contact ");
+      var contactLink = element("a", "personal-chat-review", "admin.storybridge@gmail.com");
+      contactLink.href = "mailto:admin.storybridge@gmail.com";
+      contact.append(contactLink, document.createTextNode(" about concerns. Avoid sending private information."));
+      content.append(reviewButton, reviewStatus, reviewList, reviewMore, contact);
     }
     panel.append(toggle, content);
     document.body.appendChild(panel);
@@ -90,8 +101,17 @@
       status.textContent = "";
       safetyAlert.textContent = "";
       feedback.textContent = "";
+      reviewCursor = null; reviewing = false;
+      if (reviewList) {
+        reviewList.replaceChildren();
+        reviewStatus.textContent = "";
+        reviewMore.hidden = true;
+        reviewButton.disabled = false;
+        reviewMore.disabled = false;
+      }
       enable.hidden = true;
       form.hidden = true;
+      messages.hidden = true;
       if (disableButton) { disableButton.hidden = true; disableButton.disabled = false; }
       send.disabled = false;
       enableButton.disabled = false;
@@ -194,6 +214,7 @@
         status.textContent = "";
         enable.hidden = true;
         form.hidden = false;
+        messages.hidden = false;
         if (disableButton) disableButton.hidden = false;
         if (expanded && scrollToBottom) messages.scrollTop = messages.scrollHeight;
       } catch (error) {
@@ -205,6 +226,7 @@
         safetyAlert.textContent = "";
         showExpanded();
         form.hidden = true;
+        messages.hidden = true;
         if (disableButton) disableButton.hidden = true;
         enable.hidden = !awaitingHost || options.role !== "host";
         status.textContent = awaitingHost ?
@@ -281,6 +303,46 @@
         if (currentVersion(current)) { enabling = false; disableButton.disabled = false; }
       }
     });
+    async function loadReview(older) {
+      if (!context || reviewing || (older && !reviewCursor)) return;
+      reviewing = true;
+      reviewButton.disabled = true;
+      reviewMore.disabled = true;
+      reviewStatus.textContent = "Loading blocked messages...";
+      var current = version;
+      var args = {p_mode: options.mode, p_session_id: context.id};
+      if (older) { args.p_before_time = reviewCursor.created_at; args.p_before_id = reviewCursor.id; }
+      try {
+        var result = await context.client.rpc("personal_chat_host_review", args);
+        if (result.error) throw result.error;
+        if (!Array.isArray(result.data) || result.data.some(function (item) {
+          return !item || typeof item.id !== "string" || typeof item.sender_name !== "string" ||
+            typeof item.body !== "string" || typeof item.created_at !== "string" ||
+            !Array.isArray(item.categories) || item.categories.some(function (category) { return typeof category !== "string"; });
+        })) throw new Error("The review response was invalid.");
+        if (!currentVersion(current)) return;
+        if (!older) reviewList.replaceChildren();
+        result.data.forEach(function (item) {
+          var entry = element("article", "personal-chat-entry");
+          var meta = element("p", "", new Date(item.created_at).toLocaleString() + " | " + item.categories.join(", "));
+          var body = element("p", "", item.body);
+          entry.append(element("strong", "", item.sender_name), meta, body);
+          reviewList.appendChild(entry);
+        });
+        reviewCursor = result.data.length ? result.data[result.data.length - 1] : null;
+        reviewMore.hidden = result.data.length < 100;
+        reviewStatus.textContent = result.data.length ? "Blocked messages for this session." :
+          (older ? "No more blocked messages." : "No blocked messages for this session.");
+      } catch (error) {
+        if (currentVersion(current)) reviewStatus.textContent = "Could not load blocked messages. " + (error.message || "Try again.");
+      } finally {
+        if (currentVersion(current)) { reviewing = false; reviewButton.disabled = false; reviewMore.disabled = false; }
+      }
+    }
+    if (reviewButton) {
+      reviewButton.addEventListener("click", function () { loadReview(false); });
+      reviewMore.addEventListener("click", function () { loadReview(true); });
+    }
     form.addEventListener("submit", async function (event) {
       event.preventDefault();
       if (!context || sending) return;
@@ -317,10 +379,5 @@
     updateContext();
   }
 
-  if (window.STORYBRIDGE_CONFIG && window.STORYBRIDGE_CONFIG.personalChatPreview === true) {
-    document.querySelectorAll("[data-chat-review-link]").forEach(function (link) {
-      link.classList.remove("hidden");
-    });
-  }
   window.StoryBridgePersonalChat = {create: create};
 }());

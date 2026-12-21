@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var TERMS_VERSION = "2026-12-21.2";
+  var TERMS_VERSION = "2026-12-21.3";
   var stageSignature = "";
   var stageChimeOn = true;
   var stageAudio = null;
@@ -2792,7 +2792,7 @@
   updateDuration();
   if (window.StoryBridgePersonalChat) window.StoryBridgePersonalChat.create({
     mode: "story", role: "host", getContext: function () {
-      return client && user && currentSession && currentSession.started && !currentSession.ended &&
+      return client && user && currentSession && !currentSession.ended &&
         !currentSession.ended_by_parent && !currentSession.completed_by_players && !endingSession ?
         {client: client, id: currentSession.id} : null;
     }

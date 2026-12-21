@@ -126,7 +126,7 @@ test("private chat authorization, lifecycle and safeguarding", {
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
-    create table auth.users(id uuid primary key, email_confirmed_at timestamptz);
+    create table auth.users(id uuid primary key, email_confirmed_at timestamptz, email text, raw_user_meta_data jsonb);
     create table public.adventure_sessions(id uuid primary key, parent_id uuid, ended boolean default false,
       ended_by_parent boolean default false, completed_by_players boolean default false, started boolean default true,
       last_activity_at timestamptz default now());
@@ -140,13 +140,39 @@ test("private chat authorization, lifecycle and safeguarding", {
       saved_until timestamptz, expires_at timestamptz default now() + interval '1 hour', state jsonb);
     create table public.draw_players(id uuid primary key, session_id uuid, token_hash text, connection_hash text,
       connection_expires_at timestamptz, revoked_connection_hash text, slot integer);
+    create table public.personal_chat_flags (
+      id uuid primary key default gen_random_uuid(), mode text not null, session_id uuid not null,
+      host_id uuid not null, sender_name text not null, body text not null, categories jsonb not null,
+      created_at timestamptz not null default clock_timestamp()
+    );
+    create table public.personal_chat_epochs (
+      mode text not null, session_id uuid not null, epoch uuid not null default gen_random_uuid(),
+      primary key(mode,session_id)
+    );
+    create table public.personal_chat_pending (
+      id uuid primary key, mode text not null, session_id uuid not null, host_id uuid not null,
+      actor_id uuid not null, sender_name text not null, epoch uuid not null,
+      created_at timestamptz not null default clock_timestamp()
+    );
+    create function public.personal_chat_review_list(timestamptz default null, uuid default null)
+      returns jsonb language sql as $$ select '{"admin":false,"flags":[]}'::jsonb $$;
     grant usage on schema public, auth to anon, authenticated, service_role;
   `);
+  const legacySession = crypto.randomUUID(), legacyHost = crypto.randomUUID();
+  await db.query(`insert into public.personal_chat_flags(mode,session_id,host_id,sender_name,body,categories)
+    values ('story',$1,$2,'Player','Legacy fictional test','[]'::jsonb)`, [legacySession, legacyHost]);
+  await db.query("insert into public.personal_chat_epochs(mode,session_id) values ('story',$1)", [legacySession]);
   const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "personal-chat.sql"), "utf8");
   await db.exec(sql);
   await db.exec(sql);
+  assert.equal((await db.query("select review_epoch from public.personal_chat_flags where session_id=$1", [legacySession])).rows[0].review_epoch, null);
+  assert.ok((await db.query("select review_epoch from public.personal_chat_epochs where session_id=$1", [legacySession])).rows[0].review_epoch);
+  await db.query("delete from public.personal_chat_flags where session_id=$1", [legacySession]);
+  await db.query("delete from public.personal_chat_epochs where session_id=$1", [legacySession]);
   const owner = crypto.randomUUID(), stranger = crypto.randomUUID(), admin = crypto.randomUUID();
-  await db.query("insert into auth.users values ($1,now()),($2,now()),($3,now())", [owner, stranger, admin]);
+  await db.query(`insert into auth.users(id,email_confirmed_at,email,raw_user_meta_data)
+    values ($1,now(),'host@example.test','{"display_name":"Example Host"}'),($2,now(),null,null),($3,now(),null,null)`,
+    [owner, stranger, admin]);
   await db.query("insert into public.personal_chat_safety_admins values ($1)", [admin]);
   const token = "a".repeat(64), connection = "b".repeat(64);
   const hash = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -167,7 +193,7 @@ test("private chat authorization, lifecycle and safeguarding", {
     if (mode === "story") {
       await db.query("insert into public.adventure_sessions(id,parent_id) values($1,$2)", [id, owner]);
       await db.query(`insert into public.adventure_participants
-        values($1,$2,$3,$4,now()+interval '2 minutes',null,'River',null)`,
+        values($1,$2,$3,$4,now()+interval '2 minutes',null,'River','Other character')`,
         [player, id, hash(token), hash(connection)]);
     } else {
       await db.query(`insert into public.${mode}_sessions(id,parent_id,state)
@@ -190,6 +216,8 @@ test("private chat authorization, lifecycle and safeguarding", {
     await db.exec("reset role");
     await assert.rejects(() => list(null, token, connection), /not available/i);
     await db.query("insert into public.personal_chat_preview_hosts values ($1)", [owner]);
+    if (mode === "story") await db.query("update public.adventure_sessions set started=false where id=$1", [id]);
+    else await db.query(`update public.${mode}_sessions set state=jsonb_set(state,'{phase}','"setup"') where id=$1`, [id]);
     await assert.rejects(() => claim(crypto.randomUUID(), owner, null, null), /not enabled/i);
     await identity(stranger);
     await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'chat-preview-1')", [mode, id]), /unavailable/i);
@@ -197,6 +225,10 @@ test("private chat authorization, lifecycle and safeguarding", {
     await assert.rejects(() => one("select public.personal_chat_enable($1,$2,'old')", [mode, id]), /notice has changed/i);
     assert.equal((await one("select public.personal_chat_enable($1,$2,'chat-preview-1') as enabled", [mode, id])).enabled, true);
     await db.exec("reset role");
+    await db.exec("select public.personal_chat_cleanup()");
+    assert.equal((await one("select count(*)::int as n from public.personal_chat_consents where mode=$1 and session_id=$2", [mode,id])).n, 1);
+    if (mode === "story") await db.query("update public.adventure_sessions set started=true where id=$1", [id]);
+    else await db.query(`update public.${mode}_sessions set state=jsonb_set(state,'{phase}','"roll"') where id=$1`, [id]);
     await assert.rejects(() => claim(crypto.randomUUID(), stranger, null, null), /unavailable/i);
     await assert.rejects(() => claim(crypto.randomUUID(), null, token, "c".repeat(64)), /unavailable/i);
     const request = crypto.randomUUID();
@@ -250,6 +282,16 @@ test("private chat authorization, lifecycle and safeguarding", {
     const flagged = crypto.randomUUID();
     await claim(flagged, owner, null, null);
     assert.equal((await finish(flagged, "flagged test", true, owner, null, null)).blocked, true);
+    await identity(owner);
+    assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 1);
+    await one("select public.personal_chat_disable($1,$2)", [mode,id]);
+    assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 1);
+    await one("select public.personal_chat_enable($1,$2,'chat-preview-1')", [mode,id]);
+    assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 1);
+    await assert.rejects(() => one("select public.personal_chat_review_list()"), /administrator/i);
+    await identity(stranger);
+    await assert.rejects(() => one("select public.personal_chat_host_review($1,$2)", [mode,id]), /unavailable/i);
+    await db.exec("reset role");
     assert.equal((await one("select public.personal_chat_host_has_flags($1,$2,$3) as flagged", [mode, id, owner])).flagged, true);
     await assert.rejects(() => one("select public.personal_chat_host_has_flags($1,$2,$3)", [mode, id, stranger]), /unavailable/i);
     assert.equal((await list(null, token, connection)).length, 1);
@@ -268,25 +310,35 @@ test("private chat authorization, lifecycle and safeguarding", {
     await assert.rejects(() => finish(inflight, "late message", false, null, token, connection), /unavailable|changed/i);
     assert.equal((await finish(inflightFlag, "flagged after close", true, owner, null, null)).blocked, true);
     assert.equal((await one("select count(*)::int as n from public.personal_chat_flags where session_id=$1", [id])).n, 2);
+    await identity(owner);
+    if (mode === "story") {
+      await assert.rejects(() => one("select public.personal_chat_host_review($1,$2)", [mode,id]), /unavailable/i);
+    } else {
+      assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 0);
+      await one("select public.personal_chat_enable($1,$2,'chat-preview-1')", [mode,id]);
+      assert.equal((await one("select public.personal_chat_host_review($1,$2) as flags", [mode,id])).flags.length, 0);
+    }
+    await db.exec("reset role");
     await db.query("delete from public.personal_chat_preview_hosts where user_id=$1", [owner]);
   }
   await identity(stranger);
-  assert.equal((await one("select public.personal_chat_review_list() as result")).result.flags.length, 0);
+  await assert.rejects(() => one("select public.personal_chat_review_list()"), /administrator/i);
   await assert.rejects(() => one("select public.personal_chat_review_delete($1)", [crypto.randomUUID()]), /administrator/i);
   await identity(owner);
-  const ownerFlags = (await one("select public.personal_chat_review_list() as result")).result.flags;
-  assert.equal(ownerFlags.length, 6);
-  await assert.rejects(() => one("select public.personal_chat_review_delete($1)", [ownerFlags[0].id]), /administrator/i);
+  await assert.rejects(() => one("select public.personal_chat_review_list()"), /administrator/i);
+  await assert.rejects(() => one("select public.personal_chat_review_delete($1)", [crypto.randomUUID()]), /administrator/i);
   await identity(admin);
   const allFlags = (await one("select public.personal_chat_review_list() as result")).result.flags;
   assert.equal(allFlags.length, 6);
+  assert.equal(allFlags[0].host_name, "Example Host");
+  assert.equal(allFlags[0].host_email, "host@example.test");
   assert.equal((await one("select public.personal_chat_review_delete($1) as removed", [allFlags[0].id])).removed, true);
   assert.equal((await one("select public.personal_chat_review_list() as result")).result.flags.length, 5);
   await db.exec("reset role");
   await db.query(`insert into public.personal_chat_flags(mode, session_id, host_id, sender_name, body, categories, created_at)
     select 'story', extensions.gen_random_uuid(), $1, 'Test', 'Flagged test', '[]'::jsonb, now()
     from generate_series(1, 101)`, [owner]);
-  await identity(owner);
+  await identity(admin);
   const firstPage = (await one("select public.personal_chat_review_list() as result")).result.flags;
   assert.equal(firstPage.length, 100);
   const cursor = firstPage[firstPage.length - 1];
@@ -296,6 +348,32 @@ test("private chat authorization, lifecycle and safeguarding", {
   assert.equal(new Set(firstPage.concat(nextPage).map(flag => flag.id)).size, 106);
   await assert.rejects(() => one("select public.personal_chat_review_list(now(),null)"), /cursor/i);
   await db.exec("reset role");
+  await db.exec("set role authenticated");
+  await assert.rejects(() => one("select * from public.claim_personal_chat_notifications()"), /permission denied/i);
+  await db.exec("reset role; set role service_role");
+  await assert.rejects(() => one("select * from public.personal_chat_notification_queue"), /permission denied/i);
+  const notices = (await db.query("select * from public.claim_personal_chat_notifications()")).rows;
+  assert.equal(notices.length, 5);
+  const notice = notices[0];
+  assert.equal((await one("select public.finish_personal_chat_notification($1,$2,false,'provider_unavailable') as ok",
+    [notice.notification_id, notice.lease_id])).ok, true);
+  await db.exec("reset role");
+  await db.query("update public.personal_chat_notification_queue set retry_at=now()-interval '1 second' where id=$1", [notice.notification_id]);
+  const queued = await one("select incident_id from public.personal_chat_notification_queue where id=$1", [notice.notification_id]);
+  if (queued.incident_id) await db.query("delete from public.personal_chat_flags where id=$1", [queued.incident_id]);
+  await db.exec("set role service_role");
+  const retried = (await db.query("select * from public.claim_personal_chat_notifications()")).rows
+    .find(item => item.notification_id === notice.notification_id);
+  assert.ok(retried);
+  assert.notEqual(retried.lease_id, notice.lease_id);
+  assert.equal((await one("select public.finish_personal_chat_notification($1,$2,true,null) as ok",
+    [notice.notification_id, notice.lease_id])).ok, false);
+  assert.equal((await one("select public.finish_personal_chat_notification($1,$2,true,null) as ok",
+    [notice.notification_id, retried.lease_id])).ok, true);
+  await db.exec("reset role");
+  await db.query("update public.personal_chat_notification_queue set notified_at=now()-interval '31 days' where id=$1", [notice.notification_id]);
+  await db.exec("select public.personal_chat_cleanup()");
+  assert.equal((await one("select count(*)::int as n from public.personal_chat_notification_queue where id=$1", [notice.notification_id])).n, 0);
   const stale = crypto.randomUUID();
   await db.query(`insert into public.personal_chat_pending
     (id,mode,session_id,host_id,actor_id,sender_name,epoch,created_at)
@@ -315,6 +393,8 @@ test("private chat authorization, lifecycle and safeguarding", {
   }
   const schedule = fs.readFileSync(path.join(__dirname, "..", "supabase", "personal-chat-schedule.sql"), "utf8");
   await assert.rejects(() => db.exec(schedule), /pg_cron must be enabled/);
+  const notifySchedule = fs.readFileSync(path.join(__dirname, "..", "supabase", "personal-chat-notification-schedule.sql"), "utf8");
+  await assert.rejects(() => db.exec(notifySchedule), /pg_cron and pg_net must be enabled/);
   await db.exec(`create schema cron;
     create table cron.job(jobname text primary key, schedule text, command text);
     create function cron.schedule(text,text,text) returns bigint language sql as $$

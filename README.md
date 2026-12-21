@@ -1,15 +1,15 @@
 # StoryBridge Studio
 
-## Session chat (local preview only)
+## Session chat (restricted pilot)
 
-The Personal Story, Game and Draw chat implementation is experimental. It is
-disabled by default in `js/config.js`; **do not deploy it or use it with children
-yet**. Safeguarding and legal review, an incident-response process, real-device
-and isolated end-to-end testing, and verification of cleanup scheduling remain
-required. The local browser tests use mocked responses and fictional messages.
-Never use a production Supabase project or real private messages for preview tests.
+The Personal Story, Game and Draw chat implementation is experimental. A
+restricted adult-only pilot has been configured separately in production.
+`personalChatPreview` enables the interface; the server-side host allowlist is
+the access boundary. **Do not use it with children yet.** Safeguarding and legal
+review, an incident-response process, real-device and end-to-end testing remain
+required. Local tests use mocked responses and fictional messages.
 
-Chat starts off for every session. Once the activity starts, the signed-in Host
+Chat starts off for every session. Once the activity is created, the signed-in Host
 can open Chat in the studio, read the notice and choose **I understand and enable
 chat**, but only when their verified account is on the server-side preview host
 allowlist. The allowlist is empty by default, so a database administrator must
@@ -31,16 +31,19 @@ block harmless messages, incur costs or be unavailable. A failed check blocks
 delivery. Ordinary messages are deleted on session end or save; expiry cleanup
 can be delayed. Flagged messages, including but not limited to explicit content,
 are retained until an authorised safety administrator reviews and deletes them.
-Session Hosts can view, but not delete, flags from their sessions in **Chat safety
-review**, even after closure. The active Host is alerted when a blocked message
-is present while chat is enabled. Viewing and deletion are audited; audit records,
-provider logs and backups may persist separately. There is no email notification.
+Session Hosts can view, but not delete, flags for their current active session
+inside **Chat safety review** in the chat panel. Hosts lose this access on close;
+previously stored flags remain available to safety administrators. The active
+Host is alerted when a blocked message is present while chat is enabled. Viewing
+and deletion are audited; audit records, provider logs and backups may persist
+separately. A generic email alert is queued for the administrator without
+message text, participant names, session information or host contact details.
+Those details are available to safety administrators in the Admin Portal.
 Reviewers should check the queue regularly and follow a written safeguarding
 procedure. The in-app acknowledgement does not replace legally required consent.
 
 `supabase/personal-chat.sql`, `supabase/functions/personal-chat/index.ts` and
-`supabase/personal-chat-schedule.sql` must be installed together only in an
-isolated test project until launch is approved. The scheduler requires `pg_cron`
+`supabase/personal-chat-schedule.sql` must be installed together. The scheduler requires `pg_cron`
 and creates its own once-per-minute job without changing existing jobs. Confirm
 that it actually runs and monitor failures and delayed expiry deletions. The
 separate safety-admin allowlist is empty by default: a privileged database
@@ -49,15 +52,27 @@ administrator must explicitly insert a verified account UUID into
 granted access. Restrict this privilege, arrange cover and monitor the review
 queue before considering launch.
 
-For isolated testing, configure the local site to use the disposable project,
-set `personalChatPreview: true` and use fictional information only. Reset it to
-`false` before publishing. The directly related Terms draft is version
-`2026-12-21.2`; changing the Terms version does not retroactively record
+Chat alerts use `supabase/functions/chat-notification/index.ts` and the separate
+`supabase/personal-chat-notification-schedule.sql`. Configure a dedicated
+64-character lowercase hexadecimal `CHAT_NOTIFICATION_SECRET`, existing
+`RESEND_API_KEY` and `RESEND_FROM`, and Vault secrets
+`storybridge_chat_notify_url` and `storybridge_chat_notify_secret` before
+installing the scheduler. Its JWT gateway check is disabled because the worker
+verifies its dedicated secret. Restrict access to `pg_net`, whose request queue
+temporarily contains that secret. Pending notifications retry with backoff; a
+sent record is retained for 30 days. A queued generic alert survives deletion of
+the incident. Provider idempotency reduces but cannot eliminate duplicates, and
+provider acceptance is not proof of delivery. Monitor the queue, function logs,
+`pg_net` responses and provider delivery.
+
+For isolated testing, configure the local site to use a disposable project and
+use fictional information only. The directly related Terms draft is version
+`2026-12-21.3`; changing the Terms version does not retroactively record
 acceptance by existing Hosts. A Host must acknowledge the session-specific notice
 each time chat is enabled. Obtain legal review of the Terms, parental notices,
 provider processing and any additional consent or data-processing requirements.
 
-Run `node --test tests\personal-chat.test.cjs tests\personal-chat-ui.test.cjs tests\session-lifecycle.test.cjs`
+Run `node --test tests\personal-chat.test.cjs tests\personal-chat-ui.test.cjs tests\chat-review-ui.test.cjs tests\chat-notification.test.cjs tests\session-lifecycle.test.cjs`
 with `PGLITE_DIR` pointing to the existing PGlite package. These tests do not
 establish production readiness.
 
@@ -106,8 +121,8 @@ How to Play remains on the Personal homepage and studios, not the shared chooser
 Educational guidance can be added when that module becomes available.
 The edition cards have equal dimensions, including when stacked on smaller screens,
 with their action buttons aligned at the bottom. Personal and Educational headers
-both offer **Choose experience**; Our Story and Admin Portal remain on the chooser
-rather than the Personal homepage, and Educational does not have a direct Personal button.
+both offer **Choose experience**; the Personal homepage also links to the Admin
+Portal. Our Story remains on the chooser, and Educational does not have a direct Personal button.
 Educational also provides the shared **Language & Devices** panel and **Service Status**
 dialog, moving these into **More** on smaller screens. Its CSP permits only the three
 official status-provider origins for connections and same-origin reference frames;

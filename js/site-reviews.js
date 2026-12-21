@@ -243,8 +243,8 @@
       admin = result.data === true;
       $("review-admin").classList.toggle("hidden", !admin);
       if ($("admin-sign-in-panel")) $("admin-sign-in-panel").classList.toggle("hidden", admin);
-      $("review-admin-state").textContent = admin ? "Administrator access confirmed." :
-        "This account doesn't have administrator access.";
+      $("review-admin-state").textContent = admin ? "Site review administrator access confirmed." :
+        "This account doesn't have administrator access for site reviews. Chat safety access is checked separately.";
       if (admin) await loadAdminReviews();
     } catch (error) {
       console.error("Could not check review administrator access", error);

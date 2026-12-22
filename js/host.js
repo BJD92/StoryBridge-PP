@@ -61,6 +61,293 @@
   var characterStatus = "";
   var characterGenerationFailed = false;
   var characterWriteVersion = 0;
+  var mysteryCase = null;
+  var mysteryDraft = null;
+  var mysterySession = "";
+  var mysteryLoading = false;
+  var mysteryBusy = false;
+  var mysteryError = "";
+  var mysteryImageRevision = "";
+  var mysteryImageUrl = "";
+  var mysteryImageReady = false;
+
+  function clearMysteryImage() {
+    var image = $("mystery-draft-image");
+    image.onload = null;
+    image.onerror = null;
+    image.removeAttribute("src");
+    image.classList.add("hidden");
+    if (mysteryImageUrl) URL.revokeObjectURL(mysteryImageUrl);
+    mysteryImageUrl = "";
+    mysteryImageRevision = "";
+    mysteryImageReady = false;
+  }
+
+  function clearMysteryReview() {
+    clearMysteryImage();
+    mysterySession = "";
+    mysteryCase = null;
+    mysteryDraft = null;
+    mysteryError = "";
+    mysteryLoading = false;
+    mysteryBusy = false;
+    $("mystery-case-details").open = false;
+    ["mystery-case-title", "mystery-case-premise", "mystery-case-solution",
+      "mystery-draft-heading", "mystery-draft-scene", "mystery-draft-activity"].forEach(function (id) {
+      $(id).textContent = "";
+    });
+    $("mystery-case-roles").replaceChildren();
+    $("mystery-draft-choices").replaceChildren();
+    $("mystery-draft-english").replaceChildren();
+  }
+
+  function renderMysteryReview() {
+    var visible = Boolean(currentSession && currentSession.mystery_mode && !currentSession.ended);
+    $("mystery-review").classList.toggle("hidden", !visible);
+    if (!visible) return;
+    $("mystery-review-status").textContent = mysteryError || (mysteryLoading ? "Checking the private review..." : "");
+    $("mystery-case-controls").classList.toggle("hidden", Boolean(mysteryCase && mysteryCase.approved));
+    $("mystery-generate-case").disabled = mysteryBusy || mysteryLoading || Boolean(mysteryDraft);
+    $("mystery-generate-case").textContent = mysteryCase ? "Generate a different case" : "Generate mystery case";
+    $("mystery-case-details").classList.toggle("hidden", !mysteryCase);
+    $("mystery-approve-case").classList.toggle("hidden", !mysteryCase || mysteryCase.approved);
+    $("mystery-approve-case").disabled = mysteryBusy || mysteryLoading || Boolean(mysteryError || (mysteryCase && mysteryCase.stale));
+    var canCreateOpening = Boolean(mysteryCase && mysteryCase.approved && !mysteryCase.stale &&
+      !currentSession.generated_story && !currentSession.started && !mysteryDraft);
+    $("mystery-generate-opening").classList.toggle("hidden", !canCreateOpening);
+    $("mystery-generate-opening").disabled = mysteryBusy || mysteryLoading || Boolean(mysteryError);
+    if (mysteryCase) {
+      var plan = mysteryCase.plan;
+      $("mystery-case-title").textContent = plan.title;
+      $("mystery-case-premise").textContent = plan.premise;
+      $("mystery-case-solution").textContent = plan.solution;
+      var roles = $("mystery-case-roles");
+      roles.replaceChildren();
+      plan.roles.forEach(function (role, slot) {
+        var player = participantStatuses.find(function (item) { return item.slot === slot; });
+        var item = document.createElement("p");
+        item.textContent = (player ? player.label : "Player " + (slot + 1)) + " — " + role.role +
+          (role.is_villain ? " (secretly responsible)" : "") + ". Secret: " + role.secret + " Clue: " + role.clue;
+        roles.appendChild(item);
+      });
+    }
+    $("mystery-draft").classList.toggle("hidden", !mysteryDraft);
+    if (!mysteryDraft) return;
+    var chapter = mysteryDraft.chapter;
+    $("mystery-draft-heading").textContent = "Chapter " + mysteryDraft.chapter_number + ": " + chapter.title;
+    $("mystery-draft-scene").textContent = chapter.scene;
+    $("mystery-draft-activity").textContent = chapter.activity;
+    var choices = $("mystery-draft-choices");
+    choices.replaceChildren();
+    chapter.choices.forEach(function (choice) {
+      var item = document.createElement("li");
+      item.textContent = choice;
+      choices.appendChild(item);
+    });
+    var english = $("mystery-draft-english");
+    english.replaceChildren();
+    english.classList.toggle("hidden", !chapter.english);
+    if (chapter.english) {
+      var translation = document.createElement("p");
+      translation.textContent = "English translation: " + chapter.english.title + " — " +
+        chapter.english.sentences.map(function (sentence) { return sentence.translation; }).join(" ") +
+        " Discussion: " + chapter.english.activity + " Choices: " + chapter.english.choices.join(" / ");
+      english.appendChild(translation);
+    }
+    $("mystery-approve-draft").disabled = mysteryBusy || mysteryLoading || Boolean(mysteryError) || !mysteryImageReady;
+    $("mystery-reject-draft").disabled = mysteryBusy || mysteryLoading;
+  }
+
+  async function loadMysteryImage() {
+    if (!currentSession || !mysteryDraft) return;
+    var sessionId = currentSession.id;
+    var revision = mysteryDraft.revision;
+    clearMysteryImage();
+    mysteryImageRevision = revision;
+    $("mystery-image-status").textContent = "Loading the private illustration...";
+    $("mystery-retry-image").classList.add("hidden");
+    renderMysteryReview();
+    try {
+      var result = await client.functions.invoke("story-ai", {
+        body: { action: "mystery_review_image", session_id: sessionId, revision: revision }
+      });
+      if (result.error) throw new Error(await window.StoryBridge.edgeErrorMessage(result.error));
+      if (!(result.data instanceof Blob) || result.data.type !== "application/octet-stream") {
+        throw new Error("Invalid illustration response.");
+      }
+      if (!currentSession || currentSession.id !== sessionId || !mysteryDraft || mysteryDraft.revision !== revision) return;
+      mysteryImageUrl = URL.createObjectURL(new Blob([result.data], { type: "image/jpeg" }));
+      var image = $("mystery-draft-image");
+      image.onload = function () {
+        if (mysteryImageRevision !== revision) return;
+        mysteryImageReady = true;
+        image.classList.remove("hidden");
+        $("mystery-image-status").textContent = "";
+        renderMysteryReview();
+      };
+      image.onerror = function () {
+        if (mysteryImageRevision !== revision) return;
+        clearMysteryImage();
+        mysteryImageRevision = revision;
+        $("mystery-image-status").textContent = "The illustration couldn't be displayed.";
+        $("mystery-retry-image").classList.remove("hidden");
+        renderMysteryReview();
+      };
+      image.src = mysteryImageUrl;
+    } catch (error) {
+      if (!currentSession || currentSession.id !== sessionId || !mysteryDraft || mysteryDraft.revision !== revision) return;
+      $("mystery-image-status").textContent = "Couldn't load the illustration: " + (error.message || "Connection failed.");
+      $("mystery-retry-image").classList.remove("hidden");
+      renderMysteryReview();
+    }
+  }
+
+  async function refreshMysteryReview(sessionId) {
+    if (!currentSession || currentSession.id !== sessionId || !currentSession.mystery_mode ||
+        currentSession.ended || mysteryLoading || mysteryBusy) return;
+    mysteryLoading = true;
+    renderMysteryReview();
+    try {
+      var results = await Promise.all([
+        client.rpc("host_get_story_mystery_case", { p_session_id: sessionId }),
+        client.rpc("host_get_story_mystery_draft", { p_session_id: sessionId })
+      ]);
+      if (!currentSession || currentSession.id !== sessionId) return;
+      if (results[0].error) throw results[0].error;
+      if (results[1].error) throw results[1].error;
+      var caseData = results[0].data;
+      var draftData = results[1].data;
+      if (caseData && (!caseData.plan || !Array.isArray(caseData.plan.roles) ||
+          typeof caseData.revision !== "string" || typeof caseData.approved !== "boolean")) {
+        throw new Error("Invalid case response.");
+      }
+      if (draftData && (!draftData.chapter || typeof draftData.revision !== "string" ||
+          typeof draftData.chapter.title !== "string" || typeof draftData.chapter.scene !== "string" ||
+          typeof draftData.chapter.activity !== "string" || !Array.isArray(draftData.chapter.choices) ||
+          (draftData.chapter.english && (!Array.isArray(draftData.chapter.english.sentences) ||
+            !Array.isArray(draftData.chapter.english.choices))))) {
+        throw new Error("Invalid chapter review response.");
+      }
+      mysteryCase = caseData;
+      mysteryDraft = draftData;
+      mysteryError = caseData && caseData.stale ? (caseData.approved ?
+        "The approved case no longer matches this adventure. Start a new adventure." :
+        "The adventure changed. Generate and review a new case.") : "";
+      if (!draftData && mysteryImageRevision) clearMysteryImage();
+      if (draftData && mysteryImageRevision !== draftData.revision) loadMysteryImage();
+    } catch (error) {
+      if (currentSession && currentSession.id === sessionId) {
+        mysteryError = "Couldn't load the private review: " + (error.message || "Connection failed.");
+      }
+    } finally {
+      if (currentSession && currentSession.id === sessionId) {
+        mysteryLoading = false;
+        renderMysteryReview();
+      }
+    }
+  }
+
+  async function generateMysteryCase() {
+    if (!currentSession || mysteryBusy) return;
+    var sessionId = currentSession.id;
+    mysteryBusy = true;
+    mysteryError = "Creating the private case...";
+    renderMysteryReview();
+    var failure = "";
+    try {
+      var result = await client.functions.invoke("story-ai", { body: {
+        action: "prepare_mystery", session_id: sessionId, player_villain: $("mystery-player-villain").value === "yes"
+      } });
+      if (result.error) throw new Error(await window.StoryBridge.edgeErrorMessage(result.error));
+      if (!result.data || typeof result.data.revision !== "string") throw new Error("Invalid case confirmation.");
+      mysteryError = "";
+    } catch (error) {
+      failure = "Couldn't prepare the case: " + (error.message || "Connection failed.");
+    } finally {
+      if (currentSession && currentSession.id === sessionId) {
+        mysteryBusy = false;
+        await refreshMysteryReview(sessionId);
+        if (failure) { mysteryError = failure; renderMysteryReview(); }
+      }
+    }
+  }
+
+  async function approveMysteryCase() {
+    if (!currentSession || !mysteryCase || mysteryBusy || mysteryError) return;
+    var sessionId = currentSession.id;
+    mysteryBusy = true;
+    renderMysteryReview();
+    var failure = "";
+    try {
+      var result = await client.rpc("host_approve_story_mystery_case", {
+        p_session_id: sessionId, p_revision: mysteryCase.revision
+      });
+      if (result.error) throw result.error;
+      if (result.data !== true) throw new Error("Invalid approval confirmation.");
+      mysteryError = "";
+    } catch (error) {
+      failure = "Couldn't approve the case: " + (error.message || "Connection failed.");
+    } finally {
+      if (currentSession && currentSession.id === sessionId) {
+        mysteryBusy = false;
+        await refreshMysteryReview(sessionId);
+        if (failure) { mysteryError = failure; renderMysteryReview(); }
+      }
+    }
+  }
+
+  async function generateMysteryOpening() {
+    if (!currentSession || !mysteryCase || !mysteryCase.approved || mysteryBusy) return;
+    var sessionId = currentSession.id;
+    mysteryBusy = true;
+    mysteryError = "Creating the opening chapter and illustration...";
+    renderMysteryReview();
+    var failure = "";
+    try {
+      var result = await client.functions.invoke("story-ai", {
+        body: { action: "prepare_mystery_opening", session_id: sessionId }
+      });
+      if (result.error) throw new Error(await window.StoryBridge.edgeErrorMessage(result.error));
+      if (!result.data || typeof result.data.revision !== "string") throw new Error("Invalid opening confirmation.");
+      mysteryError = "";
+      await pollSession();
+    } catch (error) {
+      failure = "Couldn't prepare the opening: " + (error.message || "Connection failed.");
+    } finally {
+      if (currentSession && currentSession.id === sessionId) {
+        mysteryBusy = false;
+        await refreshMysteryReview(sessionId);
+        if (failure) { mysteryError = failure; renderMysteryReview(); }
+      }
+    }
+  }
+
+  async function decideMysteryDraft(approve) {
+    if (!currentSession || !mysteryDraft || mysteryBusy ||
+        (approve && (mysteryError || !mysteryImageReady))) return;
+    var sessionId = currentSession.id;
+    mysteryBusy = true;
+    renderMysteryReview();
+    var failure = "";
+    try {
+      var result = await client.rpc("host_decide_story_mystery_draft", {
+        p_session_id: sessionId, p_revision: mysteryDraft.revision, p_approve: approve
+      });
+      if (result.error) throw result.error;
+      if (!result.data || result.data.mystery_review_pending !== false) throw new Error("Invalid review confirmation.");
+      mysteryError = "";
+      if (!await pollSession()) throw new Error("The decision was saved, but the latest adventure couldn't be refreshed.");
+      setMessage("studio-message", approve ? "The reviewed chapter is published." : "The chapter was rejected. Generate a replacement.", true);
+    } catch (error) {
+      failure = "Couldn't confirm the chapter decision: " + (error.message || "Connection failed.");
+    } finally {
+      if (currentSession && currentSession.id === sessionId) {
+        mysteryBusy = false;
+        await refreshMysteryReview(sessionId);
+        if (failure) { mysteryError = failure; renderMysteryReview(); }
+      }
+    }
+  }
 
   function charactersReady() {
     return Boolean(currentSession && !readinessError &&
@@ -819,7 +1106,10 @@
     var count = window.StoryBridge.chapterCount(story);
     var index = Math.max(0, Math.min(count - 1, Number(story.chapter) || 0));
     var scene = window.StoryBridge.sceneForChapter(story, index);
-    var awaitingCharacters = Boolean(story.character_setup && !story.generated_story && !story.ended);
+    var awaitingCharacters = Boolean((story.character_setup || story.mystery_mode) && !story.generated_story && !story.ended);
+    $("preview-waiting").textContent = story.mystery_mode ?
+      "The opening will appear after the Story Master approves the mystery chapter." :
+      "Players are creating their characters. The shared story will appear here after the opening is created.";
     $("preview-waiting").classList.toggle("hidden", !awaitingCharacters);
     $("preview-storybook").classList.toggle("hidden", awaitingCharacters);
     $("preview-storybook").classList.toggle("adult-audience", story.audience === "adult");
@@ -1158,10 +1448,14 @@
       currentSession.paused ? (currentSession.started ? "Resume timer" : "Start timer") :
       "Pause timer";
     $("toggle-timer").disabled = Boolean(currentSession.ended || currentSession.remaining_seconds <= 0 || timerAtZeroSync || imageResumeBusy ||
-      waitingForReady || (currentSession.character_setup && !currentSession.generated_story));
+      waitingForReady || (currentSession.character_setup && !currentSession.generated_story) ||
+      (currentSession.mystery_mode && (!currentSession.generated_story || currentSession.chapter_generation_id)) ||
+      currentSession.mystery_review_pending);
     $("start-early").classList.toggle("hidden", !waitingForReady || currentSession.ended);
     $("start-early").disabled = Boolean(endingSession || timerAtZeroSync ||
-      (currentSession.character_setup && !currentSession.generated_story));
+      (currentSession.character_setup && !currentSession.generated_story) ||
+      (currentSession.mystery_mode && (!currentSession.generated_story || currentSession.chapter_generation_id)) ||
+      currentSession.mystery_review_pending);
   }
 
   var activitySessionId = "";
@@ -1363,6 +1657,20 @@
       updateDifficultyGuide();
     }
     currentSession = story;
+    if (story.mystery_mode && mysterySession !== story.id) {
+      if (mysterySession) clearMysteryReview();
+      mysterySession = story.id;
+      mysteryCase = null;
+      mysteryDraft = null;
+      mysteryError = "";
+      mysteryLoading = false;
+      mysteryBusy = false;
+      if (!story.ended) refreshMysteryReview(story.id);
+    } else if (!story.mystery_mode && mysterySession) {
+      clearMysteryReview();
+    }
+    if (story.ended && mysterySession) clearMysteryReview();
+    renderMysteryReview();
     $("preview-generation-overlay").classList.toggle("hidden", !window.StoryBridge.chapterGenerating(story));
     renderStoryTwist();
     renderCharacterReview();
@@ -1379,12 +1687,21 @@
     $("studio").classList.add("session-active");
     $("update-session").disabled = false;
     $("create-session").textContent = "✦  Create another adventure";
-    renderParticipantLinks(story.id);
+    var waitingForMysteryOpening = Boolean(story.mystery_mode && !story.generated_story);
+    $("participant-invitations").classList.toggle("hidden", waitingForMysteryOpening);
+    if (!waitingForMysteryOpening) renderParticipantLinks(story.id);
+    else {
+      $("participant-links").replaceChildren();
+      delete $("participant-links").dataset.sessionId;
+    }
     var turnLabel = Number(story.participant_count) > 1 && !story.ended &&
       Number(story.chapter) < window.StoryBridge.chapterCount(story) - 1 ?
       " · " + participantNameForSlot(window.StoryBridge.activeTurnSlot(story)) + "'s turn" : "";
     $("session-status").textContent = (story.ended ?
       (story.ended_by_parent ? "Ended by Story Master" : "Adventure complete") :
+      story.mystery_review_pending ? "Waiting for Story Master review" :
+      story.mystery_mode && window.StoryBridge.chapterGenerating(story) ? "Preparing the next mystery chapter" :
+      story.mystery_mode && !story.generated_story ? "Preparing the mystery" :
       story.character_setup && !story.generated_story ? "Waiting for characters" :
       story.remaining_seconds <= 0 ? "Waiting for players to finish" :
       story.image_safety_paused ? "Paused: picture blocked by safety check" :
@@ -1397,8 +1714,9 @@
       story.paused ? (story.started ? "Resume timer" : "Start timer") :
       "Pause timer";
     $("toggle-timer").disabled = Boolean(story.ended || story.remaining_seconds <= 0 || timerAtZeroSync || imageResumeBusy ||
-      (story.character_setup && !story.generated_story));
-    $("update-session").disabled = Boolean(story.ended_by_parent || (story.character_setup && !story.generated_story));
+      (story.character_setup && !story.generated_story) || (story.mystery_mode && !story.generated_story) ||
+      story.mystery_review_pending || (story.mystery_mode && story.chapter_generation_id));
+    $("update-session").disabled = Boolean(story.mystery_mode || story.ended_by_parent || (story.character_setup && !story.generated_story));
     $("unlock-choice").textContent = story.choice_override ? "Choice Unlocked" : "Unlock Next Choice";
     $("unlock-choice").title = story.started ?
       "Unlock the timer early; any chapter challenge must still be solved." :
@@ -1603,6 +1921,9 @@
     showSession(currentSession);
     if (timerModeChanged || sessionEnded || challengeHoldChanged) tickLocalTimer();
     await refreshParticipantReadiness(sessionId);
+    if (currentSession && currentSession.id === sessionId && currentSession.mystery_mode) {
+      await refreshMysteryReview(sessionId);
+    }
     return true;
   }
 
@@ -1697,6 +2018,15 @@
       }
       return;
     }
+    if (result.data && result.data.review_pending === true && currentSession.mystery_mode) {
+      choiceBusy = false;
+      if (!await pollSession()) {
+        setMessage("studio-message", "The chapter may be awaiting review, but the latest session couldn't be loaded.");
+        return;
+      }
+      setMessage("studio-message", "The next chapter is ready for your private review.", true);
+      return;
+    }
     currentSession = result.data;
     choiceBusy = false;
     showSession(currentSession);
@@ -1730,11 +2060,16 @@
     try {
       if (!await flushDiscussionNotes()) throw new Error("Save discussion notes before creating another adventure.");
       var values = storyValues();
+      var isMystery = Boolean(window.STORYBRIDGE_CONFIG && window.STORYBRIDGE_CONFIG.mysteryPreview === true &&
+        $("mystery-mode").value === "yes");
+      if (isMystery && (values.character_setup || values.teamwork_challenges)) {
+        throw new Error("Mystery preview requires player details and standard challenges, not player-created characters or teamwork number puzzles.");
+      }
       sessionId = window.StoryBridge.makeUuid();
-      setMessage("studio-message", values.character_setup ?
+      setMessage("studio-message", isMystery ? "Creating a private mystery session..." : values.character_setup ?
         "Creating private player invitations..." :
         "Creating your first story moment and illustration with AI. This may take a minute.");
-      if (!values.character_setup) generatedStory = await generateStory(values, sessionId);
+      if (!values.character_setup && !isMystery) generatedStory = await generateStory(values, sessionId);
       var participants = [];
       for (var slot = 0; slot < values.participant_count; slot += 1) {
         participants.push({
@@ -1744,7 +2079,7 @@
         });
         participants[slot].child_token_hash = await window.StoryBridge.hashToken(participants[slot].token);
       }
-      var result = await client.from("adventure_sessions").insert({
+      var sessionValues = {
         id: sessionId,
         parent_id: user.id,
         child_token_hash: participants[0].child_token_hash,
@@ -1771,7 +2106,9 @@
         paused: true,
         remaining_seconds: values.remaining_seconds,
         ended: false
-      }).select("*").single();
+      };
+      if (isMystery) sessionValues.mystery_mode = true;
+      var result = await client.from("adventure_sessions").insert(sessionValues).select("*").single();
       if (result.error) throw result.error;
       var participantSetup = await client.rpc("parent_create_adventure_participants", {
         p_session_id: sessionId,
@@ -1807,7 +2144,8 @@
       showSession(participantSetup.data);
       loadActiveSessions();
       stopLocalTimer();
-      setMessage("studio-message", values.character_setup ?
+      setMessage("studio-message", isMystery ?
+        "Generate and approve the case and opening before inviting players." : values.character_setup ?
         "Share each player's private code so they can create a character." :
         "Your " + values.chapter_count + "-chapter adventure is ready. Share each player's private code.", true);
     } catch (error) {
@@ -1828,7 +2166,7 @@
   }
 
   async function updateAdventure() {
-    if (!currentSession || currentSession.ended_by_parent || endingSession || updatingStory ||
+    if (!currentSession || currentSession.mystery_mode || currentSession.ended_by_parent || endingSession || updatingStory ||
         (currentSession.character_setup && !currentSession.generated_story)) return;
     if (!window.confirm("Apply these changes and restart the adventure for everyone? Story progress and discussion notes will be cleared.")) return;
     setMessage("studio-message", "");
@@ -1895,6 +2233,10 @@
     if (!currentSession || currentSession.started || currentSession.ended || endingSession || timerAtZeroSync) return;
     if (currentSession.character_setup && !currentSession.generated_story) {
       setMessage("studio-message", "Wait for the characters and opening story to be ready first.");
+      return;
+    }
+    if (currentSession.mystery_mode && !currentSession.generated_story) {
+      setMessage("studio-message", "Approve the mystery opening before starting.");
       return;
     }
     var sessionId = currentSession.id;
@@ -2056,6 +2398,7 @@
     readinessError = "";
     $("participant-links").replaceChildren();
     delete $("participant-links").dataset.sessionId;
+    if (mysterySession) clearMysteryReview();
     currentSession = null;
     discussionSaveNotice = "";
     $("discussion-notes").classList.add("hidden");
@@ -2633,6 +2976,7 @@
         user = session ? session.user : null;
         setAuthenticated(Boolean(user));
         if (!user) {
+          if (mysterySession) clearMysteryReview();
           currentSession = null;
           childToken = "";
           playersConfirmed = false;
@@ -2693,8 +3037,10 @@
   });
   $("new-session").addEventListener("click", startNewSession);
   $("return-modes").addEventListener("click", returnToModes);
+  var updateConceptCount = window.StoryBridge.bindCharacterCounter($("concept"), $("concept-count"));
   $("reset-fields").addEventListener("click", function () {
     $("concept").value = "";
+    updateConceptCount();
     if (!currentSession) {
       participantValues = [];
       playersConfirmed = false;
@@ -2713,6 +3059,15 @@
   $("discussion-note").addEventListener("input", queueDiscussionNote);
   $("complete-discussion").addEventListener("click", completeDiscussion);
   $("retry-discussion-note").addEventListener("click", flushDiscussionNotes);
+  $("mystery-generate-case").addEventListener("click", generateMysteryCase);
+  $("mystery-approve-case").addEventListener("click", approveMysteryCase);
+  $("mystery-generate-opening").addEventListener("click", generateMysteryOpening);
+  $("mystery-retry-image").addEventListener("click", loadMysteryImage);
+  $("mystery-approve-draft").addEventListener("click", function () { decideMysteryDraft(true); });
+  $("mystery-reject-draft").addEventListener("click", function () { decideMysteryDraft(false); });
+  if (window.STORYBRIDGE_CONFIG && window.STORYBRIDGE_CONFIG.mysteryPreview === true) {
+    $("mystery-mode-field").classList.remove("hidden");
+  }
   window.StoryBridge.watchSessionActivity(sendHeartbeat, function (error) {
     console.error("Could not record adventure activity", error);
     setMessage("studio-message", "Couldn't record adventure activity: " + error.message);

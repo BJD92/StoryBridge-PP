@@ -25,13 +25,36 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
     "characters","cleanup-sessions","scheduled-cleanup","game-multiplayer","game-setup-upgrade","game-single-active-upgrade",
     "game-long-board-upgrade","game-themed-pieces-upgrade","game-characters-upgrade","game-fixed-tokens-upgrade",
     "game-card-reveal-upgrade","game-code-expiry-upgrade","session-lifecycle-upgrade","draw-mode","draw-mode"]) {
-    await db.exec(fs.readFileSync(path.join(__dirname,"..","supabase",name+".sql"),"utf8"));
+    let sql=fs.readFileSync(path.join(__dirname,"..","supabase",name+".sql"),"utf8");
+    if(name==="schema"||name==="draw-mode")sql=sql.replace(/between 1 and 4000/g,"between 1 and 400");
+    await db.exec(sql);
   }
-  const owner=crypto.randomUUID(),other=crypto.randomUUID();
-  await db.query("insert into auth.users(id) values($1),($2)",[owner,other]);
+  const owner=crypto.randomUUID(),other=crypto.randomUUID(),limitOwner=crypto.randomUUID();
+  await db.query("insert into auth.users(id) values($1),($2),($3)",[owner,other,limitOwner]);
   const token=()=>crypto.randomBytes(32).toString("hex"),hash=x=>crypto.createHash("sha256").update(x).digest("hex");
   async function identity(role,user){await db.exec("reset role");await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user||""]);await db.exec(`set role ${role}`);}
   async function one(sql,args=[]){return (await db.query(sql,args)).rows[0];}
+  const idea="x".repeat(4000),storyIdForLimit=crypto.randomUUID(),drawIdForLimit=crypto.randomUUID();
+  const limitPlayers=[0,1].map(i=>({name:`Limit ${i}`,host:i===0,token_hash:hash(token())}));
+  const storyInsert=`insert into public.adventure_sessions(id,parent_id,child_token_hash,hero,concept,tone)
+    values($1,$2,$3,'River',$4,'wonder')`;
+  await assert.rejects(one(storyInsert,[storyIdForLimit,limitOwner,hash(token()),idea]),/check constraint/);
+  await identity("authenticated",limitOwner);
+  await assert.rejects(one("select public.draw_create($1,$2,'children',4,$3::jsonb)",
+    [drawIdForLimit,idea,JSON.stringify(limitPlayers)]),/Invalid drawing setup/);
+  await db.exec("reset role");
+  const upgrade=fs.readFileSync(path.join(__dirname,"..","supabase","personal-idea-length-upgrade.sql"),"utf8");
+  await db.exec(upgrade);await db.exec(upgrade);
+  await one(storyInsert,[storyIdForLimit,limitOwner,hash(token()),idea]);
+  await assert.rejects(one(storyInsert,[crypto.randomUUID(),limitOwner,hash(token()),idea+"x"]),/check constraint/);
+  await identity("authenticated",limitOwner);
+  await assert.rejects(one("select public.draw_create($1,$2,'children',4,$3::jsonb)",
+    [crypto.randomUUID(),idea+"x",JSON.stringify(limitPlayers)]),/Invalid drawing setup/);
+  await one("select public.draw_create($1,$2,'children',4,$3::jsonb)",[drawIdForLimit,idea,JSON.stringify(limitPlayers)]);
+  await assert.rejects(one("select public.draw_begin_generation($1,$2,$3)",[drawIdForLimit,limitOwner,idea]),/permission denied/);
+  await identity("service_role");
+  await assert.rejects(one("select public.draw_begin_generation($1,$2,$3)",[drawIdForLimit,limitOwner,idea+"x"]),/Invalid drawing idea/);
+  await one("select public.draw_begin_generation($1,$2,$3)",[drawIdForLimit,limitOwner,idea]);
   async function create(user=owner){
     const id=crypto.randomUUID(),tokens=[token(),token()];
     await identity("authenticated",user);

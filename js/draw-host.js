@@ -25,6 +25,7 @@
     $("draw-theme").value = id;
     $("draw-concept").readOnly = false;
     if (id !== "custom") $("draw-concept").value = drawOptions.drawingIdea("", id);
+    updateConceptCount();
   }
   function updateIdeaTheme() {
     var id = $("draw-theme").value;
@@ -53,6 +54,7 @@
       $("draw-concept").value = drawOptions.sceneIdea($("draw-concept").value, Object.assign({}, settings, { mood: "" }));
       $("draw-theme").value = "custom";
     }
+    updateConceptCount();
     $("draw-complexity").value = settings.complexity; $("draw-mood").value = settings.mood;
     if (settings.paletteId === "custom") customColours = settings.colours.slice();
     if (settings.colours.length) $("draw-colour-count").value = settings.colours.length;
@@ -415,7 +417,7 @@
         count: Number($("draw-colour-count").value), players: Array.from($("draw-player-fields").querySelectorAll('input[type="text"]')).map(function (input, slot) {
           return { slot: slot, name: input.value.trim(), token: window.StoryBridge.makeToken(), host: slot === 0 && $("draw-host-playing").checked };
         }) };
-      if (!draft.concept || draft.concept.length > 400 || !Number.isInteger(draft.count) || draft.count < 4 || draft.count > 30 ||
+      if (!draft.concept || draft.concept.length > 4000 || !Number.isInteger(draft.count) || draft.count < 4 || draft.count > 30 ||
           draft.players.some(function (player) { return !player.name || player.name.length > 32; }) ||
           new Set(draft.players.map(function (player) { return player.name.toLowerCase(); })).size !== draft.players.length) {
         throw new Error("Enter a picture idea, 4-30 colours and different names for every player.");
@@ -434,6 +436,7 @@
     $("draw-recover").classList.add("hidden"); $("draw-discard-draft").classList.add("hidden"); await list();
     message("Pending creation details discarded.");
   }); });
+  var updateConceptCount = window.StoryBridge.bindCharacterCounter($("draw-concept"), $("draw-concept-count"));
   $("draw-player-count").addEventListener("change", playerFields);
   $("draw-theme").addEventListener("change", function () { selectTheme($("draw-theme").value); });
   $("draw-concept").addEventListener("input", updateIdeaTheme);
@@ -497,7 +500,7 @@
   }); });
   async function init() {
     document.body.classList.toggle("draw-embedded-studio", embedded);
-    drawOptions = await import("./draw-settings.mjs?v=draw-grid1");
+    drawOptions = await import("./draw-settings.mjs?v=idea-limit4000");
     customColours = drawOptions.presetColours("nature", Number($("draw-colour-count").value));
     renderColourGrid();
     drawOptions.palettePresets.forEach(function (palette) {

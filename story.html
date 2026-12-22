@@ -7,19 +7,19 @@
   <meta name="referrer" content="no-referrer">
   <title>StoryBridge Play - Player Adventure</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=story-generation1">
+  <link rel="stylesheet" href="styles.css?v=mystery-release1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=chat-preview2"></script>
-  <script src="js/common.js?v=story-generation1" defer></script>
+  <script src="js/config.js?v=mystery-release1"></script>
+  <script src="js/common.js?v=mystery-release1" defer></script>
   <script src="js/game-board.js?v=stepped-trails1" defer></script>
   <script src="js/game-character-catalogue.js?v=game-feedback1" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=preview9" defer></script>
-  <script src="js/story.js?v=chat-preview1" defer></script>
+  <script src="js/story.js?v=mystery-release1" defer></script>
 </head>
 <body class="child-body dark-theme">
   <header class="topbar child-topbar">
@@ -135,6 +135,20 @@
             <button type="button" class="button button-start" id="child-start">✨ &nbsp;Start the Adventure&nbsp; ✨</button>
             <span class="start-note" id="start-note">The timer begins when you tap</span>
           </section>
+          <section class="activity-card hidden" id="mystery-player" aria-labelledby="mystery-player-title">
+            <h2 id="mystery-player-title">Your mystery character</h2>
+            <p id="mystery-player-status" role="status" aria-live="polite"></p>
+            <div id="mystery-player-roles"></div>
+            <details id="mystery-player-private" class="hidden">
+              <summary>Your private information</summary>
+              <p>Only you and the Story Master can see this. You choose whether to share it.</p>
+              <p><strong>Secret: </strong><span id="mystery-player-secret"></span></p>
+              <p><strong>Clue: </strong><span id="mystery-player-clue"></span></p>
+              <p id="mystery-player-villain"></p>
+            </details>
+            <button type="button" class="button button-outline hidden" id="mystery-player-retry">Retry my character</button>
+          </section>
+          <p id="mystery-player-waiting" class="choice-guidance hidden" role="status" aria-live="polite"></p>
           <div id="active-story-content" class="hidden">
             <p class="play-flow">Most chapters: read or listen → talk together → try any challenge → choose or roll when it is your turn.</p>
             <div class="dice-result hidden" id="dice-result" role="status"></div>

@@ -32,6 +32,8 @@ html::-webkit-scrollbar { display: block; width: 10px; }
 html::-webkit-scrollbar-thumb { background: #8a86b8; border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
 body { margin: 0; min-width: 0; min-height: calc(100vh / var(--site-scale, 1)); min-height: calc(100dvh / var(--site-scale, 1)); overflow-x: hidden; background: #f5f2eb; color: var(--ink); }
 body:not(.landing) { display: flex; flex-direction: column; }
+.mystery-review-image { display: block; width: 100%; max-height: 340px; object-fit: contain; border-radius: 12px; }
+.mystery-review-image.hidden { display: none; }
 h1, h2, h3, h4, h5, h6, b, strong { font-weight: 600; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.4; }
 a { color: inherit; text-decoration: none; }
@@ -110,6 +112,7 @@ textarea { min-height: 105px; resize: vertical; line-height: 1.5; }
 #auth-form input { margin-bottom: 16px; }
 .auth-switch { margin-top: 12px; }
 .tiny-note { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 16px 0 0; }
+.character-count { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 4px 0 0; text-align: right; }
 .tiny-note a { color: inherit; text-decoration: underline; }
 .signup-terms-dialog { width: min(850px, calc(100% - 24px)); max-width: none; max-height: calc(calc(100vh / var(--site-scale, 1)) - 24px); max-height: calc(calc(100dvh / var(--site-scale, 1)) - 24px); padding: clamp(16px, calc(3vw / var(--site-scale, 1)), 26px); overflow: hidden; border: 1px solid #8277b7; border-radius: 18px; background: #201b38; color: #f5f0ff; }
 .signup-terms-dialog:not([open]) { display: none; }

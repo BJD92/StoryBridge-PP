@@ -411,36 +411,32 @@
     return loading;
   }
 
+  function blockPlayerConnection() {
+    blocked = true;
+    connected = false;
+    hideDice();
+    playback.reset();
+    notices.reset();
+    effects.reset();
+    if ($("game-advance-confirm").open) $("game-advance-confirm").close();
+    if ($("game-item-confirm").open) $("game-item-confirm").close();
+    characterArt.reset();
+  }
+
   async function refreshSnapshot() {
     try {
       var result = await client.rpc("game_player_snapshot", { p_token: token, p_connection: connection });
       if (result.error) {
         var message = result.error.message || "";
         if (/Player link already in use|Player connection released/i.test(message)) {
-          blocked = true;
-          connected = false;
-          hideDice();
-          playback.reset();
-          notices.reset();
-          effects.reset();
-          if ($("game-advance-confirm").open) $("game-advance-confirm").close();
-          if ($("game-item-confirm").open) $("game-item-confirm").close();
-          characterArt.reset();
+          blockPlayerConnection();
           if (current) updateControls();
           $("game-retry").classList.remove("hidden");
           status("This player is already connected or was released. Ask the Game Master for help, or retry after the other device disconnects.");
           return;
         }
         if (/Game has ended|Game link not found|Game is saved and closed/i.test(message)) {
-          blocked = true;
-          connected = false;
-          hideDice();
-          playback.reset();
-          notices.reset();
-          effects.reset();
-          if ($("game-advance-confirm").open) $("game-advance-confirm").close();
-          if ($("game-item-confirm").open) $("game-item-confirm").close();
-          characterArt.reset();
+          blockPlayerConnection();
           $("game-content").classList.add("hidden");
           $("game-own-player").classList.add("hidden");
           $("game-join").classList.remove("hidden");

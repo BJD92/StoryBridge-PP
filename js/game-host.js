@@ -793,9 +793,9 @@
   async function prepare() {
     if (!current || current.state.phase !== "setup") throw new Error("Select an unstarted game first.");
     var concept = $("game-concept").value.trim();
-    if (!concept || concept.length > 400) {
+    if (!concept || concept.length > 4000) {
       $("game-settings").open = true;
-      throw new Error("Enter a story concept of up to 400 characters.");
+      throw new Error("Enter a story concept of up to 4,000 characters.");
     }
     message("Preparing the map and cards. This can take a while...");
     var id = current.id;
@@ -844,7 +844,7 @@
       var size = Number($("game-size").value);
       var audience = $("game-audience").value;
       var difficulty = $("game-difficulty").value;
-      if (!concept || concept.length > 400) throw new Error("Enter a story concept of up to 400 characters.");
+      if (!concept || concept.length > 4000) throw new Error("Enter a story concept of up to 4,000 characters.");
       if (!["easy", "medium", "hard"].includes(difficulty)) throw new Error("Choose a valid challenge difficulty.");
       var stones = specialStones(size, Number($("game-card-count").value), Number($("game-challenge-count").value));
       if (readDraft()) throw new Error("Recover or discard the previous creation first.");
@@ -1167,6 +1167,7 @@
     } finally { setBusy(false); }
   }
   $("game-return-modes").addEventListener("click", returnToModes);
+  var updateConceptCount = window.StoryBridge.bindCharacterCounter($("game-concept"), $("game-concept-count"));
   $("game-confirm").addEventListener("keydown", function (event) {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -1176,6 +1177,7 @@
   $("game-reset-fields").addEventListener("click", function () {
     if (busy) return;
     $("game-concept").value = "";
+    updateConceptCount();
     if (!current) {
       playerValues.forEach(function (player) { player.name = ""; });
       renderPlayerFields();

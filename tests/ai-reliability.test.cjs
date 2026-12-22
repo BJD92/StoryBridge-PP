@@ -26,7 +26,7 @@ function service(responses) {
     crypto: {subtle: webcrypto.subtle, randomUUID: () => "11111111-1111-4111-8111-111111111111"},
     console: {error() {}, warn() {}, info() {}},
     fetch: async (...args) => {
-      if (/\/rpc\/(?:claim|release)_story_generation$/.test(String(args[0]))) {
+      if (/\/rpc\/(?:(?:claim|release)_story_generation|(?:claim|release)_story_mystery_chapter)$/.test(String(args[0]))) {
         generationCalls.push(args);
         const response = context.generationResponses && context.generationResponses.shift();
         if (response instanceof Error) throw response;
@@ -70,6 +70,231 @@ function description(text) {
   return completion(JSON.stringify({description: text}));
 }
 
+function mysteryFixture(count = 2, villain = true, longFields = false) {
+  const participants = Array.from({length: count}, (_, slot) => ({slot, name: `Player ${slot + 1}`}));
+  const snapshot = {concept: "A mystery on a train", audience: "children", difficulty: "medium",
+    story_language: "fr", tone: "mystery", chapter_count: 10, character_setup: false,
+    participant_count: count, participants};
+  const plan = {
+    title: "Le mystère", premise: "Un objet a disparu.", solution: "La vérité est dans les indices.",
+    roles: participants.map(({slot}) => ({slot, role: `Role ${slot}`,
+      secret: `Secret ${slot} ` + (longFields ? "s".repeat(900) : "personnel"),
+      clue: `Clue ${slot} ` + (longFields ? "c".repeat(900) : "important"),
+      is_villain: villain && slot === count - 1})).reverse(),
+  };
+  return {snapshot, plan};
+}
+
+function enableMystery(mock, snapshot) {
+  const env = mock.context.Deno.env.get;
+  mock.context.Deno.env.get = key => key === "STORY_MYSTERY_DEV_ENABLED" ? "true" : env(key);
+  mock.context.mysterySnapshot = snapshot;
+  mock.context.mysteryCalls = [];
+  vm.runInNewContext(`
+    requireParent = async () => "parent-id";
+    screenContent = async () => {};
+    reviewMysteryCase = async () => [];
+    serviceRpc = async (name, args) => {
+      mysteryCalls.push({name, args});
+      if (name === "claim_story_mystery_generation") return mysterySnapshot;
+      if (name === "stage_story_mystery_case") {
+        if (globalThis.mysteryStageFailure) throw new Error("unavailable");
+        return "22222222-2222-4222-8222-222222222222";
+      }
+      if (name === "release_story_mystery_generation") return true;
+      throw new Error("Unexpected RPC");
+    };
+  `, mock.context);
+}
+
+function mysteryRequest(playerVillain = true) {
+  return new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify({action: "prepare_mystery",
+      session_id: "11111111-1111-4111-8111-111111111111", player_villain: playerVillain}),
+  });
+}
+
+test("mystery generation is disabled unless explicitly enabled for development", async () => {
+  const mock = service([]);
+  const result = await mock.handler()(mysteryRequest());
+  assert.equal(result.status, 404);
+  assert.equal(mock.calls.length, 0);
+});
+
+test("mystery AI creates a bounded case in player-slot order and screens every private field", async () => {
+  const {snapshot, plan} = mysteryFixture(8, true, true);
+  const mock = service([moderation(), completion(JSON.stringify(plan)), moderation(), moderation(), moderation()]);
+  enableMystery(mock, snapshot);
+  const result = await mock.handler()(mysteryRequest());
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), {revision: "22222222-2222-4222-8222-222222222222"});
+  const generated = mock.calls.find(call => String(call[0]).endsWith("/chat/completions"));
+  const prompt = JSON.parse(generated[1].body).messages[1].content;
+  assert.match(prompt, /French/);
+  assert.match(prompt, /A mystery on a train/);
+  assert.match(prompt, /Exactly one player character is secretly responsible/);
+  const safetyCalls = mock.calls.filter(call => String(call[0]).endsWith("/moderations"));
+  assert.ok(safetyCalls.length >= 3);
+  const checked = safetyCalls.map(call => JSON.parse(call[1].body).input);
+  assert.ok(checked.every(text => text.length <= 8000));
+  for (const role of plan.roles) {
+    assert.ok(checked.some(text => text.includes(role.secret)));
+    assert.ok(checked.some(text => text.includes(role.clue)));
+  }
+  const staged = mock.context.mysteryCalls.find(call => call.name === "stage_story_mystery_case").args.p_plan;
+  assert.deepEqual(Array.from(staged.roles, role => role.role), snapshot.participants.map(({slot}) => `Role ${slot}`));
+  assert.equal(staged.roles.filter(role => role.is_villain).length, 1);
+  assert.equal(staged.roles[7].is_villain, true);
+  assert.equal("slot" in staged.roles[0], false);
+  assert.equal(mock.context.mysteryCalls.some(call => call.name === "release_story_mystery_generation"), false);
+});
+
+test("mystery generation supports a case without a player villain", async () => {
+  const {snapshot, plan} = mysteryFixture(2, false);
+  const mock = service([moderation(), completion(JSON.stringify(plan)), moderation()]);
+  enableMystery(mock, snapshot);
+  const result = await mock.handler()(mysteryRequest(false));
+  assert.equal(result.status, 200);
+  const prompt = JSON.parse(mock.calls[1][1].body).messages[1].content;
+  assert.match(prompt, /No player character is the culprit/);
+  assert.equal(mock.context.mysteryCalls[0].args.p_player_villain, false);
+  assert.equal(mock.context.mysteryCalls[1].args.p_plan.roles.some(role => role.is_villain), false);
+});
+
+test("mystery generation rejects invalid player assignments without saving", async () => {
+  const {snapshot, plan} = mysteryFixture();
+  plan.roles[0].slot = plan.roles[1].slot;
+  const mock = service([moderation(), completion(JSON.stringify(plan)), completion(JSON.stringify(plan))]);
+  enableMystery(mock, snapshot);
+  const result = await mock.handler()(mysteryRequest());
+  assert.equal(result.status, 502);
+  assert.equal(mock.context.mysteryCalls.some(call => call.name === "stage_story_mystery_case"), false);
+  assert.equal(mock.context.mysteryCalls.at(-1).name, "release_story_mystery_generation");
+});
+
+test("mystery generation gives the AI actionable feedback when it retries invalid slots", async () => {
+  const {snapshot, plan} = mysteryFixture();
+  const invalid = structuredClone(plan);
+  invalid.roles[0].slot = invalid.roles[1].slot;
+  const mock = service([moderation(), completion(JSON.stringify(invalid)),
+    completion(JSON.stringify(plan)), moderation()]);
+  enableMystery(mock, snapshot);
+  const result = await mock.handler()(mysteryRequest());
+  assert.equal(result.status, 200);
+  const requests = mock.calls.filter(([url]) => String(url).endsWith("/chat/completions"));
+  const retryPrompt = JSON.parse(requests[1][1].body).messages[1].content;
+  assert.match(retryPrompt, /previous draft.*Use each listed numeric player slot exactly once/i);
+});
+
+test("mystery case quality failures are retried and an unapproved case is never staged", async () => {
+  const {snapshot, plan} = mysteryFixture();
+  const mock = service([moderation(), completion(JSON.stringify(plan)), completion(JSON.stringify(plan))]);
+  enableMystery(mock, snapshot);
+  vm.runInNewContext('reviewMysteryCase = async () => ["culprit", "evidence"];', mock.context);
+  const result = await mock.handler()(mysteryRequest());
+  assert.equal(result.status, 502);
+  assert.match((await result.json()).error, /culprit, evidence/);
+  assert.equal(mock.context.mysteryCalls.some(call => call.name === "stage_story_mystery_case"), false);
+  assert.equal(mock.context.mysteryCalls.at(-1).name, "release_story_mystery_generation");
+  const completions = mock.calls.filter(([url]) => String(url).endsWith("/chat/completions"));
+  assert.equal(completions.length, 2);
+  assert.match(JSON.parse(completions[1][1].body).messages[1].content, /culprit, evidence/);
+});
+
+test("mystery case review checks private details and a corrected case can be staged", async () => {
+  const {snapshot, plan} = mysteryFixture();
+  const corrected = structuredClone(plan);
+  corrected.roles[0].secret = "I caused the incident because of my motive.";
+  const mock = service([moderation(), completion(JSON.stringify(plan)),
+    completion(JSON.stringify({approved: false, issues: ["culprit"]})),
+    completion(JSON.stringify(corrected)), completion(JSON.stringify({approved: true, issues: []})), moderation()]);
+  const reviewer = vm.runInNewContext("reviewMysteryCase", mock.context);
+  enableMystery(mock, snapshot);
+  mock.context.reviewMysteryCase = reviewer;
+  assert.equal((await mock.handler()(mysteryRequest())).status, 200);
+  const calls = mock.calls.filter(([url]) => String(url).endsWith("/chat/completions"));
+  const reviewPrompt = JSON.parse(calls[1][1].body).messages[1].content;
+  assert.match(reviewPrompt, /Secret 1 personnel/);
+  assert.match(reviewPrompt, /what|how and why/i);
+  assert.match(JSON.parse(calls[2][1].body).messages[1].content, /culprit/);
+  assert.equal(mock.context.mysteryCalls.find(call => call.name === "stage_story_mystery_case")
+    .args.p_plan.roles[1].secret, corrected.roles[0].secret);
+});
+
+test("mystery quality reviewer rejects malformed verdicts and accepts known issues", async () => {
+  const mock = service([]);
+  const review = vm.runInNewContext("reviewMysteryContent", mock.context);
+  mock.context.verdict = {approved: false, issues: ["privacy"]};
+  vm.runInNewContext('generateJson = async () => verdict;', mock.context);
+  assert.deepEqual(Array.from(await review("Review", ["privacy"], "children", "test")), ["privacy"]);
+  for (const verdict of [
+    {approved: true, issues: ["privacy"]},
+    {approved: false, issues: []},
+    {approved: false, issues: ["unexpected"]},
+    {approved: false, issues: ["privacy", "privacy"]},
+    {},
+  ]) {
+    mock.context.verdict = verdict;
+    await assert.rejects(review("Review", ["privacy"], "children", "test"), /quality check returned an invalid result/);
+  }
+});
+
+test("mystery generation retries database-incompatible text without rejecting valid emoji", async () => {
+  const {snapshot, plan} = mysteryFixture();
+  const invalid = structuredClone(plan);
+  invalid.roles[0].secret = "A broken \u0000 clue";
+  plan.roles[0].secret = "A hidden lantern 🔎";
+  const mock = service([moderation(), completion(JSON.stringify(invalid)),
+    completion(JSON.stringify(plan)), moderation()]);
+  enableMystery(mock, snapshot);
+  assert.equal((await mock.handler()(mysteryRequest())).status, 200);
+  assert.equal(mock.context.mysteryCalls[1].args.p_plan.roles[1].secret, "A hidden lantern 🔎");
+});
+
+test("mystery safety checks fail closed and never stage blocked or unchecked cases", async () => {
+  const {snapshot, plan} = mysteryFixture();
+  for (const safety of [
+    Response.json({results: [{flagged: true, categories: {violence: true}}]}),
+    new Response("unavailable", {status: 503}),
+    Response.json({results: [{}]}),
+  ]) {
+    const mock = service([moderation(), completion(JSON.stringify(plan)), safety, safety.clone()]);
+    enableMystery(mock, snapshot);
+    const result = await mock.handler()(mysteryRequest());
+    assert.ok([422, 502].includes(result.status));
+    assert.equal(mock.context.mysteryCalls.some(call => call.name === "stage_story_mystery_case"), false);
+    assert.equal(mock.context.mysteryCalls.at(-1).name, "release_story_mystery_generation");
+  }
+});
+
+test("mystery safety screening checks later chunks before saving", async () => {
+  const {snapshot, plan} = mysteryFixture(8, true, true);
+  const blocked = Response.json({results: [{flagged: true, categories: {violence: true}}]});
+  const mock = service([moderation(), completion(JSON.stringify(plan)), moderation(), blocked]);
+  enableMystery(mock, snapshot);
+  const result = await mock.handler()(mysteryRequest());
+  assert.equal(result.status, 422);
+  assert.equal(mock.context.mysteryCalls.some(call => call.name === "stage_story_mystery_case"), false);
+  assert.equal(mock.context.mysteryCalls.at(-1).name, "release_story_mystery_generation");
+});
+
+test("mystery generation handles an existing lease and uncertain saves explicitly", async () => {
+  const {snapshot, plan} = mysteryFixture();
+  const busy = service([]);
+  enableMystery(busy, null);
+  assert.equal((await busy.handler()(mysteryRequest())).status, 409);
+  assert.equal(busy.context.mysteryCalls.length, 1);
+  assert.equal(busy.calls.length, 0);
+
+  const uncertain = service([moderation(), completion(JSON.stringify(plan)), moderation()]);
+  enableMystery(uncertain, snapshot);
+  uncertain.context.mysteryStageFailure = true;
+  const result = await uncertain.handler()(mysteryRequest());
+  assert.equal(result.status, 502);
+  assert.match((await result.json()).error, /may have been saved/);
+  assert.equal(uncertain.context.mysteryCalls.at(-1).name, "release_story_mystery_generation");
+});
+
 test("AI timing logs contain only request diagnostics, not prompts or credentials", async () => {
   const mock = service([new Response("ok", {status: 200})]);
   const logs = [];
@@ -80,6 +305,29 @@ test("AI timing logs contain only request diagnostics, not prompts or credential
   assert.equal(logs[0][1].status, 200);
   assert.equal(typeof logs[0][1].duration_ms, "number");
   assert.doesNotMatch(JSON.stringify(logs), /private story|key/);
+});
+
+test("Story ideas accept 4,000 characters and send the entire idea to moderation", async () => {
+  const concept = "x".repeat(3999) + "z";
+  const participantNames = ["River", ...Array.from({length: 9}, (_, index) => `Player${index}`.padEnd(24, "x"))];
+  const body = {
+    action: "create", hero: "River", hero_gender: "girl", concept, audience: "children",
+    participant_names: participantNames, tone: "wonder", chapter_count: 6,
+    session_id: "11111111-1111-4111-8111-111111111111",
+  };
+  const mock = service([Response.json(true), moderation(), moderation()]);
+  mock.context.chapterValue = {title: "Forest", scene: "A path", activity: "", choices: ["Left", "Right"]};
+  vm.runInNewContext(`requireParent = async () => "parent-id";
+    generateNextChapter = async () => chapterValue;
+    generateChapterImages = async story => story;`, mock.context);
+  const request = value => new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify({...body, concept: value}),
+  });
+  assert.equal((await mock.handler()(request(concept))).status, 200);
+  const sent = JSON.parse(mock.calls.find(call => String(call[0]).endsWith("/moderations"))[1].body).input;
+  assert.equal(sent, "Story concept: " + concept + "\nPlayers: " + participantNames.join(", "));
+  assert.equal((await mock.handler()(request(concept + "z"))).status, 400);
+  assert.equal(mock.calls.length, 3);
 });
 
 test("Story create checks authoritative eligibility before any moderation or generation request", async () => {
@@ -983,10 +1231,173 @@ function prepareImageAdvance(mock) {
     generateNextChapter = async () => ({title: "Next", scene: "Alice continues.", activity: "How?", choices: ["Go", "Stay"]});
     assertNotBanned = async () => {};
     screenContent = async () => {};
+    reviewMysteryContent = async () => [];
     sha256 = async () => "a".repeat(64);
     getSupabaseConfig = () => ({url: "https://example.test", serviceKey: "test"});
   `, mock.context);
 }
+
+test("mystery continuation stages the chapter privately rather than publishing it", async () => {
+  const mock = service([Response.json("33333333-3333-4333-8333-333333333333")]);
+  prepareImageAdvance(mock);
+  mock.context.testSession.mystery_mode = true;
+  mock.context.testSession.generated_story.chapters[0].image_path =
+    "a".repeat(64) + "/22222222-2222-4222-8222-222222222222/11111111-1111-4111-8111-111111111111/chapter-0.jpg";
+  mock.context.privateCase = {revision: "44444444-4444-4444-8444-444444444444",
+    plan: {title: "Missing key", premise: "A key is missing.", solution: "A private solution",
+      roles: [{role: "Investigator", secret: "Alice's private secret", clue: "Alice's private clue", is_villain: true}]}};
+  vm.runInNewContext(`
+    serviceRpc = async () => privateCase;
+    screenMysteryFields = async fields => { globalThis.screenedFields = fields; };
+    reviewMysteryContent = async prompt => { globalThis.qualityPrompt = prompt; return []; };
+    generateNextChapter = async prompt => {
+      globalThis.mysteryPrompt = prompt;
+      return {title:"Next",scene:"Alice continues.",activity:"How?",choices:["Go","Stay"]};
+    };
+    generateChapterImage = async () => "private-image";
+  `, mock.context);
+  const result = await mock.advance("a".repeat(64), 0, null, "owner", 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {review_pending: true});
+  assert.match(mock.context.mysteryPrompt, /A private solution/);
+  assert.match(mock.context.mysteryPrompt, /Investigator/);
+  assert.doesNotMatch(mock.context.mysteryPrompt, /Alice's private secret|Alice's private clue|"is_villain"/);
+  assert.match(mock.context.qualityPrompt, /Alice's private clue/);
+  assert.match(mock.context.qualityPrompt, /"selected_choice":"Go"/);
+  assert.doesNotMatch(mock.context.qualityPrompt, /image_path|chapter-0\.jpg/);
+  assert.ok(mock.context.screenedFields.includes("Alice continues."));
+  assert.match(String(mock.generationCalls[0][0]), /claim_story_mystery_chapter$/);
+  assert.match(String(mock.generationCalls[1][0]), /release_story_mystery_chapter$/);
+  assert.match(String(mock.calls[0][0]), /stage_story_mystery_chapter$/);
+  const args = JSON.parse(mock.calls[0][1].body);
+  assert.equal(args.p_case_revision, mock.context.privateCase.revision);
+  assert.equal(args.p_generated_story.chapters[1].scene, "Alice continues.");
+});
+
+test("mystery chapters retry private leaks without sending private fields to the writer", async () => {
+  const mock = service([]);
+  const generate = vm.runInNewContext("generateReviewedMysteryChapter", mock.context);
+  mock.context.prompts = [];
+  mock.context.reviews = [];
+  vm.runInNewContext(`
+    generateNextChapter = async prompt => {
+      prompts.push(prompt);
+      return {title:"Chapter",scene:"A scene.",activity:"What next?",choices:["Go","Stay"]};
+    };
+    reviewMysteryContent = async prompt => {
+      reviews.push(prompt);
+      return reviews.length === 1 ? ["privacy"] : [];
+    };
+  `, mock.context);
+  const plan = {solution: "Private solution", roles: [{secret: "Hidden secret", clue: "Hidden clue"}]};
+  const chapter = await generate("Public guidance", plan, [{name: "Alice", gender: "girl"}],
+    "children", 2, "en", {published: [], selected_choice: "Go"}, false);
+  assert.equal(chapter.title, "Chapter");
+  assert.equal(mock.context.prompts.length, 2);
+  assert.ok(mock.context.prompts.every(prompt => !/Hidden secret|Hidden clue/.test(prompt)));
+  assert.match(mock.context.reviews[0], /Hidden secret/);
+  assert.match(mock.context.reviews[0], /selected_choice/);
+  assert.match(mock.context.prompts[1], /previous draft failed private quality review/i);
+});
+
+test("mystery chapters fail closed after two rejected drafts", async () => {
+  const mock = service([]);
+  const generate = vm.runInNewContext("generateReviewedMysteryChapter", mock.context);
+  vm.runInNewContext(`
+    generateNextChapter = async () => ({title:"Chapter",scene:"A scene.",activity:"What next?",choices:["Go","Stay"]});
+    reviewMysteryContent = async () => ["privacy"];
+  `, mock.context);
+  await assert.rejects(generate("Prompt", {}, [{name: "Alice", gender: "girl"}],
+    "children", 2, "en", {}, false), /chapter needs improvement: privacy/i);
+});
+
+test("rejected mystery continuations release the hold without creating artwork or staging a draft", async () => {
+  const mock = service([]);
+  prepareImageAdvance(mock);
+  mock.context.testSession.mystery_mode = true;
+  mock.context.privateCase = {revision: "44444444-4444-4444-8444-444444444444",
+    plan: {title: "Missing key", premise: "A key is missing.", solution: "A private solution",
+      roles: [{role: "Investigator", secret: "Hidden secret", clue: "Hidden clue", is_villain: true}]}};
+  vm.runInNewContext(`
+    serviceRpc = async () => privateCase;
+    reviewMysteryContent = async () => ["privacy"];
+    generateChapterImage = async () => { throw new Error("Artwork must not be generated"); };
+  `, mock.context);
+  await assert.rejects(mock.advance("a".repeat(64), 0, null, "owner", 0), /chapter needs improvement: privacy/i);
+  assert.equal(mock.calls.length, 0);
+  assert.match(String(mock.generationCalls.at(-1)[0]), /release_story_mystery_chapter$/);
+});
+
+test("mystery opening is generated only for an approved case and staged for review", async () => {
+  const mock = service([]);
+  prepareImageAdvance(mock);
+  mock.context.testSession.started = false;
+  mock.context.testSession.generated_story = null;
+  mock.context.testSession.difficulty = "medium";
+  mock.context.testSession.story_language = "en";
+  const env = mock.context.Deno.env.get;
+  mock.context.Deno.env.get = key => key === "STORY_MYSTERY_DEV_ENABLED" ? "true" : env(key);
+  mock.context.openingCalls = [];
+  vm.runInNewContext(`
+    requireParent = async () => "owner";
+    getSessionById = async () => ({session:testSession,participantSlot:0});
+    generateNextChapter = async prompt => { globalThis.openingPrompt = prompt;
+      return {title:"Opening",scene:"Alice arrives.",activity:"What happened?",choices:["Go","Stay"],
+        english:{title:"Translated opening",sentences:[{source:"Alice arrives.",translation:"Alice arrives."}],
+          activity:"What happened?",choices:["Go","Stay"]}}; };
+    screenMysteryFields = async fields => { globalThis.openingScreenedFields = fields; };
+    generateChapterImage = async () => "private-opening-image";
+    serviceRpc = async (name,args) => {
+      openingCalls.push({name,args});
+      if (name === "get_story_mystery_context") return {revision:"44444444-4444-4444-8444-444444444444",
+        plan:{title:"Missing key",premise:"A key is missing.",solution:"Private solution",
+          roles:[{role:"Investigator",secret:"Hidden secret",clue:"Hidden clue",is_villain:true}]}};
+      if (name === "claim_story_mystery_opening") return true;
+      if (name === "stage_story_mystery_chapter") return "33333333-3333-4333-8333-333333333333";
+      throw new Error("Unexpected RPC");
+    };
+  `, mock.context);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify({action: "prepare_mystery_opening", session_id: mock.context.testSession.id})
+  }));
+  assert.equal(result.status, 200);
+  assert.match(mock.context.openingPrompt, /Private solution/);
+  assert.match(mock.context.openingPrompt, /Investigator/);
+  assert.doesNotMatch(mock.context.openingPrompt, /Hidden secret|Hidden clue|"is_villain"/);
+  assert.ok(mock.context.openingScreenedFields.some(field => field.includes("Translated opening")));
+  const staged = mock.context.openingCalls.find(call => call.name === "stage_story_mystery_chapter").args;
+  assert.equal(staged.p_expected_chapter, -1);
+  assert.equal(staged.p_generated_story.chapters[0].title, "Opening");
+  assert.doesNotMatch(JSON.stringify(await result.json()), /Private solution|Alice arrives/);
+});
+
+test("mystery chapter context rejects missing roles rather than omitting case details", () => {
+  const mock = service([]);
+  const context = vm.runInNewContext("mysteryChapterContext", mock.context);
+  assert.throws(() => context({title: "Case", premise: "Premise", solution: "Solution", roles: []},
+    [{name: "Alice", gender: "girl"}]), /case is incomplete/i);
+});
+
+test("mystery draft artwork is available only through an owner-scoped revision lookup", async () => {
+  const sessionId = "22222222-2222-4222-8222-222222222222";
+  const revision = "33333333-3333-4333-8333-333333333333";
+  const imagePath = createHash("sha256").update("owner").digest("hex") + "/" + sessionId +
+    "/11111111-1111-4111-8111-111111111111/chapter-1.jpg";
+  const mock = service([new Response("jpeg")]);
+  mock.context.privateImage = imagePath;
+  vm.runInNewContext(`requireParent = async () => "owner";
+    serviceRpc = async (_name,args) => { globalThis.imageLookup = args; return privateImage; };`, mock.context);
+  const request = () => new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify({action: "mystery_review_image", session_id: sessionId, revision})
+  });
+  const result = await mock.handler()(request());
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("cache-control"), "no-store");
+  assert.equal(mock.context.imageLookup.p_parent_id, "owner");
+  assert.equal(mock.context.imageLookup.p_revision, revision);
+  mock.context.privateImage = null;
+  assert.equal((await mock.handler()(request())).status, 404);
+  assert.equal(mock.calls.length, 1);
+});
 
 test("authenticated hosts advance for the active slot without a player token", async () => {
   const mock = service([Response.json({chapter: 1})]);

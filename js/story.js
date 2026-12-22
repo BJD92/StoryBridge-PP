@@ -40,6 +40,92 @@
   var lastConnectionToast = 0;
   var speechPlayback = null;
   var speechAudioCache = new Map();
+  var mysteryPlayerSession = "";
+  var mysteryProfile = null;
+  var mysteryProfileLoading = false;
+  var mysteryProfileError = "";
+
+  function clearMysteryProfile() {
+    mysteryPlayerSession = "";
+    mysteryProfile = null;
+    mysteryProfileLoading = false;
+    mysteryProfileError = "";
+    $("mystery-player-private").open = false;
+    $("mystery-player-secret").textContent = "";
+    $("mystery-player-clue").textContent = "";
+    $("mystery-player-villain").textContent = "";
+    $("mystery-player-roles").replaceChildren();
+  }
+
+  async function loadMysteryProfile() {
+    if (!story || !story.mystery_mode || mysteryProfileLoading) return;
+    var sessionId = story.id;
+    var requestConnection = connection;
+    mysteryProfileLoading = true;
+    mysteryProfileError = "";
+    renderMysteryProfile();
+    try {
+      var result = await client.rpc("child_get_story_mystery_profile", {
+        p_token: token, p_connection: requestConnection
+      });
+      if (!story || story.id !== sessionId || connection !== requestConnection) return;
+      if (result.error) {
+        if (connectionError(result.error)) return;
+        throw result.error;
+      }
+      var data = result.data;
+      if (!data || typeof data.role !== "string" || typeof data.secret !== "string" ||
+          typeof data.clue !== "string" || typeof data.is_villain !== "boolean" ||
+          !Array.isArray(data.roles) || data.roles.some(function (role) {
+            return !role || typeof role.name !== "string" || typeof role.role !== "string";
+          })) throw new Error("Invalid mystery character response.");
+      mysteryProfile = data;
+    } catch (error) {
+      if (story && story.id === sessionId) {
+        mysteryProfileError = "Couldn't load your mystery character. Check your connection and retry.";
+      }
+    } finally {
+      if (story && story.id === sessionId) {
+        mysteryProfileLoading = false;
+        renderMysteryProfile();
+      }
+    }
+  }
+
+  function renderMysteryProfile() {
+    var available = Boolean(story && story.mystery_mode && story.started && !story.ended);
+    $("mystery-player").classList.toggle("hidden", !available);
+    if (!available) {
+      if ((!story || story.ended) && mysteryPlayerSession) clearMysteryProfile();
+      return;
+    }
+    if (mysteryPlayerSession !== story.id) {
+      mysteryPlayerSession = story.id;
+      mysteryProfile = null;
+      mysteryProfileLoading = false;
+      mysteryProfileError = "";
+      $("mystery-player-private").open = false;
+    }
+    $("mystery-player-status").textContent = mysteryProfileError || (mysteryProfileLoading ?
+      "Finding your character..." : mysteryProfile ? "Your public character: " + mysteryProfile.role : "");
+    $("mystery-player-retry").classList.toggle("hidden", !mysteryProfileError);
+    $("mystery-player-private").classList.toggle("hidden", !mysteryProfile);
+    var roles = $("mystery-player-roles");
+    roles.replaceChildren();
+    if (mysteryProfile) {
+      mysteryProfile.roles.forEach(function (role) {
+        var line = document.createElement("p");
+        line.textContent = role.name + " — " + role.role;
+        roles.appendChild(line);
+      });
+      $("mystery-player-secret").textContent = mysteryProfile.secret;
+      $("mystery-player-clue").textContent = mysteryProfile.clue;
+      $("mystery-player-villain").textContent = mysteryProfile.is_villain ?
+        "Your character is secretly responsible. Decide what to share." : "";
+    } else if (!mysteryProfileLoading && !mysteryProfileError) {
+      loadMysteryProfile();
+    }
+  }
 
   function showMessage(title, message) {
     hideDiceOverlay();
@@ -145,6 +231,7 @@
     connectionBlocked = true;
     stopLocalTimer();
     stopSpeechPlayback();
+    if (mysteryPlayerSession) clearMysteryProfile();
     story = null;
     var inUse = /link already in use/i.test(message);
     showMessage(inUse ? "This player is already connected." : "Your connection has ended.",
@@ -162,6 +249,7 @@
 
   function returnToJoin() {
     hideDiceOverlay();
+    if (mysteryPlayerSession) clearMysteryProfile();
     connectionBlocked = true;
     $("timer-pill").classList.add("hidden");
     stopLocalTimer();
@@ -476,9 +564,14 @@
     $("timer-pill").classList.toggle("hidden", Boolean(story.ended));
     document.body.classList.toggle("adult-audience", adultAudience);
     var characterPending = Boolean(story.character_setup && !story.started && !story.ended && !story.generated_story);
+    var mysteryOpening = Boolean(story.mystery_mode && !story.started && !story.ended && !story.generated_story);
     document.body.classList.toggle("character-setup", characterPending);
-    $("adventure-start").classList.toggle("hidden", Boolean(story.started || story.ended || characterPending));
+    $("adventure-start").classList.toggle("hidden", Boolean(story.started || story.ended || characterPending || mysteryOpening));
     renderCharacterSetup();
+    renderMysteryProfile();
+    $("mystery-player-waiting").classList.toggle("hidden", !(mysteryOpening || story.mystery_review_pending));
+    $("mystery-player-waiting").textContent = mysteryOpening ?
+      "Your Story Master is preparing the mystery." : "Your Story Master is reviewing the next chapter.";
     $("active-story-content").classList.toggle("hidden", Boolean(!story.started && !story.ended));
     var waitingForGroup = Number(story.participant_count) > 1 && !story.started && !story.ended;
     if (waitingForGroup) {
@@ -518,8 +611,8 @@
     });
     $("child-scene-label").textContent = (adultAudience ? "◆  " : "🌙  ") + scene.place;
     $("child-emoji").textContent = scene.emoji;
-    $("child-chapter-label").textContent = characterPending ? "GET READY" : window.StoryBridge.chapterName(story, chapter).toUpperCase();
-    $("child-title").textContent = characterPending ? "Your adventure begins here" : window.StoryBridge.chapterTitle(story, chapter);
+    $("child-chapter-label").textContent = characterPending || mysteryOpening ? "GET READY" : window.StoryBridge.chapterName(story, chapter).toUpperCase();
+    $("child-title").textContent = characterPending || mysteryOpening ? "Your adventure begins here" : window.StoryBridge.chapterTitle(story, chapter);
     $("child-narrative").textContent = window.StoryBridge.sceneText(story);
     renderDiceResult();
     $("child-activity").textContent = window.StoryBridge.chapterActivity(story);
@@ -545,9 +638,11 @@
       (story.ended_by_parent ? "Ended by Story Master" : "✓  Complete") :
       story.paused ? (story.started ? "▶  Resume" : "▶  Start") :
       "Ⅱ  Pause";
-    $("child-pause").disabled = Boolean(story.ended || story.remaining_seconds <= 0 || busy || timerAtZeroSync);
+    $("child-pause").disabled = Boolean(story.ended || story.remaining_seconds <= 0 || busy || timerAtZeroSync ||
+      story.mystery_review_pending || (story.mystery_mode && story.chapter_generation_id));
     $("break-overlay").classList.toggle("hidden",
-      !(story.started && story.paused && !story.ended && !story.image_safety_paused));
+      !(story.started && story.paused && !story.ended && !story.image_safety_paused && !story.mystery_review_pending &&
+        !(story.mystery_mode && story.chapter_generation_id)));
     $("child-choice-area").replaceChildren();
     $("ending-area").replaceChildren();
     if (canFinishAdventure()) {
@@ -708,6 +803,7 @@
         incoming.choice_override !== story.choice_override ||
         incoming.participant_ready !== story.participant_ready ||
         incoming.character_setup !== story.character_setup ||
+        incoming.mystery_review_pending !== story.mystery_review_pending ||
         incoming.discussion_complete !== story.discussion_complete ||
         incoming.characters_locked !== story.characters_locked ||
         incoming.image_safety_paused !== story.image_safety_paused ||
@@ -1191,6 +1287,16 @@
         window.StoryBridge.toast("The adventure has moved on to the next story moment.");
       } else {
         window.StoryBridge.toast(message + " Ask your Story Master for help if needed.");
+      }
+      return;
+    }
+    if (result.data && result.data.review_pending === true && story.mystery_mode) {
+      hideDiceOverlay();
+      busy = false;
+      if (!await refresh()) {
+        window.StoryBridge.toast("Your choice may be awaiting review. Ask your Story Master to check.");
+      } else {
+        window.StoryBridge.toast("Your Story Master is reviewing the next chapter.");
       }
       return;
     }
@@ -1716,6 +1822,10 @@
   $("retry-character").addEventListener("click", function () {
     characterError = "";
     loadCharacter();
+  });
+  $("mystery-player-retry").addEventListener("click", function () {
+    mysteryProfileError = "";
+    loadMysteryProfile();
   });
   $("retry-teamwork-clue").addEventListener("click", function () {
     teamworkClueError = "";

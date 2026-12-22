@@ -27,7 +27,9 @@ test("predefined themes resolve on the server and Surprise Me selects another id
     assert.notEqual(surpriseTheme(theme.id,()=>0).id,theme.id);
   }
   assert.throws(()=>drawingIdea("Garden","unknown"),/valid drawing theme/);
-  assert.throws(()=>drawingIdea(" "),/1 to 400/);
+  assert.throws(()=>drawingIdea(" "),/1 to 4,000/);
+  assert.equal(drawingIdea("x".repeat(4000)).length,4000);
+  assert.throws(()=>drawingIdea("x".repeat(4001)),/1 to 4,000/);
   assert.throws(()=>surpriseTheme("custom",()=>1),/Could not select/);
 });
 
@@ -40,7 +42,7 @@ test("scene settings preserve detailed defaults and constrain complexity without
   assert.match(sceneIdea("A garden",{subject:"  A dragon  ",setting:"A waterfall",mood:"calm"}),/Main subject: A dragon.*Setting: A waterfall.*Mood: calm/);
   for(const value of [null,[],{complexity:"unlimited"},{themeId:"unknown"},{subject:"x".repeat(51)},{mood:"scary"},{players:["PrivateName"]}])
     assert.throws(()=>normaliseDrawSettings(value),/settings/);
-  assert.throws(()=>sceneIdea("x".repeat(400),{subject:"Dragon"}),/400 characters in total/);
+  assert.equal(sceneIdea("x".repeat(4000),{subject:"Dragon"}),"x".repeat(4000)+". Main subject: Dragon");
 });
 
 test("fixed presets and custom palettes are canonical, bounded and distinct",async()=>{
@@ -72,9 +74,11 @@ test("preset palettes resize from four to thirty colours and reject noncanonical
 test("edited theme ideas and resized presets reach generation settings with their mood",async()=>{
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),nodes=new Map();
   const $=id=>{if(!nodes.has(id))nodes.set(id,{value:""});return nodes.get(id);};
-  const drawOptions=await import("../js/draw-settings.mjs"),context={$,drawOptions};
+  let countUpdates=0;
+  const drawOptions=await import("../js/draw-settings.mjs"),context={$,drawOptions,updateConceptCount(){countUpdates++;}};
   vm.runInNewContext(source.slice(source.indexOf("  function selectTheme("),source.indexOf("  function setBusy(")),context);
   context.selectTheme("garden");assert.equal($("draw-concept").readOnly,false);
+  assert.equal(countUpdates,1);
   $("draw-concept").value="An original dragon sailing beside a waterfall";
   $("draw-complexity").value="simple";$("draw-mood").value="playful";
   $("draw-palette-choice").value="nature";$("draw-colour-count").value="17";
@@ -89,7 +93,7 @@ test("custom palette count follows main settings while retaining colours and add
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),nodes=new Map();
   const $=id=>{if(!nodes.has(id))nodes.set(id,{value:""});return nodes.get(id);};
   const drawOptions=await import("../js/draw-settings.mjs"),original=drawOptions.presetColours("nature",30);
-  const context={$,drawOptions,customColours:original.slice()};
+  const context={$,drawOptions,customColours:original.slice(),updateConceptCount(){}};
   vm.runInNewContext(source.slice(source.indexOf("  function selectTheme("),source.indexOf("  function setBusy(")),context);
   assert.deepEqual(context.customPaletteColours(4),original.slice(0,4));
   assert.deepEqual(context.customPaletteColours(30),original);
@@ -189,16 +193,22 @@ test("AI preparation verifies the host and safety-checks a palette and image wit
       if(url.endsWith("images/generations"))return Response.json({data:[{b64_json:"/9j/2Q=="}]});
       assert.ok(url.endsWith("draw_generation_image"));return new Response(null,{status:204});
     }});
+  const concept="A".repeat(3999)+"Z";
   const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
-    body:JSON.stringify({action:"generate",sessionId:id,concept:"An enchanted garden",players:["PrivateName"]})}));
+    body:JSON.stringify({action:"generate",sessionId:id,concept,settings:{subject:"Dragon"},players:["PrivateName"]})}));
   assert.equal(response.status,200);
   assert.equal((await response.json()).palette.length,30);
   assert.equal(calls.filter(c=>c.url.endsWith("moderations")).length,3);
+  assert.equal(calls.find(c=>c.url.endsWith("moderations")).body.input,concept+". Main subject: Dragon");
+  assert.equal(calls.find(c=>c.url.endsWith("draw_begin_generation")).body.p_concept,concept);
   assert.equal(JSON.stringify(calls).includes("PrivateName"),false);
   assert.ok(calls.find(c=>c.url.endsWith("images/generations")).body.prompt.includes("150 distinct enclosed areas"));
   assert.match(calls.find(c=>c.url.endsWith("chat/completions")).body.messages[0].content,/harmonious palette.*natural colours/);
   const denied=await handle(new Request("https://example.test",{method:"POST",body:JSON.stringify({action:"generate",sessionId:id,concept:"Garden"})}));
   assert.equal(denied.status,401);
+  const oversized=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
+    body:JSON.stringify({action:"generate",sessionId:id,concept:concept+"Z"})}));
+  assert.equal(oversized.status,400);
 });
 
 test("failed AI image requests clear their own job and report safe actionable errors",async t=>{
@@ -637,19 +647,22 @@ test("Draw player fields keep names and the Draw Master choice under Player 1 wh
 
 test("opening a drawing collapses settings once, and closing it restores setup",async()=>{
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),nodes=new Map();
-  const $=id=>{if(!nodes.has(id))nodes.set(id,{open:true,replaceChildren(){},classList:{add(){},remove(){}}});return nodes.get(id);};
+  const $=id=>{if(!nodes.has(id))nodes.set(id,{value:"",maxLength:4000,open:true,addEventListener(){},replaceChildren(){},classList:{add(){},remove(){}}});return nodes.get(id);};
   const session={id:"drawing",concept:"Garden",audience:"children",colour_count:30,expires_at:"2999-01-01T00:00:00Z",
     state:{artVersion:"",players:[{name:"River"}],drawSettings:{themeId:"garden",complexity:"simple",subject:"A dragon",setting:"A waterfall",mood:"calm"}}};
   const query={select(){return this;},eq(){return this;},async single(){return {data:session};}};
   const calls=[],context={$,drawOptions:await import("../js/draw-settings.mjs"),current:null,artVersion:"",client:{from:()=>query},board:{clear(){}},render(){},
     async rpc(name,args){calls.push([name,args]);return [];},async list(){},message(){},
-    window:{confirm:()=>true,localStorage:{removeItem(){}}}};
+    window:{confirm:()=>true,addEventListener(){},localStorage:{removeItem(){}}}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,"..","js","common.js"),"utf8"),context);
+  context.updateConceptCount=context.window.StoryBridge.bindCharacterCounter($("draw-concept"),$("draw-concept-count"));
   vm.runInNewContext(source.slice(source.indexOf("  function selectTheme("),source.indexOf("  function setBusy("))+
     source.slice(source.indexOf("  async function open("),source.indexOf("  async function list("))+
     source.slice(source.indexOf("  async function manage("),source.indexOf("  async function create(")),context);
   await context.open("drawing");assert.equal($("draw-settings").open,false);
   assert.equal($("draw-theme").value,"custom");assert.equal($("draw-complexity").value,"simple");
   assert.match($("draw-concept").value,/Main subject: A dragon.*Setting: A waterfall/);
+  assert.equal($("draw-concept-count").textContent,`${$("draw-concept").value.length} / 4,000 characters`);
   assert.equal($("draw-mood").value,"calm");
   $("draw-settings").open=true;await context.open("drawing");assert.equal($("draw-settings").open,true);
   assert.equal(($("draw-concept").value.match(/Main subject:/g)||[]).length,1);

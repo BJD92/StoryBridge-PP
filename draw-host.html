@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StoryBridge - Draw Master Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=player-grid1">
+  <link rel="stylesheet" href="styles.css?v=character-count1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <link rel="stylesheet" href="game-player.css?v=noto-sans1">
   <link rel="stylesheet" href="draw-mode.css?v=player-grid1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chat-preview2"></script>
-  <script src="js/common.js?v=story-presence1" defer></script>
+  <script src="js/common.js?v=character-count1" defer></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=preview9" defer></script>
   <script src="js/invitation-share.js?v=1" defer></script>
-  <script src="js/draw-host.js?v=invitation-share1" defer></script>
+  <script src="js/draw-host.js?v=character-count1" defer></script>
 </head>
 <body class="dark-theme draw-host-page">
   <header class="topbar">
@@ -117,8 +117,9 @@
             <p class="tiny-note" id="draw-complexity-note">Detailed keeps today's drawing style. Complexity does not change your chosen colour count.</p>
           </div>
           <div class="field">
-            <label class="field-label" for="draw-concept">Picture idea</label>
-            <textarea id="draw-concept" maxlength="400" rows="3" required placeholder="A dragon tending a magical garden"></textarea>
+            <label class="field-label" for="draw-concept">Picture idea <small>Up to 4,000 characters</small></label>
+            <textarea id="draw-concept" maxlength="4000" rows="3" aria-describedby="draw-concept-count" required placeholder="A dragon tending a magical garden"></textarea>
+            <p class="character-count" id="draw-concept-count">0 / 4,000 characters</p>
             <p class="tiny-note">Themes provide a starting idea you can edit. Include the subject and setting here; use fictional details, not personal information.</p>
           </div>
           <div class="field">

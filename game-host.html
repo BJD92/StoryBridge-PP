@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge - Game Master Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=player-grid1">
+  <link rel="stylesheet" href="styles.css?v=character-count1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <link rel="stylesheet" href="game-player.css?v=board-spacing1">
@@ -15,12 +15,12 @@
   <script src="js/config.js?v=chat-preview2"></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
-  <script src="js/common.js?v=story-presence1" defer></script>
+  <script src="js/common.js?v=character-count1" defer></script>
   <script src="js/game-board.js?v=stepped-trails1" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=preview9" defer></script>
   <script src="js/invitation-share.js?v=1" defer></script>
-  <script src="js/game-host.js?v=invitation-share1" defer></script>
+  <script src="js/game-host.js?v=character-count1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar game-host-header">
@@ -96,8 +96,9 @@
         </section>
         <h2 class="setup-step-heading">3. Describe your adventure</h2>
         <p class="setup-step-note">Give the AI a starting idea for the board and challenges.</p>
-        <div class="field"><label class="field-label" for="game-concept">What's the adventure about? <small>One sentence is plenty</small></label>
-          <textarea id="game-concept" rows="3" maxlength="400" required placeholder="A moonlit forest where a dragon has lost a glowing stone"></textarea>
+        <div class="field"><label class="field-label" for="game-concept">What's the adventure about? <small>Up to 4,000 characters</small></label>
+          <textarea id="game-concept" rows="3" maxlength="4000" aria-describedby="game-concept-count" required placeholder="A moonlit forest where a dragon has lost a glowing stone"></textarea>
+          <p class="character-count" id="game-concept-count">0 / 4,000 characters</p>
           <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Preparation may retry text generation once and requests up to two images: a map and a stone. It may incur charges, including if it fails. Up to six preparations or map regenerations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-21.4&amp;from=game-studio" data-reference-title="Terms and Privacy">Terms &amp; Privacy</a></p></div>
         <p class="tiny-note" id="game-copyright-disclaimer"><strong>Copyright Disclaimer:</strong> Use original characters and unbranded scenes; famous characters, logos, copied artwork and named-artist imitation may be blocked. AI safety checks and generated content can make mistakes and do not guarantee legal clearance.</p>
         <h2 class="setup-step-heading">4. Choose your board</h2>

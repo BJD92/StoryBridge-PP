@@ -136,17 +136,19 @@ test("returning to the host tab refreshes the active adventure immediately", () 
   assert.notEqual(start, -1);
   const end = source.indexOf("\n  });", start);
   let handler;
-  let refreshes = 0;
+  let refreshes = 0, presences = 0;
   const document = {hidden: false, title: "", addEventListener(name, callback) { handler = callback; }};
   const context = {document, user: {id: "host"}, currentSession: {id: "adventure"},
-    stageBaseTitle: "StoryBridge", pollSession() { refreshes++; }};
+    stageBaseTitle: "StoryBridge", pollSession() { refreshes++; }, sendHostPresence() { presences++; }};
   vm.runInNewContext(source.slice(start, end + "\n  });".length), context);
   handler();
   assert.equal(document.title, "StoryBridge");
   assert.equal(refreshes, 1);
+  assert.equal(presences, 1);
   document.hidden = true;
   handler();
   assert.equal(refreshes, 1);
+  assert.equal(presences, 1);
 });
 
 function playerHarness() {

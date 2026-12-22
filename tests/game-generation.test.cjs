@@ -62,11 +62,22 @@ async function setup(options = {}) {
   });
   const call = (action = "generate") => handler(new Request("https://example.test", {
     method: "POST", headers: { authorization: "Bearer user-session" },
-    body: JSON.stringify({ action, sessionId, concept: "A dragon in a forest", audience: options.audience || "children",
+    body: JSON.stringify({ action, sessionId, concept: options.concept === undefined ? "A dragon in a forest" : options.concept, audience: options.audience || "children",
       difficulty: options.difficulty, players: ["PRIVATE_PLAYER_NAME"] }),
   }));
   return { calls, call };
 }
+
+test("game ideas accept 4,000 characters, including JSON escapes, and screen the entire idea", async () => {
+  const concept = '"'.repeat(3999) + "z";
+  const accepted = await setup({concept});
+  assert.equal((await accepted.call()).status, 200);
+  const moderation = accepted.calls.find(call => call.url.endsWith("/moderations"));
+  assert.equal(JSON.parse(moderation.request.body).input, concept);
+  const rejected = await setup({concept: concept + "z"});
+  assert.equal((await rejected.call()).status, 400);
+  assert.equal(rejected.calls.length, 0);
+});
 
 test("game preparation creates themed cards and a map only after safety checks", async () => {
   const { calls, call } = await setup();

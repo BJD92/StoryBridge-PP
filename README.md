@@ -1,5 +1,67 @@
 # StoryBridge Studio
 
+## Collaborative mystery
+
+Collaborative Mystery connects AI case planning, chapter and artwork review,
+and private player clues to Story Mode. It is enabled for all hosts in the
+production backend. Real-AI playthroughs of the latest quality checks and
+testing on an actual iPad remain outstanding; use fictional data for initial
+testing and review every chapter before players see it.
+
+The host provides the story concept, selects the audience and chooses whether a
+player character may be secretly responsible. AI assigns public roles to the
+named players and creates a private case with a secret and clue for each player.
+The host reviews and approves the case, then reviews the text, choices and
+illustration of each chapter before it is published. Players can choose whether
+to share their own clue and secret. Existing character setup and the older
+teamwork number challenges cannot be combined with this preview.
+
+The timer pauses during generation and review. A rejected chapter remains
+unpublished and can be regenerated. If the approved case becomes stale after
+the adventure settings change, start a new adventure. AI may still invent
+inconsistent details or reveal secrets; the host must check every chapter and
+image carefully before publishing. Chapter prompts omit the separate player
+secret and clue fields, but the case solution can contain overlapping facts, so
+this does not guarantee secrecy. Generation and safety checks send the
+concept, names and case information to OpenAI and may incur costs.
+An additional AI quality review checks case coherence and checks each text draft
+against the full private case and previously shared information. A rejected
+draft is retried once; an invalid review or repeated rejection stops generation
+instead of publishing it. These extra calls and retries increase AI costs. The
+checks can miss mistakes or reject usable content, do not inspect artwork, and
+do not replace Story Master review of the case, text, translations and picture.
+
+For isolated development, use a disposable project and fictional data.
+After the existing Story Mode SQL and `supabase/story-host-choice-upgrade.sql`,
+apply `supabase/story-mystery-foundation.sql` followed by
+`supabase/story-mystery-review.sql`. Both the site setting
+`window.STORYBRIDGE_CONFIG.mysteryPreview === true` and the Story AI function
+environment variable `STORY_MYSTERY_DEV_ENABLED=true` are required for the
+feature. Both are global switches, not an account allowlist.
+An isolated two-player browser walkthrough using simulated
+AI responses covered case and chapter review, private clues and finishing an
+adventure. A subsequent real-AI test produced an inconsistent case and an
+opening that exposed private clues; the opening was not published. After the
+prompt change, a further real-AI test produced an opening without those clue
+disclosures, but the case contained inconsistent evidence and the next chapter
+suggested the culprit prematurely. More quality and privacy testing is needed.
+Two further real-AI cases, each tested through two chapters with no connected
+players, again exposed problems: the adult case did not tell the responsible
+player they had killed the victim, and its evidence and solution were unclear.
+The children's opening repeated a player's private paw-print clue despite the
+prompt omitting the separate clue fields; other clues included an unspecified
+riddle. Both second chapters followed the selected direction, but neither
+case was played to its ending. These limited samples do not establish that
+clues remain private, mysteries are solvable, or play lasts 30 minutes.
+The additional AI quality reviews were added after those tests and have not yet
+been evaluated with real AI or complete playthroughs.
+An actual iPad has not been tested. Simulated moderation does not screen
+content: use fictional data only, not real children or personal information.
+
+Run `node --test tests\ai-reliability.test.cjs tests\session-lifecycle.test.cjs tests\mystery-review-ui.test.cjs`
+with `PGLITE_DIR` set to the existing PGlite package. These mocked and local
+database tests do not establish production readiness.
+
 ## Session chat
 
 The Personal Story, Game and Draw chat implementation is experimental.
@@ -498,6 +560,23 @@ Only one active Draw session is allowed per host; different hosts remain isolate
 Run `node --test tests/draw-mode.test.cjs tests/draw-storage.test.cjs` with the existing `PGLITE_DIR` package setting
 for engine, mask and real PostgreSQL lifecycle validation. Backend source can be checked with
 `deno check supabase/functions/draw-ai/index.ts`.
+
+### Personal idea length update
+
+Personal Story, Game and Draw ideas accept up to 4,000 characters and show a
+live count beneath each idea box; the local
+Educational prototype remains at 400. To release this change to an existing
+deployment, first back up the database and compare the deployed Draw functions
+with `supabase/draw-mode.sql`. After the current Story and Draw upgrades, apply
+[`supabase/personal-idea-length-upgrade.sql`](supabase/personal-idea-length-upgrade.sql),
+then deploy `story-ai`, `game-ai` and `draw-ai` with their existing configuration,
+including the updated shared `js/draw-settings.mjs` in the Draw function bundle.
+Finally publish `host.html`, `game-host.html`, `draw-host.html`, `styles.css`,
+`js/common.js`, `js/host.js`, `js/game-host.js`, `js/draw-host.js` and
+`js/draw-settings.mjs`, and reload open
+studios. Do not reapply older Draw SQL afterwards; it can restore the old limit.
+Verify all three modes with disposable sessions before use. Longer ideas may
+increase AI latency and usage charges, and remain subject to safety checks.
 
 ## Service notices
 

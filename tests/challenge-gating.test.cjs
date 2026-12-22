@@ -69,7 +69,7 @@ test("discussion must be completed before the challenge or choices become active
   const current = story({discussion_complete: false, choice_override: true});
   assert.equal(storyBridge.hasPendingChallenge(current), false);
   assert.equal(storyBridge.canChoose(current), false);
-  assert.match(storyBridge.choiceGateMessage(current), /discuss.*game master/i);
+  assert.match(storyBridge.choiceGateMessage(current), /discuss.*story master/i);
   current.discussion_complete = true;
   assert.equal(storyBridge.hasPendingChallenge(current), true);
   assert.equal(storyBridge.canChoose(current), false);

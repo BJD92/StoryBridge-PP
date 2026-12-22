@@ -9,6 +9,7 @@
     }
     var length = width * height, labels = new Int16Array(length), distance = new Uint16Array(length);
     var queue = new Int32Array(length), regions = [];
+    // Measure clearance from dark outlines and image edges so labels fit inside regions.
     for (var i = 0; i < length; i++) {
       var offset = i * 4;
       labels[i] = (data[offset] + data[offset + 1] + data[offset + 2]) / 3 < 180 ? -1 : 0;
@@ -41,9 +42,11 @@
           if (next >= 0 && labels[next] === 0) { labels[next] = -2; queue[count++] = next; }
         }
       }
+      // Discard the outside background and gaps too small to hold a readable label.
       if (border || count < 36 || distance[best] < 3) continue;
       if (regions.length === 500) throw new Error("The picture has too many tiny areas. Prepare a simpler picture.");
       var id = regions.length + 1, pixels = Array.from(queue.subarray(0, count)).sort(function (a, b) { return a - b; });
+      // Store consecutive pixels as row runs for compact rendering and hit testing.
       var runs = [];
       for (var p = 0; p < pixels.length;) {
         var first = pixels[p], x = first % width, y = Math.floor(first / width), end = p + 1;

@@ -4,6 +4,53 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+test("idea character counters update while typing, after programmatic changes and on page restore", () => {
+  const listeners = {}, window = {addEventListener(name, callback) { listeners[name] = callback; }};
+  const input = {value: "A story", maxLength: 4000, addEventListener(name, callback) { listeners[name] = callback; }};
+  const counter = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), {window});
+  const update = window.StoryBridge.bindCharacterCounter(input, counter);
+  assert.equal(counter.textContent, "7 / 4,000 characters");
+  input.value = "x".repeat(3998) + "🐉";
+  listeners.input();
+  assert.equal(counter.textContent, "4,000 / 4,000 characters");
+  input.value = "";
+  update();
+  assert.equal(counter.textContent, "0 / 4,000 characters");
+  input.value = "restored";
+  listeners.pageshow();
+  assert.equal(counter.textContent, "8 / 4,000 characters");
+});
+
+test("Story and Game reset buttons refresh their idea counters", () => {
+  for (const [file, button, field, following] of [
+    ["host.js", "reset-fields", "concept", "sign-out"],
+    ["game-host.js", "game-reset-fields", "game-concept", "game-audience"],
+  ]) {
+    const source = fs.readFileSync(path.join(__dirname, "..", "js", file), "utf8");
+    const start = source.indexOf(`  $("${button}").addEventListener`);
+    const end = source.indexOf(`  $("${following}").addEventListener`, start);
+    assert.ok(start >= 0 && end > start);
+    const handlers = {}, nodes = new Map(), counter = {};
+    function $(id) {
+      if (!nodes.has(id)) nodes.set(id, {value: "", addEventListener(name, callback) { handlers[id + name] = callback; }});
+      return nodes.get(id);
+    }
+    $(field).value = "A story"; $(field).maxLength = 4000;
+    const window = {addEventListener() {}};
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), {window});
+    const updateConceptCount = window.StoryBridge.bindCharacterCounter($(field), counter);
+    window.StoryBridge.toast = () => {};
+    vm.runInNewContext(source.slice(start, end), {
+      $, window, updateConceptCount, currentSession: {}, current: {}, busy: false,
+      previewDraft() {}, setMessage() {}, message() {},
+    });
+    handlers[button + "click"]();
+    assert.equal($(field).value, "");
+    assert.equal(counter.textContent, "0 / 4,000 characters");
+  }
+});
+
 test("sign-in offers a mode choice without interrupting an already selected Story Master", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const start = source.indexOf("  var storyModeSelected = false;");
@@ -81,7 +128,8 @@ test("all studios close unsaved sessions before manual or idle sign-out and allo
       const storage = new Map([["activity", "1"], ["saved-game-credentials", "keep"]]);
       let fail = true;
       const context = {
-        signingOut: false, characterBusy: false, storyModeSelected: false,
+        signingOut: false, characterBusy: false, storyModeSelected: false, lastIdleCheck: 0,
+        sessionTimedOut: () => true,
         user: { id: "host" }, currentSession: null, client: {},
         activityKey: "activity", timeoutNoticeKey: "storybridge.host-timed-out",
         $: id => {
@@ -96,6 +144,7 @@ test("all studios close unsaved sessions before manual or idle sign-out and allo
           StoryBridge: { async signOutHost() {
             calls.push("cleanup-and-sign-out");
             if (fail) throw new Error("Cleanup failed");
+            return true;
           }},
           localStorage: {
             removeItem(key) { storage.delete(key); },
@@ -114,6 +163,8 @@ test("all studios close unsaved sessions before manual or idle sign-out and allo
       assert.equal(calls.includes("navigate"), false);
       assert.equal(storage.get("activity"), "1");
       fail = false;
+      // The Game and Draw idle checks are throttled between attempts.
+      context.lastIdleCheck = 0;
       calls.length = 0;
       await context.perform(timedOut);
       await context.perform(timedOut);

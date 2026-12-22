@@ -144,6 +144,7 @@
 
   function canChooseAtCurrentTime(story) {
     return Boolean(story && story.started && !story.ended && !story.image_safety_paused && !story.host_away &&
+      !story.mystery_review_pending && !(story.mystery_mode && chapterGenerating(story)) &&
       Number(story.chapter) < chapterCount(story) - 1 &&
       story.discussion_complete === true &&
       !hasPendingChallenge(story) &&
@@ -172,6 +173,8 @@
     var count = chapterCount(story);
     var chapter = Math.max(0, Math.min(count - 1, Number(story.chapter) || 0));
     if (!story.started) return "Start the timer to begin this story moment.";
+    if (story.mystery_review_pending) return "Your Story Master is reviewing the next chapter.";
+    if (story.mystery_mode && chapterGenerating(story)) return "The next mystery chapter is being prepared.";
     if (story.host_away) return "Your Story Master has stepped away. Choices unlock when they come back.";
     if (!story.discussion_complete) return "Discuss this story moment together. Your Story Master will continue when you're ready.";
     if (chapter === count - 1) return "Enjoy this final story moment. Players can finish when they are ready.";
@@ -676,7 +679,19 @@
       Date.parse(story.chapter_generation_until) > Date.now());
   }
 
+  function bindCharacterCounter(input, counter) {
+    function update() {
+      counter.textContent = input.value.length.toLocaleString("en-US") + " / " +
+        input.maxLength.toLocaleString("en-US") + " characters";
+    }
+    input.addEventListener("input", update);
+    window.addEventListener("pageshow", update);
+    update();
+    return update;
+  }
+
   window.StoryBridge = {
+    bindCharacterCounter: bindCharacterCounter,
     chapterGenerating: chapterGenerating,
     updateConnectionStatus: updateConnectionStatus,
     signOutHost: signOutHost,

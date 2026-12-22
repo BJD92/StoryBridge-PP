@@ -2,5 +2,6 @@
 window.STORYBRIDGE_CONFIG = {
   supabaseUrl: "https://hnszraehkqjceyhgjksf.supabase.co",
   supabaseAnonKey: "sb_publishable_53SpQNwsCOK5Mz1gVzU5uA_Dz_0qTg3",
-  personalChatPreview: true
+  personalChatPreview: true,
+  mysteryPreview: true
 };

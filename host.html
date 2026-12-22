@@ -6,19 +6,19 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge - Host Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=player-grid1">
+  <link rel="stylesheet" href="styles.css?v=mystery-release1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=chat-preview2"></script>
-  <script src="js/common.js?v=story-generation1" defer></script>
+  <script src="js/config.js?v=mystery-release1"></script>
+  <script src="js/common.js?v=mystery-release1" defer></script>
   <script src="js/site-reviews.js?v=5" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=preview9" defer></script>
   <script src="js/invitation-share.js?v=1" defer></script>
-  <script src="js/host.js?v=host-story-choice1" defer></script>
+  <script src="js/host.js?v=mystery-release1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -199,8 +199,9 @@
             <h2 class="setup-step-heading">3. Describe your story</h2>
             <p class="setup-step-note">Give the AI a starting idea and choose the feeling of your adventure.</p>
             <div class="field">
-              <label class="field-label" for="concept">What's the adventure about?<small>One sentence is plenty</small></label>
-              <textarea id="concept" maxlength="400" required>A tiny dragon has lost the moonstone that lights up the forest.</textarea>
+              <label class="field-label" for="concept">What's the adventure about?<small>Up to 4,000 characters</small></label>
+              <textarea id="concept" maxlength="4000" aria-describedby="concept-count" required>A tiny dragon has lost the moonstone that lights up the forest.</textarea>
+              <p class="character-count" id="concept-count">63 / 4,000 characters</p>
               <p class="tiny-note">Player and character names, character details, story ideas, discussion notes and scenes are sent to OpenAI to create the adventure. Use first names or nicknames; don't include surnames, schools, addresses, contact details, passwords or health information. Sensitive details are not automatically removed. AI usage and image-generation charges apply.</p>
               <p class="tiny-note">⚠️ Story ideas and generated stories are checked for inappropriate content. Anything flagged is saved, reported to our support team for review, and repeated reports may lead to your Story Master account being suspended.</p>
             </div>
@@ -250,6 +251,11 @@
                   <option value="no">Standard challenges</option>
                   <option value="yes">Teamwork (built-in only)</option>
                 </select>
+              </div>
+              <div class="field hidden" id="mystery-mode-field">
+                <label class="field-label" for="mystery-mode">Collaborative mystery<small>The Story Master privately reviews the case, every chapter and its picture before players see them.</small></label>
+                <select id="mystery-mode"><option value="no">Standard adventure</option><option value="yes">Collaborative mystery (development preview)</option></select>
+                <p class="tiny-note">Use player details rather than player-created characters. Each player receives a private clue and secret; roles are public. AI may disclose information accidentally, so review every draft carefully.</p>
               </div>
               <div class="field">
                 <label class="field-label" for="personalized-ending">Personalised final chapter<small>Celebrate the players and their recorded choices. Updating this setting restarts the story.</small></label>
@@ -311,6 +317,42 @@
               <p class="form-message" id="character-review-status" role="status" aria-live="polite"></p>
               <button class="button button-primary hidden" id="retry-character-generation" type="button">Retry creating the opening</button>
             </section>
+            <section class="share-card hidden" id="mystery-review" aria-labelledby="mystery-review-title">
+              <strong id="mystery-review-title">Private mystery review</strong>
+              <p>Only the Story Master can see the full case and unpublished chapters. Check each chapter and picture for accidental reveals before approving.</p>
+              <p id="mystery-review-status" class="form-message" role="status" aria-live="polite"></p>
+              <div id="mystery-case-controls">
+                <label class="field-label" for="mystery-player-villain">Secretly responsible player character</label>
+                <select id="mystery-player-villain"><option value="no">No player character</option><option value="yes">AI chooses one player character</option></select>
+                <button class="button button-outline" id="mystery-generate-case" type="button">Generate mystery case</button>
+              </div>
+              <details id="mystery-case-details" class="hidden">
+                <summary>Review the complete private case</summary>
+                <p>Before approving, check that each clue is specific and useful, the clues support the solution, and a responsible player knows what they did and why. Check that public details don't give away private information.</p>
+                <h3 id="mystery-case-title"></h3>
+                <p id="mystery-case-premise"></p>
+                <p><strong>Solution: </strong><span id="mystery-case-solution"></span></p>
+                <div id="mystery-case-roles"></div>
+              </details>
+              <button class="button button-primary hidden" id="mystery-approve-case" type="button">Approve this case</button>
+              <button class="button button-outline hidden" id="mystery-generate-opening" type="button">Generate opening for review</button>
+              <section id="mystery-draft" class="hidden" aria-labelledby="mystery-draft-title">
+                <h3 id="mystery-draft-title">Chapter awaiting review</h3>
+                <p>Check the story, choices, translation and picture against the private case. Look for unshared clues or secrets, premature reveals, contradictions and whether the group can work together. AI checks can miss mistakes.</p>
+                <p id="mystery-draft-heading"></p>
+                <img id="mystery-draft-image" class="mystery-review-image hidden" alt="Unpublished chapter illustration for review">
+                <p id="mystery-image-status" class="form-message" role="status"></p>
+                <button class="button button-outline hidden" id="mystery-retry-image" type="button">Retry picture</button>
+                <p id="mystery-draft-scene"></p>
+                <p><strong>Discussion: </strong><span id="mystery-draft-activity"></span></p>
+                <ol id="mystery-draft-choices"></ol>
+                <div id="mystery-draft-english" class="hidden"></div>
+                <div class="form-actions">
+                  <button class="button button-primary" id="mystery-approve-draft" type="button" disabled>Approve and publish</button>
+                  <button class="button button-outline" id="mystery-reject-draft" type="button">Reject chapter</button>
+                </div>
+              </section>
+            </section>
             <section class="player-readiness hidden" id="player-readiness" aria-live="polite">
               <div class="player-readiness-heading"><strong>Player check-in</strong><span id="readiness-summary"></span></div>
               <div class="player-readiness-list" id="readiness-list"></div>
@@ -326,7 +368,7 @@
               <button class="button button-outline" id="unlock-choice" type="button" title="Unlock this choice once; the next chapter starts its own timer." disabled>Unlock Next Choice</button>
               <button class="button button-outline" id="new-session" type="button" title="End the current adventure on every player's screen and prepare a new one.">New session</button>
             </div>
-            <div class="share-card">
+            <div class="share-card" id="participant-invitations">
               <strong>Invite your players</strong>
               <p>Send each player their own private one-use code. Codes follow the active story and close when it ends. Stories expire after two hours without host or player interaction; simply leaving a page open does not keep them active. Story Master cannot be saved and closed.</p>
               <p>Only share the complete list with a trusted group: anyone who sees a code could use it as that player.</p>

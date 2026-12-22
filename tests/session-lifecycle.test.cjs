@@ -175,6 +175,12 @@ test("authoritative Story and Game session lifecycles", {
   const generationUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-generation-status.sql"), "utf8");
   await db.exec(generationUpgrade);
   await db.exec(generationUpgrade);
+  const mysteryFoundation = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-mystery-foundation.sql"), "utf8");
+  await db.exec(mysteryFoundation);
+  await db.exec(mysteryFoundation);
+  const mysteryReview = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-mystery-review.sql"), "utf8");
+  await db.exec(mysteryReview);
+  await db.exec(mysteryReview);
   const turnUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-turn-flow-upgrade.sql"), "utf8");
   await db.exec(turnUpgrade);
   await db.exec(turnUpgrade);
@@ -226,6 +232,232 @@ test("authoritative Story and Game session lifecycles", {
     return (await one(`select public.${mode === "game" ? "game" : "parent"}_create_join_code($1,$2,$3,$4,$5,$6) as result`,
       [id, slot, hash(value), hash(code), "a".repeat(160), "b".repeat(24)])).result;
   }
+
+  await t.test("mystery case review and private profiles are scoped to the correct host and player", async () => {
+    const s = await story(), second = token(), connections = [token(), token()];
+    await one("update public.adventure_sessions set participant_count=2,turn_order=array[0,1] where id=$1", [s.id]);
+    await one("insert into public.adventure_participants(session_id,slot,label,child_token_hash) values($1,1,'Friend',$2)", [s.id, hash(second)]);
+    for (let slot = 0; slot < 2; slot++) {
+      await one("update public.adventure_participants set connection_hash=$3,connection_expires_at=clock_timestamp()+interval '2 minutes' where session_id=$1 and slot=$2",
+        [s.id, slot, hash(connections[slot])]);
+    }
+    const plan = {
+      title: "The train mystery", premise: "A valuable item has disappeared.", solution: "The guard hid it.",
+      roles: [
+        {role: "Engineer", secret: "I saw a blue parcel.", clue: "A wheel was marked.", is_villain: false},
+        {role: "Guard", secret: "I hid the parcel.", clue: "The parcel is safe.", is_villain: true},
+      ],
+    };
+    const claim = (generation, villain = true) => one(
+      "select public.claim_story_mystery_generation($1,$2,$3,$4) as value", [s.id, owner, generation, villain]);
+    const stage = (value, generation) => one("select public.stage_story_mystery_case($1,$2,$3,$4::jsonb) as value",
+      [s.id, owner, generation, JSON.stringify(value)]);
+    await identity("authenticated", owner);
+    await assert.rejects(() => stage(plan, crypto.randomUUID()), /permission denied/);
+    await assert.rejects(() => claim(crypto.randomUUID()), /permission denied/);
+    await assert.rejects(() => one("select * from public.story_mystery_cases"), /permission denied/);
+    await identity("service_role");
+    const firstGeneration = crypto.randomUUID();
+    await assert.rejects(() => one("select public.claim_story_mystery_generation($1,$2,$3,true)",
+      [s.id, other, firstGeneration]), /cannot be prepared/);
+    assert.equal((await claim(firstGeneration)).value.participants.length, 2);
+    assert.equal((await claim(crypto.randomUUID())).value, null);
+    await assert.rejects(() => stage(plan, crypto.randomUUID()), /generation expired/);
+    await db.exec("reset role");
+    await one("update public.story_mystery_generations set expires_at=clock_timestamp()-interval '1 second' where session_id=$1", [s.id]);
+    await identity("service_role");
+    const replacementGeneration = crypto.randomUUID();
+    assert.ok((await claim(replacementGeneration)).value);
+    await assert.rejects(() => stage(plan, firstGeneration), /generation expired/);
+    await one("select public.release_story_mystery_generation($1,$2)", [s.id, replacementGeneration]);
+    await claim(firstGeneration);
+    const invalid = structuredClone(plan); invalid.roles[0].is_villain = true;
+    await assert.rejects(() => stage(invalid, firstGeneration), /villain assignment/);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set concept='Changed idea' where id=$1", [s.id]);
+    await identity("service_role");
+    await assert.rejects(() => stage(plan, firstGeneration), /adventure changed/);
+    await one("select public.release_story_mystery_generation($1,$2)", [s.id, firstGeneration]);
+    const noVillainGeneration = crypto.randomUUID();
+    await claim(noVillainGeneration, false);
+    await assert.rejects(() => stage(plan, noVillainGeneration), /villain assignment/);
+    const noVillain = structuredClone(plan); noVillain.roles[1].is_villain = false;
+    const previousRevision = (await stage(noVillain, noVillainGeneration)).value;
+    const nextGeneration = crypto.randomUUID();
+    await claim(nextGeneration);
+    await identity("authenticated", owner);
+    await assert.rejects(() => one("select public.host_approve_story_mystery_case($1,$2)", [s.id, previousRevision]),
+      /cannot be approved/);
+    await identity("service_role");
+    const revision = (await stage(plan, nextGeneration)).value;
+    await identity("anon");
+    await assert.rejects(() => one("select public.child_get_story_mystery_profile($1,$2)", [s.token, connections[0]]),
+      /not available/);
+    const snapshot = (await one("select public.get_child_adventure($1,$2) as value", [s.token, connections[0]])).value;
+    assert.doesNotMatch(JSON.stringify(snapshot), /I saw a blue parcel|I hid the parcel|The guard hid it/);
+    await assert.rejects(() => one("select public.host_get_story_mystery_case($1)", [s.id]), /permission denied/);
+    await identity("authenticated", other);
+    await assert.rejects(() => one("select public.host_get_story_mystery_case($1)", [s.id]), /not found/);
+    await assert.rejects(() => one("select public.host_approve_story_mystery_case($1,$2)", [s.id, revision]), /cannot be approved/);
+    await identity("authenticated", owner);
+    assert.deepEqual((await one("select public.host_get_story_mystery_case($1) as value", [s.id])).value.plan, plan);
+    await assert.rejects(() => one("select public.host_approve_story_mystery_case($1,$2)", [s.id, previousRevision]), /changed/);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set concept='Another idea' where id=$1", [s.id]);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.host_get_story_mystery_case($1) as value", [s.id])).value.stale, true);
+    await assert.rejects(() => one("select public.host_approve_story_mystery_case($1,$2)", [s.id, revision]), /changed/);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set concept='Changed idea' where id=$1", [s.id]);
+    await one("update public.adventure_participants set slot=2 where session_id=$1 and slot=1", [s.id]);
+    await identity("authenticated", owner);
+    await assert.rejects(() => one("select public.host_approve_story_mystery_case($1,$2)", [s.id, revision]), /cannot be approved/);
+    await db.exec("reset role");
+    await one("update public.adventure_participants set slot=1 where session_id=$1 and slot=2", [s.id]);
+    await identity("authenticated", owner);
+    await one("select public.host_approve_story_mystery_case($1,$2)", [s.id, revision]);
+    await identity("anon");
+    const first = (await one("select public.child_get_story_mystery_profile($1,$2) as value", [s.token, connections[0]])).value;
+    const next = (await one("select public.child_get_story_mystery_profile($1,$2) as value", [second, connections[1]])).value;
+    assert.equal(first.role, "Engineer"); assert.equal(first.secret, plan.roles[0].secret);
+    assert.equal(first.is_villain, false);
+    assert.equal(next.role, "Guard"); assert.equal(next.secret, plan.roles[1].secret);
+    assert.equal(next.is_villain, true);
+    assert.deepEqual(first.roles, [{slot: 0, name: "River", role: "Engineer"}, {slot: 1, name: "Friend", role: "Guard"}]);
+    assert.doesNotMatch(JSON.stringify(first), /I hid the parcel|The parcel is safe|The guard hid it/);
+    assert.doesNotMatch(JSON.stringify(next), /I saw a blue parcel|A wheel was marked|The guard hid it/);
+    await assert.rejects(() => one("select public.child_get_story_mystery_profile($1,$2)", [s.token, connections[1]]),
+      /already in use/);
+    await db.exec("reset role");
+    await one("update public.adventure_participants set label='Replacement' where session_id=$1 and slot=1", [s.id]);
+    await identity("anon");
+    await assert.rejects(() => one("select public.child_get_story_mystery_profile($1,$2)", [s.token, connections[0]]),
+      /not available/);
+    await identity("service_role");
+    await assert.rejects(() => claim(crypto.randomUUID()), /already approved/);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set ended=true where id=$1", [s.id]);
+    assert.equal((await one("select count(*)::int as count from public.story_mystery_cases where session_id=$1", [s.id])).count, 0);
+  });
+
+  await t.test("mystery chapters and artwork stay private until the owner approves", async () => {
+    await db.exec("reset role");
+    const id = crypto.randomUUID(), player = token(), connection = token();
+    await one(`insert into public.adventure_sessions(id,parent_id,child_token_hash,hero,concept,tone,mystery_mode)
+      values($1,$2,$3,'River','A train mystery','mystery',true)`, [id, owner, hash(player)]);
+    await one(`insert into public.adventure_participants(session_id,slot,label,child_token_hash,connection_hash,connection_expires_at)
+      values($1,0,'River',$2,$3,clock_timestamp()+interval '2 minutes')`, [id, hash(player), hash(connection)]);
+    const plan = {title: "Train", premise: "A parcel is missing.", solution: "It was hidden.",
+      roles: [{role: "Engineer", secret: "I saw a parcel.", clue: "A blue ribbon.", is_villain: false}]};
+    await identity("service_role");
+    const caseGeneration = crypto.randomUUID();
+    await one("select public.claim_story_mystery_generation($1,$2,$3,false)", [id, owner, caseGeneration]);
+    const caseRevision = (await one("select public.stage_story_mystery_case($1,$2,$3,$4::jsonb) as value",
+      [id, owner, caseGeneration, JSON.stringify(plan)])).value;
+    await identity("authenticated", owner);
+    await one("select public.host_approve_story_mystery_case($1,$2)", [id, caseRevision]);
+    await assert.rejects(() => one("select public.parent_set_timer($1,1080,false,false)", [id]), /Approve the mystery/);
+    const parentHash = hash(owner);
+    async function prepareDraft(expected, prior, title) {
+      const generation = crypto.randomUUID();
+      await identity("service_role");
+      const claimResult = expected < 0 ?
+        await one("select public.claim_story_mystery_opening($1,$2,$3,$4) as value", [id, owner, generation, caseRevision]) :
+        await one("select public.claim_story_mystery_chapter($1,$2,$3,$4,0,null) as value", [id, owner, generation, expected]);
+      assert.equal(claimResult.value, true);
+      if (expected >= 0) {
+        await identity("authenticated", owner);
+        await assert.rejects(() => one("select public.parent_set_timer($1,1080,false,false)", [id]), /timer is held/);
+        await identity("service_role");
+      }
+      const image = `${parentHash}/${id}/${generation}/chapter-${expected + 2}.jpg`;
+      const chapter = {title, scene: title + " scene", activity: "What do you think?",
+        choices: ["Look", "Listen"], image_path: image};
+      const next = {chapters: [...(prior ? prior.chapters : []), chapter], choice_history: []};
+      await identity("service_role");
+      const revision = (await one(`select public.stage_story_mystery_chapter($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10::jsonb) as value`,
+        [id, owner, generation, caseRevision, expected, prior ? JSON.stringify(prior) : null, expected < 0 ? null : 0,
+          expected < 0 ? null : 0, null, JSON.stringify(next)])).value;
+      return {revision, image, next};
+    }
+    const opening = await prepareDraft(-1, null, "Private opening");
+    await identity("anon");
+    await assert.rejects(() => one("select * from public.story_mystery_chapter_drafts"), /permission denied/);
+    const before = (await one("select public.get_child_adventure($1,$2) as value", [player, connection])).value;
+    assert.equal(before.generated_story, null);
+    assert.equal(before.mystery_review_pending, true);
+    assert.doesNotMatch(JSON.stringify(before), /Private opening/);
+    await identity("authenticated", other);
+    assert.equal((await one("select public.host_get_story_mystery_draft($1) as value", [id])).value, null);
+    await assert.rejects(() => one("select public.host_decide_story_mystery_draft($1,$2,true)", [id, opening.revision]), /no longer available/);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.host_get_story_mystery_draft($1) as value", [id])).value.chapter.title, "Private opening");
+    await assert.rejects(() => one("update public.adventure_sessions set mystery_review_pending=false where id=$1", [id]), /cannot be changed directly/);
+    await assert.rejects(() => one("select public.host_decide_story_mystery_draft($1,$2,true)", [id, crypto.randomUUID()]), /review changed/);
+    await one("select public.host_decide_story_mystery_draft($1,$2,true)", [id, opening.revision]);
+    await assert.rejects(() => one("select public.host_decide_story_mystery_draft($1,$2,true)", [id, opening.revision]), /no longer available/);
+    await one("select public.parent_set_timer($1,1080,false,false)", [id]);
+    await db.exec("reset role");
+    await one(`update public.adventure_sessions set discussion_complete=true,choice_override=true,
+      timer_updated_at=clock_timestamp(),host_seen_at=clock_timestamp() where id=$1`, [id]);
+    await identity("service_role");
+    const expiredGeneration = crypto.randomUUID(), recoveredGeneration = crypto.randomUUID();
+    assert.equal((await one("select public.claim_story_mystery_chapter($1,$2,$3,0,0,null) as value",
+      [id, owner, expiredGeneration])).value, true);
+    await db.exec("reset role");
+    await one("update public.story_mystery_chapter_holds set expires_at=clock_timestamp()-interval '1 second' where session_id=$1", [id]);
+    await identity("service_role");
+    assert.equal((await one("select public.claim_story_mystery_chapter($1,$2,$3,0,0,null) as value",
+      [id, owner, recoveredGeneration])).value, true);
+    assert.equal((await one("select public.pause_timer_after_image_rejection($1,0,$2::jsonb) as value",
+      [id, JSON.stringify(opening.next)])).value, "paused");
+    assert.equal((await one("select public.release_story_mystery_chapter($1,$2) as value", [id, recoveredGeneration])).value, true);
+    await db.exec("reset role");
+    const safety = await one("select paused,image_safety_paused,timer_updated_at from public.adventure_sessions where id=$1", [id]);
+    assert.equal(safety.paused, true); assert.equal(safety.image_safety_paused, true); assert.equal(safety.timer_updated_at, null);
+    await identity("authenticated", owner);
+    await one("select public.parent_resume_image_safety_timer($1)", [id]);
+    const rejected = await prepareDraft(0, opening.next, "Unapproved next");
+    await identity("anon");
+    const waiting = (await one("select public.get_child_adventure($1,$2) as value", [player, connection])).value;
+    assert.equal(waiting.generated_story.chapters.length, 1);
+    assert.doesNotMatch(JSON.stringify(waiting), /Unapproved next/);
+    await identity("authenticated", owner);
+    await assert.rejects(() => one("select public.parent_set_timer($1,1080,false,false)", [id]), /timer is held/);
+    await one("select public.host_decide_story_mystery_draft($1,$2,false)", [id, rejected.revision]);
+    await db.exec("reset role");
+    const resumed = await one("select paused,timer_updated_at from public.adventure_sessions where id=$1", [id]);
+    assert.equal(resumed.paused, false); assert.ok(resumed.timer_updated_at);
+    const queued = (await one("select paths from public.adventure_image_cleanup where session_id=$1", [id])).paths;
+    assert.deepEqual(queued, [rejected.image]);
+    const approved = await prepareDraft(0, opening.next, "Approved next");
+    await identity("authenticated", owner);
+    await one("select public.host_decide_story_mystery_draft($1,$2,true)", [id, approved.revision]);
+    await identity("anon");
+    const after = (await one("select public.get_child_adventure($1,$2) as value", [player, connection])).value;
+    assert.equal(after.chapter, 1);
+    assert.equal(after.generated_story.chapters[1].title, "Approved next");
+    await db.exec("reset role");
+    assert.deepEqual((await one("select paths from public.adventure_image_cleanup where session_id=$1", [id])).paths, [rejected.image]);
+    await one(`update public.adventure_sessions set discussion_complete=true,choice_override=true,
+      host_seen_at=clock_timestamp() where id=$1`, [id]);
+    const prior = (await one("select generated_story from public.adventure_sessions where id=$1", [id])).generated_story;
+    const stale = await prepareDraft(1, prior, "Stale next");
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set concept='A changed concept' where id=$1", [id]);
+    await identity("authenticated", owner);
+    await assert.rejects(() => one("select public.host_decide_story_mystery_draft($1,$2,true)", [id, stale.revision]), /changed|stale/i);
+    await one("select public.host_decide_story_mystery_draft($1,$2,false)", [id, stale.revision]);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set concept='A train mystery' where id=$1", [id]);
+    const ending = await prepareDraft(1, prior, "Unpublished on ending");
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set ended=true where id=$1", [id]);
+    const cleanupPaths = (await one("select paths from public.adventure_image_cleanup where session_id=$1", [id])).paths;
+    assert.ok(cleanupPaths.includes(stale.image));
+    assert.ok(cleanupPaths.includes(ending.image));
+    assert.equal((await one("select count(*)::int as count from public.story_mystery_chapter_drafts where session_id=$1", [id])).count, 0);
+  });
 
   await t.test("the owning host can choose for the active player only after the choice unlocks", async () => {
     const s = await story(), second = token();

@@ -73,8 +73,8 @@ export function drawingIdea(concept, themeId = "custom") {
     if (!theme) throw new Error("Choose a valid drawing theme.");
     return theme.idea;
   }
-  if (typeof concept !== "string" || !concept.trim() || concept.trim().length > 400) {
-    throw new Error("Describe the drawing in 1 to 400 characters.");
+  if (typeof concept !== "string" || !concept.trim() || concept.trim().length > 4000) {
+    throw new Error("Describe the drawing in 1 to 4,000 characters.");
   }
   return concept.trim();
 }
@@ -117,9 +117,7 @@ export function sceneIdea(concept, settings) {
   const options = normaliseDrawSettings(settings), base = drawingIdea(concept, options.themeId);
   const details = [options.subject && `Main subject: ${options.subject}`, options.setting && `Setting: ${options.setting}`,
     options.mood && `Mood: ${options.mood}`].filter(Boolean);
-  const result = [base, ...details].join(". ");
-  if (result.length > 400) throw new Error("Keep the picture idea and scene details within 400 characters in total.");
-  return result;
+  return [base, ...details].join(". ");
 }
 
 export function drawingDetail(settings, colourCount) {

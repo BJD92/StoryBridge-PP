@@ -211,15 +211,16 @@
     return { artwork: artwork, board: board, bounds: bounds };
   }
 
-  function createFloatGrid(width, height, size, obstacles) {
+  function createFloatGrid(width, height, size, obstacles, clearance) {
     var step = 4;
+    if (clearance === undefined) clearance = 6;
     var inset = size / 2 + 2;
     var columns = Math.floor((width - inset * 2) / step) + 1;
     var rows = Math.floor((height - inset * 2) / step) + 1;
     var blocked = new Uint8Array(columns * rows);
     function point(index) { return { x: inset + index % columns * step, y: inset + Math.floor(index / columns) * step }; }
     obstacles.forEach(function (box) {
-      var padding = size / 2 + 6;
+      var padding = size / 2 + clearance;
       var left = Math.max(0, Math.ceil((box.left - padding - inset) / step));
       var right = Math.min(columns - 1, Math.floor((box.right + padding - inset) / step));
       var top = Math.max(0, Math.ceil((box.top - padding - inset) / step));
@@ -286,8 +287,9 @@
     var markers = Array.from(stones.querySelectorAll(".game-stone-marker"));
     var boxes = markers.map(geometry.bounds);
     var routes = drawRoutes(stones, state, geometry, boxes);
-    var size = state.boardSize >= 200 ? 20 : state.boardSize >= 100 ? 28 : 34;
-    var grid = createFloatGrid(geometry.board.right, geometry.board.bottom, size, boxes.concat(routes.boxes));
+    var size = state.boardSize >= 200 ? 16 : state.boardSize >= 100 ? 18 : 34;
+    var grid = createFloatGrid(geometry.board.right, geometry.board.bottom, size, boxes.concat(routes.boxes),
+      state.boardSize >= 100 ? 2 : 6);
     var occupied = [], positions = [];
     function anchor(position) {
       if (!position) return { x: 20, y: 20 };
@@ -312,7 +314,8 @@
       piece.style.height = size + "px";
       piece.style.fontSize = Math.round(size * 0.68) + "px";
     });
-    floatLayouts.set(stones, { grid: grid, positions: positions, size: size, anchor: anchor, artwork: geometry.artwork });
+    floatLayouts.set(stones, { grid: grid, positions: positions, size: size, anchor: anchor,
+      routePoints: routes.points, artwork: geometry.artwork });
   }
 
   function drawRoutes(stones, state, geometry, boxes) {
@@ -325,7 +328,7 @@
     layer.setAttribute("role", "group");
     layer.setAttribute("aria-label", state.routes.some(function (route) { return route.safeSteps > 0; }) ?
       "Branching safe and adventure trails" : "Adventure shortcuts between rows");
-    var grid = createFloatGrid(geometry.board.right, geometry.board.bottom, 20, boxes);
+    var grid = createFloatGrid(geometry.board.right, geometry.board.bottom, 20, boxes, state.boardSize >= 100 ? 2 : 6);
     var occupied = [];
     state.routes.forEach(function (route) {
       var entry = boxes[route.junction - 1], exit = boxes[route.exit - 1];
@@ -530,6 +533,47 @@
     };
   }
 
+  function movementWaypoints(move, state, previousTrail, nextTrail, from, landed) {
+    var path = [];
+    function addPath(begin, end) {
+      var direction = Math.sign(end - begin);
+      for (var position = begin + direction; direction && position !== end + direction; position += direction) {
+        path.push({ stone: position });
+      }
+    }
+    var trailPath = move.trailPath;
+    var route = trailPath && Array.isArray(state.routes) && state.routes.find(function (item) {
+      return item.junction === trailPath.junction;
+    });
+    var length = route && (trailPath.kind === "safe" ? route.safeSteps :
+      trailPath.kind === "adventure" ? route.adventureSteps : 0);
+    if (length && Number.isInteger(trailPath.fromStep) && Number.isInteger(trailPath.toStep) &&
+        trailPath.fromStep >= 0 && trailPath.toStep > trailPath.fromStep && trailPath.toStep <= length) {
+      for (var step = trailPath.fromStep + 1; step <= trailPath.toStep; step++) {
+        path.push(step === length ? { stone: route.exit } :
+          { trail: trailPath.junction + ":" + trailPath.kind + ":" + step });
+      }
+      if (trailPath.toStep === length) {
+        var afterExit = landed >= route.exit ? landed : route.exit;
+        addPath(route.exit, afterExit);
+        addPath(afterExit, move.position);
+      }
+      return path;
+    }
+    addPath(from, landed);
+    if (move.travel === "jump") { if (move.position !== landed) path.push({ stone: move.position }); }
+    else addPath(landed, move.position);
+    if (!nextTrail && move.travel === "trail" && (previousTrail || Number.isInteger(move.trailExit))) {
+      var exit = Number.isInteger(move.trailExit) ? move.trailExit :
+        state.routes.find(function (item) { return item.junction === previousTrail.junction; }).exit;
+      path = [{ stone: exit }];
+      addPath(exit, move.position);
+    }
+    if (!path.length && JSON.stringify(previousTrail) !== JSON.stringify(nextTrail) &&
+        (previousTrail || !nextTrail || nextTrail.step !== 0)) path.push({ stone: move.position });
+    return path;
+  }
+
   function createPlayback(stones, trail, start, camera, onReady) {
     var displayed = null;
     var pending = null;
@@ -537,7 +581,6 @@
     var generation = 0;
     var animationFrame = null;
     var floatingPiece = null;
-    var floatingAnimation = null;
 
     function draw(state) {
       render(stones, state, trail, start);
@@ -568,27 +611,9 @@
         state.players[move.slot].position === move.position &&
         (Math.abs(landed - from) <= 6 || move.travel === "trail") &&
         (Math.abs(move.position - landed) <= 8 || (move.kind === "card" && move.travel === "jump"));
-      var path = [];
-      function addPath(begin, end) {
-        var direction = Math.sign(end - begin);
-        for (var position = begin + direction; direction && position !== end + direction; position += direction) {
-          path.push(position);
-        }
-      }
-      if (valid) {
-        addPath(from, landed);
-        if (move.travel === "jump") { if (move.position !== landed) path.push(move.position); }
-        else addPath(landed, move.position);
-      }
       var previousTrail = displayed && displayed.players[move && move.slot] && displayed.players[move.slot].trail;
       var nextTrail = move && state.players[move.slot] && state.players[move.slot].trail;
-      if (valid && !nextTrail && move.travel === "trail" && (previousTrail || Number.isInteger(move.trailExit))) {
-        var exit = Number.isInteger(move.trailExit) ? move.trailExit :
-          state.routes.find(function (route) { return route.junction === previousTrail.junction; }).exit;
-        path = [exit];
-        addPath(exit, move.position);
-      }
-      if (valid && !path.length && JSON.stringify(previousTrail) !== JSON.stringify(nextTrail)) path.push(move.position);
+      var path = valid ? movementWaypoints(move, state, previousTrail, nextTrail, from, landed) : [];
       displayed = state;
       if (!path.length || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         draw(state);
@@ -598,11 +623,11 @@
       playing = true;
       var activeGeneration = generation;
       var step = 0;
-      function drawPosition(position) {
+      function drawPosition(position, trailState) {
         var animated = Object.assign({}, state, {
           players: state.players.map(function (player, slot) {
             return slot === move.slot ? Object.assign({}, player, { position: position,
-              trail: position === from ? previousTrail : player.trail }) : player;
+              trail: trailState || (position === from ? previousTrail : player.trail) }) : player;
           }),
           lastMove: Object.assign({}, move, { position: position }),
         });
@@ -614,17 +639,22 @@
         var destination = floatLayouts.get(stones).positions[move.slot];
         drawPosition(from);
         var layout = floatLayouts.get(stones);
-        var route = [layout.positions[move.slot]];
-        path.forEach(function (position, index) {
-          var target = index === path.length - 1 ? destination : layout.grid.nearest(layout.anchor(position), []);
-          route = route.concat(layout.grid.route(route[route.length - 1], target).slice(1));
+        var origin = layout.positions[move.slot];
+        var segments = [];
+        path.forEach(function (waypoint, index) {
+          var anchor = waypoint.trail ? layout.routePoints[waypoint.trail] : layout.anchor(waypoint.stone);
+          if (!anchor) throw new Error("The character's adventure trail is unavailable.");
+          var target = index === path.length - 1 ? destination : layout.grid.nearest(anchor, []);
+          var route = layout.grid.route(origin, target);
+          var distances = [0];
+          for (var i = 1; i < route.length; i++) {
+            distances.push(distances[i - 1] + Math.hypot(route[i].x - route[i - 1].x, route[i].y - route[i - 1].y));
+          }
+          var length = distances[distances.length - 1];
+          segments.push({ route: route, distances: distances, length: length,
+            duration: Math.max(700, Math.min(4000, 600 + length * 2.2)) });
+          origin = target;
         });
-        var distances = [0];
-        for (var index = 1; index < route.length; index++) {
-          distances.push(distances[index - 1] + Math.hypot(route[index].x - route[index - 1].x, route[index].y - route[index - 1].y));
-        }
-        var length = distances[distances.length - 1];
-        var duration = Math.max(600, Math.min(3200, length * 1.8));
         floatingPiece = createPiece(state.players[move.slot], move.slot, state);
         floatingPiece.className += " game-floating-piece";
         floatingPiece.setAttribute("aria-hidden", "true");
@@ -634,40 +664,34 @@
         floatingPiece.style.left = "0";
         floatingPiece.style.top = "0";
         function transform(point) { return "translate3d(" + point.x + "px, " + point.y + "px, 0) translate(-50%, -50%)"; }
-        floatingPiece.style.transform = transform(route[0]);
+        floatingPiece.style.transform = transform(segments[0].route[0]);
         layout.artwork.appendChild(floatingPiece);
         [stones, start].forEach(function (container) {
           Array.from(container.querySelectorAll('[data-game-slot="' + move.slot + '"]')).forEach(function (piece) { piece.style.visibility = "hidden"; });
         });
-        if (typeof floatingPiece.animate === "function" && length) {
-          var keyframes = [];
-          route.forEach(function (point, index) {
-            if (index > 0 && index < route.length - 1 &&
-                Math.sign(point.x - route[index - 1].x) === Math.sign(route[index + 1].x - point.x) &&
-                Math.sign(point.y - route[index - 1].y) === Math.sign(route[index + 1].y - point.y)) return;
-            keyframes.push({ transform: transform(point), offset: distances[index] / length });
-          });
-          floatingAnimation = floatingPiece.animate(keyframes, { duration: duration, easing: "ease-in-out", fill: "forwards" });
-        }
-        var begun = null, segment = 1;
+        var begun = null, currentSegment = 0;
         function floatFrame(time) {
           if (generation !== activeGeneration) return;
           if (begun === null) begun = time;
-          var progress = Math.min(1, (floatingAnimation ? floatingAnimation.currentTime || 0 : time - begun) / duration);
-          var travelled = (floatingAnimation ? floatingAnimation.effect.getComputedTiming().progress || 0 :
-            (1 - Math.cos(progress * Math.PI)) / 2) * length;
-          while (segment < distances.length - 1 && distances[segment] < travelled) segment++;
-          var before = route[Math.max(0, segment - 1)], after = route[Math.min(segment, route.length - 1)];
-          var span = (distances[segment] || 0) - distances[Math.max(0, segment - 1)];
-          var fraction = span ? (travelled - distances[segment - 1]) / span : 1;
+          var segment = segments[currentSegment];
+          var progress = Math.min(1, (time - begun) / segment.duration);
+          var travelled = (1 - Math.cos(progress * Math.PI)) / 2 * segment.length;
+          var index = 1;
+          while (index < segment.distances.length - 1 && segment.distances[index] < travelled) index++;
+          var before = segment.route[Math.max(0, index - 1)], after = segment.route[Math.min(index, segment.route.length - 1)];
+          var span = (segment.distances[index] || 0) - segment.distances[Math.max(0, index - 1)];
+          var fraction = span ? (travelled - segment.distances[index - 1]) / span : 1;
           var point = { x: before.x + (after.x - before.x) * fraction, y: before.y + (after.y - before.y) * fraction };
-          if (!floatingAnimation) floatingPiece.style.transform = transform(point);
+          floatingPiece.style.transform = transform(point);
           camera.float(point);
-          if (progress < 1) animationFrame = window.requestAnimationFrame(floatFrame);
+          if (progress === 1 && currentSegment < segments.length - 1 && time - begun >= segment.duration + 140) {
+            currentSegment++;
+            begun = time;
+            progress = 0;
+          }
+          if (progress < 1 || currentSegment < segments.length - 1) animationFrame = window.requestAnimationFrame(floatFrame);
           else {
             animationFrame = null;
-            if (floatingAnimation) floatingAnimation.cancel();
-            floatingAnimation = null;
             floatingPiece.remove(); floatingPiece = null;
             camera.endFloat();
             playing = false;
@@ -683,7 +707,10 @@
       drawPosition(from);
       function advance() {
         if (generation !== activeGeneration) return;
-        drawPosition(path[step++]);
+        var waypoint = path[step++];
+        var parts = waypoint.trail && waypoint.trail.split(":");
+        drawPosition(parts ? Number(parts[0]) : waypoint.stone,
+          parts ? { junction: Number(parts[0]), kind: parts[1], step: Number(parts[2]) } : null);
         if (step < path.length) {
           window.setTimeout(advance, 450);
         } else {
@@ -705,8 +732,6 @@
         generation++;
         if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
         animationFrame = null;
-        if (floatingAnimation) floatingAnimation.cancel();
-        floatingAnimation = null;
         if (floatingPiece) floatingPiece.remove();
         floatingPiece = null;
         floatLayouts.delete(stones);

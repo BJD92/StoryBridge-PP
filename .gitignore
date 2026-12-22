@@ -10,8 +10,15 @@ node_modules/
 /tests/education-preview.test.cjs
 /tests/education-foundation.test.cjs
 
-# Local-only Educational development app; never publish its test configuration.
+# Local-only Educational development app and database scripts.
+# Keep future prototype files in education-dev and education SQL under supabase
+# with the education- prefix. Review this rule before any Education release.
 /education-dev/
-/supabase/education-foundation.sql
-/supabase/education-development.sql
-/supabase/education-*-development.sql
+/supabase/education-*.sql
+
+# Local project assessment; do not publish with the website.
+/PROJECT-SCOPE-AND-EVALUATION.md
+/PROJECT-SCOPE-AND-EVALUATION.docx
+
+# Local demonstration recordings.
+education-story-demo.webm

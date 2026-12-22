@@ -24,7 +24,7 @@ function service(responses) {
     },
     Response, FormData, URL, TextEncoder, TypeError, atob, setTimeout: fn => { fn(); return 1; },
     crypto: {subtle: webcrypto.subtle, randomUUID: () => "11111111-1111-4111-8111-111111111111"},
-    console: {error() {}, warn() {}},
+    console: {error() {}, warn() {}, info() {}},
     fetch: async (...args) => {
       if (/\/rpc\/(?:claim|release)_story_generation$/.test(String(args[0]))) {
         generationCalls.push(args);
@@ -69,6 +69,18 @@ function moderation(flagged = false) {
 function description(text) {
   return completion(JSON.stringify({description: text}));
 }
+
+test("AI timing logs contain only request diagnostics, not prompts or credentials", async () => {
+  const mock = service([new Response("ok", {status: 200})]);
+  const logs = [];
+  mock.context.console.info = (...args) => logs.push(args);
+  await mock.request("https://example.test", {body: "private story and key"}, "story generation", "challenge generation");
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0][1].action, "challenge generation");
+  assert.equal(logs[0][1].status, 200);
+  assert.equal(typeof logs[0][1].duration_ms, "number");
+  assert.doesNotMatch(JSON.stringify(logs), /private story|key/);
+});
 
 test("Story create checks authoritative eligibility before any moderation or generation request", async () => {
   const body = {
@@ -975,6 +987,82 @@ function prepareImageAdvance(mock) {
     getSupabaseConfig = () => ({url: "https://example.test", serviceKey: "test"});
   `, mock.context);
 }
+
+test("authenticated hosts advance for the active slot without a player token", async () => {
+  const mock = service([Response.json({chapter: 1})]);
+  prepareImageAdvance(mock);
+  mock.context.testSession.participants.push({name: "Pip", gender: "boy"});
+  mock.context.testSession.participant_count = 2;
+  mock.context.testSession.turn_order = [1, 0];
+  vm.runInNewContext(`
+    requireParent = async () => "owner";
+    getSessionById = async (id, slot, parent) => {
+      globalThis.hostLookup = {id, slot, parent};
+      return {session: testSession, participantSlot: slot};
+    };
+    generateChapterImage = async () => "generated-image";
+  `, mock.context);
+  const sessionId = mock.context.testSession.id;
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify({action: "advance", as_game_master: true, session_id: sessionId,
+      participant_slot: 1, expected_chapter: 0, choice_index: 1}),
+  }));
+  assert.equal(result.status, 200);
+  assert.deepEqual(JSON.parse(JSON.stringify(mock.context.hostLookup)), {id: sessionId, slot: 1, parent: "owner"});
+  assert.match(String(mock.calls[0][0]), /advance_ai_host_option$/);
+  const args = JSON.parse(mock.calls[0][1].body);
+  assert.equal(args.p_slot, 1);
+  assert.equal(args.p_parent_id, "owner");
+  assert.equal(args.p_token, undefined);
+  assert.equal(args.p_generated_story.choice_history[0].turn_player, "Pip");
+});
+
+test("host choice rejects unauthenticated, foreign and stale player requests", async () => {
+  const sessionId = "22222222-2222-4222-8222-222222222222";
+  const base = {action: "advance", session_id: sessionId, participant_slot: 1, expected_chapter: 0, choice_index: 0};
+  const anonymous = service([]);
+  const denied = await anonymous.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify(base),
+  }));
+  assert.equal(denied.status, 400);
+  assert.equal(anonymous.calls.length, 0);
+  for (const [owner, slot, status] of [["other", 0, 403], ["owner", 1, 409]]) {
+    const mock = service([]);
+    prepareImageAdvance(mock);
+    mock.context.hostOwner = owner;
+    vm.runInNewContext(`requireParent = async () => hostOwner;
+      getSessionById = async (_id, participantSlot) => ({session: testSession, participantSlot});`, mock.context);
+    const response = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+      method: "POST", body: JSON.stringify({...base, as_game_master: true, participant_slot: slot}),
+    }));
+    assert.equal(response.status, status);
+    assert.equal(mock.generationCalls.length, 0);
+    assert.equal(mock.calls.length, 0);
+  }
+});
+
+test("choice preparation overlaps independent checks before starting generation", async () => {
+  const mock = service([]);
+  prepareImageAdvance(mock);
+  let releaseTwist, releaseBan;
+  mock.context.twistWait = new Promise(resolve => { releaseTwist = resolve; });
+  mock.context.banWait = new Promise(resolve => { releaseBan = resolve; });
+  mock.context.stages = [];
+  vm.runInNewContext(`
+    getStoryTwist = async () => { stages.push("twist"); await twistWait; return null; };
+    assertNotBanned = async () => { stages.push("ban"); await banWait; };
+    generateNextChapter = async () => { stages.push("generate"); throw new Error("stop"); };
+  `, mock.context);
+  const pending = mock.advance("a".repeat(64), 0, null, "owner", 0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(Array.from(mock.context.stages), ["twist", "ban"]);
+  releaseTwist();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(Array.from(mock.context.stages), ["twist", "ban"]);
+  releaseBan();
+  await assert.rejects(pending, /stop/);
+  assert.deepEqual(Array.from(mock.context.stages), ["twist", "ban", "generate"]);
+});
 
 test("a successful fallback saves and advances the story without pausing", async () => {
   const mock = service([

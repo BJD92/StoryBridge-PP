@@ -221,3 +221,53 @@ test("two-row shortcut exits skip intervening junctions but still resolve landin
   assert.equal(jumped.turn, 0);
   assert.equal(jumped.lastMove.trailExit, route.exit);
 });
+
+test("adventure choices record each remaining shortcut step and later rolls resume from it", async () => {
+  const {playTurn, newGame, playerView} = await rules;
+  for (const remaining of [0, 1, 2, 3, 4]) {
+    const game = newGame(100, ["Ada", "Pip"], [3]);
+    game.adventureVersion = 1;
+    game.routes = [{junction: 42, exit: 82, safeSteps: 0, adventureSteps: 3}];
+    game.players[0].position = 42;
+    game.phase = "route";
+    game.routePending = {junction: 42, remaining};
+    const challenge = playTurn(game, 0, {type: "choose_route", route: "adventure"}, [], () => 1);
+    const result = playTurn(challenge, 0, {type: "answer", answer: challenge.challenge.correctIndex}, [], () => 0);
+    if (!remaining) {
+      assert.equal(result.lastMove.trailPath, undefined);
+      assert.equal(result.players[0].trail.step, 0);
+    } else {
+      assert.deepEqual(result.lastMove.trailPath,
+        {junction: 42, kind: "adventure", fromStep: 0, toStep: Math.min(remaining, 3)});
+      assert.deepEqual(playerView(result).lastMove.trailPath, result.lastMove.trailPath);
+      assert.equal(result.trailPath, undefined);
+      if (remaining < 3) assert.equal(result.players[0].trail.step, remaining);
+      else assert.equal(result.players[0].position, 82 + remaining - 3);
+    }
+    if (remaining === 1) {
+      result.turn = 0;
+      const resumed = playTurn(result, 0, {type: "roll"}, [], () => 2);
+      assert.deepEqual(resumed.lastMove.trailPath, {junction: 42, kind: "adventure", fromStep: 1, toStep: 3});
+      assert.equal(resumed.players[0].position, 83);
+    }
+  }
+});
+
+test("a post-roll points advance exits a shortcut, records its route and passes the turn", async () => {
+  const {playTurn,newGame} = await rules;
+  const game = newGame(100, ["Ada", "Pip"], [3]);
+  game.adventureVersion = 1;
+  game.routes = [{junction: 42, exit: 82, safeSteps: 0, adventureSteps: 3}];
+  game.players[0].position = 42;
+  game.players[0].trail = {junction: 42, kind: "adventure", step: 2};
+  game.players[0].points = 6;
+  game.phase = "offer";
+  const result = playTurn(game, 0, {type: "boost"}, [], () => 1);
+  assert.equal(result.players[0].position, 83);
+  assert.equal(result.players[0].points, 0);
+  assert.equal(result.players[0].trail, undefined);
+  assert.equal(result.lastMove.travel, "trail");
+  assert.equal(result.lastMove.trailExit, 82);
+  assert.equal(result.turn, 1);
+  assert.equal(result.phase, "roll");
+});

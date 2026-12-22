@@ -169,6 +169,9 @@ test("authoritative Story and Game session lifecycles", {
   const presenceUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-host-presence-upgrade.sql"), "utf8");
   await db.exec(presenceUpgrade);
   await db.exec(presenceUpgrade);
+  const hostChoiceUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-host-choice-upgrade.sql"), "utf8");
+  await db.exec(hostChoiceUpgrade);
+  await db.exec(hostChoiceUpgrade);
   const generationUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-generation-status.sql"), "utf8");
   await db.exec(generationUpgrade);
   await db.exec(generationUpgrade);
@@ -223,6 +226,53 @@ test("authoritative Story and Game session lifecycles", {
     return (await one(`select public.${mode === "game" ? "game" : "parent"}_create_join_code($1,$2,$3,$4,$5,$6) as result`,
       [id, slot, hash(value), hash(code), "a".repeat(160), "b".repeat(24)])).result;
   }
+
+  await t.test("the owning host can choose for the active player only after the choice unlocks", async () => {
+    const s = await story(), second = token();
+    const generated = JSON.stringify({chapters: [
+      {title: "Forest", scene: "A path", choices: ["Left", "Right"]},
+      {title: "River", scene: "A bridge", choices: ["Cross", "Wait"]},
+    ]});
+    await one("insert into public.adventure_participants(session_id,slot,label,child_token_hash) values($1,1,'Friend',$2)", [s.id, hash(second)]);
+    await one(`update public.adventure_sessions set participant_count=2,turn_order=array[1,0],turn_position=0,
+      started=true,discussion_complete=true,paused=true,remaining_seconds=1000,choice_unlock_remaining=900,
+      host_seen_at=clock_timestamp(),last_activity_at=clock_timestamp() where id=$1`, [s.id]);
+    const commit = (slot, user = owner, chapter = 0, challenge = null) =>
+      one("select public.advance_ai_host_option($1,$2,$3,$4,0,$5::jsonb,$6) as result",
+        [s.id, slot, user, chapter, generated, challenge]);
+    await identity("anon");
+    await assert.rejects(() => commit(1), /permission denied/);
+    await assert.rejects(() => one("select public.advance_ai_option_for_slot($1,1,null,0,0,$2::jsonb,null)",
+      [s.id, generated]), /permission denied/);
+    await identity("authenticated", owner);
+    await assert.rejects(() => commit(1), /permission denied/);
+    await assert.rejects(() => one("select public.advance_ai_option_for_slot($1,1,null,0,0,$2::jsonb,null)",
+      [s.id, generated]), /permission denied/);
+    await identity("service_role");
+    await assert.rejects(() => commit(1, null), /authentication required/);
+    await assert.rejects(() => commit(1, other), /does not own/);
+    await assert.rejects(() => commit(0), /another player/);
+    await assert.rejects(() => commit(1), /timer must finish/);
+    await db.exec("reset role");
+    const challenge = crypto.randomUUID();
+    await one("update public.adventure_sessions set choice_override=true,challenge=$2::jsonb,challenge_solved=false where id=$1",
+      [s.id, JSON.stringify({id: challenge})]);
+    await identity("service_role");
+    await assert.rejects(() => commit(1), /challenge changed/);
+    await assert.rejects(() => commit(1, owner, 0, challenge), /Solve the chapter challenge/);
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set challenge=null,challenge_solved=false where id=$1", [s.id]);
+    await identity("service_role");
+    const result = (await commit(1)).result;
+    assert.equal(result.chapter, 1);
+    assert.equal(result.participant_slot, 1);
+    assert.equal(result.participant_label, "Friend");
+    await db.exec("reset role");
+    await one("update public.adventure_sessions set discussion_complete=true where id=$1", [s.id]);
+    await identity("service_role");
+    await assert.rejects(() => commit(1), /adventure changed/);
+    await db.exec("reset role");
+  });
 
   await t.test("generation status reaches both connected players and the owning host", async () => {
     const s = await story(), second = token(), connection = token(), secondConnection = token();

@@ -205,10 +205,22 @@ Copy `.gitignore` into the Git publishing folder before staging a whole-director
 copy. It excludes the two local demo HTML pages, `js/education-preview.mjs`,
 `tests/education-preview.test.cjs` and `tests/education-foundation.test.cjs`, but
 keeps the production `education-preview.css` and `education/index.html`.
-The Educational development SQL files are also ignored. Ignore rules prevent Git
-from staging untracked copies;
-they do not prevent the files being copied or remove files already tracked.
-For any already-tracked demo files, run this once **in the Git publishing repository**,
+The entire `education-dev/` folder and `supabase/education-*.sql` are also
+ignored. Put future Docker prototype code, assets, tests and configuration in
+`education-dev/`, and put local Educational SQL in `supabase/` with an
+`education-` prefix. The Docker Supabase stack currently lives outside this
+workspace in the Copilot session folder. When Education is ready for release,
+review and change the SQL ignore rule before adding production migrations.
+
+Ignore rules prevent Git from automatically staging untracked files; they do not
+prevent manual copies or deployments, remove already tracked files, or isolate
+changes to shared production files. The prototype uses shared files including
+`styles.css` and `education-preview.css`: keep prototype-only changes in
+`education-dev/`, and review any shared-file changes before publishing. Ignored
+work is not backed up by Git; keep a separate backup. This workspace is not itself
+a Git repository, so verify ignored and already tracked files in the actual Git
+publishing repository before staging. For any already-tracked demo files, run
+this once **in the Git publishing repository**,
 then commit the index removals together with `.gitignore`:
 
 ```powershell
@@ -256,7 +268,9 @@ administrator decisions and waiting-room APIs. The ignored `education-dev/`
 folder provides prototype host, approval and player pages.
 These scripts are **not production migrations**: Personal sign-in and all
 server entry points are not yet fully separated, and the prototype needs further
-authorization, privacy, reliability and device testing. Gameplay is not included.
+authorization, privacy, reliability and device testing. A local-only, text-based
+Story Master experiment now supports teacher-reviewed AI chapters and class voting;
+Game and Draw gameplay are not included in this development prototype.
 Do not deploy the scripts or enable the public Educational controls yet.
 Run `tests/education-foundation.test.cjs` with `PGLITE_DIR` set to the existing
 PGlite package directory to exercise the foundation in an isolated database.
@@ -571,7 +585,11 @@ For group adventures, the Host can enable teamwork for built-in challenges. Each
 
 Built-in challenges use preset riddles, number patterns, and equations, plus word scrambles, set separately from multiple-choice challenges (the two counts add up to the chapters with a challenge, which must be fewer than the chapter count): a word from the current chapter's story text is jumbled and players pick the correct word from three story words (apply the current `supabase/ai.sql`). A scramble appears only when the chapter text has enough suitable words, and it is not converted to a teamwork challenge. AI challenges are generated from the current story concept and scene for the selected audience; those details are sent to OpenAI and AI usage charges apply. AI can produce unclear or incorrect puzzles, so the Host can use **Generate AI replacement** or **Skip challenge** in the Player View. Failed generation is shown explicitly and can be retried using a replacement or skipped. The Studio or the active player's page can start generation; a server-side lease prevents simultaneous requests from generating multiple puzzles. Answers are stored and checked on the server and are not included in the player page.
 
-**Dice-roll chapters.** The Host can set a number of dice-roll chapters (up to two fewer than the chapter count; never the opening or the finale). They are placed randomly. Instead of two choices, the AI writes six distinct outcomes, one per die face. The active player presses **Roll the dice**, the server picks a face at random (equal odds), and that outcome becomes the choice. The Host can roll randomly or pick a face to override the roll, but only in the browser that created the adventure (it holds the players' private tokens). Apply the current `supabase/ai.sql` and redeploy `story-ai` for this feature. Updating the story re-places the dice chapters.
+**Dice-roll chapters.** The Host can set a number of dice-roll chapters (up to two fewer than the chapter count; never the opening or the finale). They are placed randomly. Instead of two choices, the AI writes six distinct outcomes, one per die face. The active player presses **Roll the dice**, the server picks a face at random (equal odds), and that outcome becomes the choice. Once choices unlock, the signed-in Host can choose on behalf of the active player, roll randomly, or pick a face to override the roll from the Live Player View, including after reopening the session. Discussion, challenge, timer, and turn rules still apply. Updating the story re-places the dice chapters.
+
+For Host choices on behalf of players, apply [`supabase/story-host-choice-upgrade.sql`](supabase/story-host-choice-upgrade.sql) after the Story lifecycle and presence upgrades, deploy `story-ai`, and publish `host.html`, `js/host.js` and `how-to-play.html`. Reload open Host pages. The migration preserves the existing player-choice RPC and restricts Host commits to the service role; the Edge Function checks ownership and the database rechecks the active player and gates.
+
+Story AI logs now include per-request provider response timings and HTTP status, without prompts, player names or credentials. They distinguish story generation, challenge generation, translation, moderation and illustration requests. These timings are diagnostic, not an end-to-end speed guarantee; illustration generation still waits for the matching story and safety checks.
 Keep the Studio open during play: refreshing it currently loses the studio's in-memory active session, player credentials and ability to create replacement codes, including access to the challenge recovery controls.
 
 After an adventure is created, the Studio settings collapse and the active adventure and live Player View appear. Reopen the settings to edit them; the Player View continues to show the saved adventure until **Apply changes & restart story** applies the changes and restarts it. Player-specific information, such as private teamwork clues, is not shown in the shared view.
@@ -720,6 +738,10 @@ Newly prepared games enable adventure rules version 1; legacy and already-saved 
 Moving turns have a 25% chance to collect a random Lucky Charm, Shield, Magic Compass or Puzzle Hint. Inventories hold at most three items; full inventories are not replaced or awarded another item. A horizontal icon tray stays at the map viewport's bottom left, independent of map zoom. Tapping an item shows its effect and a Yes/No confirmation; turn/revision changes or disconnection invalidate the confirmation. Close a challenge to access the Hint icon, then reopen it. Item pickups and uses are announced to all players and are deduplicated during polling. Players use at most one item per turn. Charms reroll the next die once (the second result stands); compasses move two stones before rolling; shields are activated before rolling/drawing and persist until blocking one backwards movement card. Hints remove an incorrect multiple-choice option or reveal a sequence's first symbol. No item bypasses pending cards or challenges. Main and branch stones retain their numbers and colours without connecting lines.
 
 Two junctions on smaller boards or three on boards of 100 stones or more offer a safe main-board route or an adventure shortcut. New routes use `safeSteps: 0`: no separate safe stones or safe-route bonus. Adventure stones sit between rows and reconnect to the same visual column one row ahead, with one two-row shortcut where space allows. One-row shortcuts take two steps (A1), and two-row shortcuts take three (A1/A2). A hard, checked puzzle unlocks the shortcut and awards the usual two answer points; an incorrect answer continues along the main board. Junction placement avoids special stones. Preparation asks the host to reduce special-stone counts if there is insufficient room, before making AI requests. Rolls stop at the first unvisited junction and preserve unused movement. Shortcut exits bypass intervening junctions but still resolve cards and challenges on the landing stone. Save/reactivate preserves inventories, shields, trails and pending choices; host Skip can resolve a waiting route without altering other players. Existing `safeSteps: 4` adventures retain their original same-row safe/adventure branches and safe-exit rewards.
+
+For the long-board movement update, deploy the updated `game-ai` function and publish `game-player.html`, `game-host.html`, `game-player.css` and `js/game-board.js` together. Reload open Game Master pages. No SQL change is required. Long-board stones and characters are smaller to keep clear movement routes connected; advances made on a shortcut include its exit in movement playback. A post-roll points advance is intended to pass the turn after playback and the countdown; verify this with disposable players before release.
+
+For stepped movement and adventure-trail playback, deploy `game-ai` and publish `game-player.html`, `game-host.html`, `story.html` and `js/game-board.js` together. The server records the shortcut steps for playback; reload open game pages after publishing. No SQL change is required. Reduced-motion settings still show the final position immediately.
 
 Deployment order: apply `supabase/game-adventure-upgrade.sql` **after** `game-card-close-order-upgrade.sql`, deploy the matching `game-ai` function (including `adventure-mechanics.mjs`), then publish `js/game-board.js`, `js/game-player.js`, `js/game-host.js`, `js/game-effects.js`, `game-player.css`, `game-player.html`, `game-host.html`, `game-player-help.html` and the four `images/game-item-*.svg` icons together. Do not deploy only one layer: the new generation-layout RPC and sanitized sequence snapshots are required. The upgrade makes no changes to existing adventure progress. Use the existing PGlite test setup for `tests/session-lifecycle.test.cjs` and the focused adventure, generation and player tests.
 

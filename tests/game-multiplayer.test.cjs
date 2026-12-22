@@ -532,6 +532,58 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
     assert.equal(skipped.phase, "roll");
     assert.equal(skipped.pendingCard, undefined);
     assert.ok(skipped.turnReadyAt >= Date.now() + 2000);
+
+    await db.exec("reset role");
+    const offer = structuredClone(skipped);
+    Object.assign(offer, {phase: "offer", turn: 0, boostUsed: false, turnReadyAt: clock});
+    offer.players[0].position = 4;
+    offer.players[0].points = 6;
+    await db.query("update public.game_sessions set state=$2::jsonb where id=$1", [id, JSON.stringify(offer)]);
+    await identity("service_role");
+    const offerRevision = (await one("select public.game_turn_context($1,$2) as result", [tokenA, connectionA])).result.revision;
+    const boostedResponse = await call(tokenA, connectionA, offerRevision, {type: "boost"});
+    assert.equal(boostedResponse.status, 200);
+    const boosted = await boostedResponse.json();
+    assert.equal(boosted.state.turn, 1);
+    assert.equal(boosted.state.players[0].position, 6);
+    assert.equal(boosted.state.players[0].points, 0);
+    assert.equal(boosted.state.turnReadyAt, clock + 3000);
+    await identity("anon");
+    const observer = (await one("select public.game_player_snapshot($1,$2) as result", [tokenB, connectionB])).result;
+    assert.equal(observer.state.turn, 1);
+    assert.equal(observer.state.players[0].position, 6);
+    await identity("service_role");
+    clock += 3000;
+    const previousPlayer = await call(tokenA, connectionA, boosted.revision, {type: "roll"});
+    assert.equal(previousPlayer.status, 409);
+    assert.match((await previousPlayer.json()).error, /not your turn/i);
+    const nextPlayer = await call(tokenB, connectionB, boosted.revision, {type: "boost"});
+    assert.equal(nextPlayer.status, 409);
+    assert.match((await nextPlayer.json()).error, /need 6 points/i);
+    await db.exec("reset role");
+    const junction = structuredClone(skipped);
+    Object.assign(junction, {phase: "route", turn: 0, challenge: null, winner: null, turnReadyAt: clock,
+      adventureVersion: 1, routes: [{junction: 2, exit: 19, safeSteps: 0, adventureSteps: 2}],
+      routePending: {junction: 2, remaining: 2}});
+    Object.assign(junction.players[0], {position: 2, points: 0, visitedRoutes: []});
+    delete junction.players[0].trail;
+    await db.query("update public.game_sessions set state=$2::jsonb where id=$1", [id, JSON.stringify(junction)]);
+    await identity("service_role");
+    const routeRevision = (await one("select public.game_turn_context($1,$2) as result", [tokenA, connectionA])).result.revision;
+    const selected = await call(tokenA, connectionA, routeRevision, {type: "choose_route", route: "adventure"});
+    assert.equal(selected.status, 200);
+    const selectedBody = await selected.json();
+    const answerIndex = (await one("select public.game_turn_context($1,$2) as result", [tokenA, connectionA])).result.state.challenge.correctIndex;
+    const unlocked = await call(tokenA, connectionA, selectedBody.revision, {type: "answer", answer: answerIndex});
+    assert.equal(unlocked.status, 200);
+    const unlockedBody = await unlocked.json();
+    assert.deepEqual(unlockedBody.state.lastMove.trailPath, {junction: 2, kind: "adventure", fromStep: 0, toStep: 2});
+    assert.equal(unlockedBody.state.players[0].position, 19);
+    await identity("anon");
+    const otherView = (await one("select public.game_player_snapshot($1,$2) as result", [tokenB, connectionB])).result;
+    assert.deepEqual(otherView.state.lastMove.trailPath, unlockedBody.state.lastMove.trailPath);
+    await db.exec("reset role");
+    await db.query("update public.game_sessions set state=$2::jsonb where id=$1", [id, JSON.stringify(skipped)]);
   });
 
   await t.test("one browser owns each connection and the host can release it", async () => {

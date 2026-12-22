@@ -127,8 +127,8 @@
 .game-stones[data-stone="gear"] .game-stone-marker { border-radius: 28%; border-style: dotted; border-width: 4px; }
 .game-stones[data-stone="pebble"] .game-stone-marker { border-radius: 48% 37% 45% 30%; }
 .game-stone-marker strong { color: #fff3ae; font-size: 1rem; line-height: 1.15; }
-.game-stones-long .game-stone-marker { width: 42px; height: 42px; padding: 2px; }
-.game-stones-long .game-stone-marker strong { font-size: 12px; }
+.game-stones-long .game-stone-marker { width: 32px; height: 32px; padding: 2px; }
+.game-stones-long .game-stone-marker strong { font-size: 11px; }
 .game-stones-extra-long .game-stone-marker { width: 28px; height: 28px; }
 .game-stones-extra-long .game-stone-marker strong { font-size: 10px; }
 .game-stone-symbol { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); display: grid; place-items: center; width: 24px; height: 24px; }

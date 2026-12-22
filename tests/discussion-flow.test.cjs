@@ -84,6 +84,73 @@ test("a late discussion response cannot replace a different chapter or session",
   }
 });
 
+test("the host can choose or roll for the active player without a saved player token", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
+  const marker = '  $("auth-form").addEventListener("submit", authenticate);';
+  const calls = [], messages = [];
+  const context = {window: {}, document: {getElementById: () => ({})}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), context);
+  vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
+    renderDiscussionNotes = function () {};
+    updatePreviewGuidance = function () {};
+    flushDiscussionNotes = async function () { return true; };
+    saveTimer = async function () { return true; };
+    showSession = function (value) { currentSession = value; };
+    tickLocalTimer = function () {};
+    setMessage = function (_id, value) { window.messages.push(value); };
+    window.testChoice = {
+      setup: function (db, session) { client = db; currentSession = session; childToken = ""; childParticipants = []; },
+      choose: selectPreviewChoice
+    };
+  }());`, context);
+  context.window.messages = messages;
+  const session = {id: "session", chapter: 0, chapter_count: 3, started: true, ended: false,
+    discussion_complete: true, choice_override: true, remaining_seconds: 300, turn_order: [1, 0],
+    turn_position: 0, participant_count: 2, is_my_turn: false, dice_chapters: []};
+  const client = {functions: {async invoke(_name, request) {
+    calls.push(request.body);
+    return {data: {...session, chapter: 1}, error: null};
+  }}};
+  context.window.testChoice.setup(client, session);
+  await context.window.testChoice.choose(1);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), {action: "advance", session_id: "session",
+    participant_slot: 1, as_game_master: true, expected_chapter: 0, choice_index: 1});
+  context.window.testChoice.setup(client, {...session, dice_chapters: [0]});
+  await context.window.testChoice.choose(-1);
+  assert.equal(calls[1].roll, true);
+  assert.equal(calls[1].participant_slot, 1);
+  context.window.testChoice.setup(client, {...session, challenge: {id: "pending"}, challenge_solved: false});
+  await context.window.testChoice.choose(0);
+  context.window.testChoice.setup(client, {...session, discussion_complete: false});
+  await context.window.testChoice.choose(0);
+  assert.equal(calls.length, 2);
+});
+
+test("host preview enables the active player's unlocked choices and keeps locked choices disabled", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
+  const marker = '  $("auth-form").addEventListener("submit", authenticate);';
+  const buttons = Array.from({length: 2}, () => ({dataset: {}, classList: {toggle() {}}}));
+  const elements = {
+    "preview-guidance": {textContent: ""},
+    "preview-choices": {classList: {toggle() {}}, querySelectorAll: () => buttons},
+  };
+  const context = {window: {}, document: {getElementById: id => elements[id] || {}}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), context);
+  vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
+    renderStageTracker = function () {};
+    participantStatuses = [{slot: 1, label: "Pip"}];
+    window.showGuidance = updatePreviewGuidance;
+  }());`, context);
+  const story = {chapter: 0, chapter_count: 3, started: true, ended: false, discussion_complete: true,
+    choice_override: true, remaining_seconds: 300, turn_order: [1, 0], turn_position: 0, participant_count: 2,
+    is_my_turn: false, dice_chapters: [], generated_story: {chapters: [{choices: ["Left", "Right"]}]}};
+  context.window.showGuidance(story);
+  assert.match(elements["preview-guidance"].textContent, /choose on behalf of Pip/i);
+  assert.ok(buttons.every(button => !button.disabled));
+  context.window.showGuidance({...story, choice_override: false, choice_unlock_remaining: 100});
+  assert.ok(buttons.every(button => button.disabled));
+});
+
 test("restarting an adventure requires confirmation before saving notes or changing the story", async () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const marker = '  $("auth-form").addEventListener("submit", authenticate);';

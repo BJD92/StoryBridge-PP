@@ -945,25 +945,13 @@
     return participant ? participant.label : "Player " + (slot + 1);
   }
 
-  function diceToken(story) {
-    var slot = window.StoryBridge.activeTurnSlot(story);
-    var participant = childParticipants.find(function (item) { return item.slot === slot; });
-    return participant && participant.token ? participant.token : "";
-  }
-
   function updatePreviewGuidance(story) {
     var diceRound = window.StoryBridge.isDiceChapter(story);
-    var previewOwnsTurn = diceRound ?
-      Boolean(diceToken(story)) && window.StoryBridge.canChoose(story) :
-      window.StoryBridge.canChooseForSlot(story, 0);
-    var turnMessage = diceRound && window.StoryBridge.choicesVisible(story) ?
-      (previewOwnsTurn ? "Dice chapter: " + participantNameForSlot(window.StoryBridge.activeTurnSlot(story)) +
-        " rolls the dice for this moment. You can also roll randomly, or pick a face to override the roll." :
-        "Dice chapter: the player rolls on their own screen. Overriding needs the browser that created this adventure.") :
-      story.discussion_complete && Number(story.participant_count) > 1 &&
-      Number(story.chapter) < window.StoryBridge.chapterCount(story) - 1 &&
-      window.StoryBridge.activeTurnSlot(story) !== 0 ?
-      "It's " + participantNameForSlot(window.StoryBridge.activeTurnSlot(story)) + "'s turn. Everyone can enjoy the story together." :
+    var activeSlot = window.StoryBridge.activeTurnSlot(story);
+    var previewOwnsTurn = window.StoryBridge.canChooseForSlot(story, activeSlot);
+    var turnMessage = previewOwnsTurn ?
+      (diceRound ? "Choose a dice outcome or roll randomly for " : "You can choose on behalf of ") +
+        participantNameForSlot(activeSlot) + "." :
       window.StoryBridge.choiceGateMessage(story);
     $("preview-guidance").textContent = choiceBusy ?
       "AI is creating the next story moment and illustration..." :
@@ -1650,14 +1638,9 @@
   }
 
   async function selectPreviewChoice(choiceIndex) {
-    var diceRound = window.StoryBridge.isDiceChapter(currentSession);
-    var tokenToUse = diceRound ? diceToken(currentSession) : childToken;
+    var activeSlot = window.StoryBridge.activeTurnSlot(currentSession);
     if (choiceBusy || endingSession || timerAtZeroSync ||
-        !(diceRound ? window.StoryBridge.canChoose(currentSession) : window.StoryBridge.canChooseForSlot(currentSession, 0))) return;
-    if (!tokenToUse) {
-      setMessage("studio-message", "Create a linked adventure to enable preview choices.");
-      return;
-    }
+        !window.StoryBridge.canChooseForSlot(currentSession, activeSlot)) return;
     choiceBusy = true;
     var sessionId = currentSession.id;
     var previousChapter = Number(currentSession.chapter);
@@ -1679,7 +1662,7 @@
       choiceBusy = false;
       return;
     }
-    if (!timerSaved || !(diceRound ? window.StoryBridge.canChoose(currentSession) : window.StoryBridge.canChooseForSlot(currentSession, 0))) {
+    if (!timerSaved || !window.StoryBridge.canChooseForSlot(currentSession, activeSlot)) {
       choiceBusy = false;
       showSession(currentSession);
       return;
@@ -1688,8 +1671,9 @@
     var requestError;
     try {
       result = await client.functions.invoke("story-ai", {
-        body: Object.assign({ action: "advance", token: tokenToUse, as_game_master: true,
-          expected_chapter: previousChapter }, choiceIndex < 0 ? { roll: true } : { choice_index: choiceIndex })
+        body: Object.assign({ action: "advance", session_id: sessionId, participant_slot: activeSlot,
+          as_game_master: true, expected_chapter: previousChapter },
+          choiceIndex < 0 ? { roll: true } : { choice_index: choiceIndex })
       });
     } catch (error) {
       requestError = error;

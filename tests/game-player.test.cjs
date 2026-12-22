@@ -319,6 +319,105 @@ test("floating routes and shared-stone token positions clear every stone outline
   }
 });
 
+test("dense board paths reach the destination row without crossing stone outlines", () => {
+  const board = fs.readFileSync(path.join(__dirname, "..", "js", "game-board.js"), "utf8");
+  const first = board.indexOf("  function createFloatGrid("), last = board.indexOf("  function positionTokens(", first);
+  const context = {};
+  vm.runInNewContext(board.slice(first, last) + "\nthis.createFloatGrid = createFloatGrid;", context);
+  const xOffsets = [-8, 10, -5, 8, -9, 6, 0, -6], yOffsets = [5, -8, 7, -3, 8, -6, 4, -2];
+  for (const [size, marker, piece] of [[100, 32, 18], [150, 32, 18], [200, 28, 16]]) {
+    const columns = 20, rows = Math.ceil(size / columns), cellWidth = 1136 / columns, cellHeight = 736 / rows;
+    const boxes = Array.from({length: size}, (_, index) => {
+      const row = Math.floor(index / columns), offset = index % columns;
+      const column = row % 2 ? columns - 1 - offset : offset;
+      const x = 32 + cellWidth * (column + (50 + xOffsets[index % 8]) / 100);
+      const y = 32 + cellHeight * (row + (50 + yOffsets[index % 8]) / 100);
+      return {left: x - marker / 2, right: x + marker / 2, top: y - marker / 2, bottom: y + marker / 2};
+    });
+    const grid = context.createFloatGrid(1200, 800, piece, boxes, 2);
+    const from = grid.nearest({x: 20, y: 20}, []);
+    for (const index of [21, 41, size - 2]) {
+      const box = boxes[index], target = {x: (box.left + box.right) / 2, y: box.bottom + piece / 2 + 8};
+      const to = grid.nearest(target, []);
+      assert.ok(Math.hypot(to.x - target.x, to.y - target.y) < 55, `${size} stones: destination ${index + 1}`);
+      for (const point of grid.route(from, to)) {
+        assert.ok(boxes.every(box => point.x + piece / 2 <= box.left || point.x - piece / 2 >= box.right ||
+          point.y + piece / 2 <= box.top || point.y - piece / 2 >= box.bottom));
+      }
+    }
+  }
+});
+
+test("playback follows every selected trail step before continuing on the main board", () => {
+  const board = fs.readFileSync(path.join(__dirname, "..", "js", "game-board.js"), "utf8");
+  const first = board.indexOf("  function movementWaypoints("), last = board.indexOf("  function createPlayback(", first);
+  const context = {};
+  vm.runInNewContext(board.slice(first, last) + "\nthis.movementWaypoints = movementWaypoints;", context);
+  const state = {routes: [{junction: 42, exit: 82, safeSteps: 4, adventureSteps: 3}]};
+  function waypoints(fromStep, toStep, position, landed = position, kind = "adventure") {
+    const move = {position, trailPath: {junction: 42, kind, fromStep, toStep}};
+    return JSON.parse(JSON.stringify(context.movementWaypoints(move, state, null, null, 42, landed)));
+  }
+  assert.deepEqual(waypoints(0, 2, 42), [{trail: "42:adventure:1"}, {trail: "42:adventure:2"}]);
+  assert.deepEqual(waypoints(0, 3, 83), [
+    {trail: "42:adventure:1"}, {trail: "42:adventure:2"}, {stone: 82}, {stone: 83},
+  ]);
+  assert.deepEqual(waypoints(1, 3, 83, 42), [{trail: "42:adventure:2"}, {stone: 82}, {stone: 83}]);
+  assert.deepEqual(waypoints(1, 3, 42, 42, "safe"), [{trail: "42:safe:2"}, {trail: "42:safe:3"}]);
+  const ordinary = context.movementWaypoints({position: 5}, state, null, null, 2, 5);
+  assert.deepEqual(JSON.parse(JSON.stringify(ordinary)), [{stone: 3}, {stone: 4}, {stone: 5}]);
+  const entered = context.movementWaypoints({position: 42}, state, null,
+    {junction: 42, kind: "adventure", step: 0}, 42, 42);
+  assert.deepEqual(JSON.parse(JSON.stringify(entered)), []);
+});
+
+test("floating playback stops at each adventure marker before the exit", () => {
+  const board = fs.readFileSync(path.join(__dirname, "..", "js", "game-board.js"), "utf8");
+  const first = board.indexOf("  function movementWaypoints("), last = board.indexOf("  function createNotices(", first);
+  const frames = [], callbacks = [], layouts = new WeakMap(), points = {
+    "42:adventure:1": {x: 420, y: 50}, "42:adventure:2": {x: 420, y: 100},
+  };
+  const stones = {querySelectorAll: () => []}, start = {querySelectorAll: () => []};
+  const grid = {nearest: point => point, route: (from, to) => [from, to]};
+  const camera = {update() {}, float(point) { frames.push(point); }, endFloat() {}, reset() {}};
+  const context = {
+    floatLayouts: layouts,
+    render(_stones, state) {
+      const player = state.players[0];
+      const position = player.trail && points[player.trail.junction + ":" + player.trail.kind + ":" + player.trail.step];
+      layouts.set(stones, {grid, positions: [position || {x: player.position * 10, y: 0}],
+        size: 18, anchor: stone => ({x: stone * 10, y: 0}), routePoints: points, artwork: {appendChild() {}}});
+    },
+    createPiece: () => ({className: "", style: {}, setAttribute() {}, remove() {}}),
+    window: {matchMedia: () => ({matches: false}), requestAnimationFrame: fn => { callbacks.push(fn); return callbacks.length; },
+      cancelAnimationFrame() {}, setTimeout() {}},
+  };
+  vm.runInNewContext(board.slice(first, last) + "\nthis.createPlayback = createPlayback;", context);
+  let completed = 0;
+  const playback = context.createPlayback(stones, null, start, camera, (_state, isNew) => { if (isNew) completed++; });
+  const state = {players: [{position: 42}], boardSize: 100, routes: [
+    {junction: 42, exit: 82, safeSteps: 0, adventureSteps: 3},
+  ], lastMove: {number: 1, slot: 0, position: 42}};
+  playback.update(state);
+  const final = structuredClone(state);
+  final.players[0].position = 83;
+  final.lastMove = {number: 2, slot: 0, from: 42, landed: 83, position: 83, travel: "trail",
+    trailPath: {junction: 42, kind: "adventure", fromStep: 0, toStep: 3}};
+  playback.update(final);
+  let time = 0;
+  while (callbacks.length && time < 10000) { callbacks.shift()(time); time += 100; }
+  assert.equal(completed, 1);
+  assert.equal(playback.isPlaying(), false);
+  assert.ok(time >= 4 * 700);
+  let index = 0;
+  for (const target of [points["42:adventure:1"], points["42:adventure:2"], {x: 820, y: 0}, {x: 830, y: 0}]) {
+    index = frames.findIndex((point, i) => i >= index && Math.hypot(point.x - target.x, point.y - target.y) < 0.001);
+    assert.ok(index >= 0);
+    index++;
+  }
+  assert.ok(frames.some((point, i) => i > 0 && point.x === frames[i - 1].x && point.y === frames[i - 1].y));
+});
+
 test("all players see the named turn once, after correct-answer celebrations and never over a winner", async () => {
   let state = snapshot();
   const apps = [0, 1].map(slot => {
@@ -1386,6 +1485,44 @@ test("advancing requires Yes confirmation and No does not send a move", async ()
   assert.deepEqual(actions, ["boost"]);
   assert.equal(app.element("game-advance-confirm").open, false);
   assert.equal(app.element("game-boost").disabled, true);
+});
+
+test("a confirmed post-roll advance passes control after movement and the countdown", async () => {
+  const {playTurn} = await import("../supabase/functions/game-ai/rules.mjs");
+  let state = snapshot();
+  state.state.phase = "offer";
+  state.state.players[0].position = 4;
+  state.state.players[0].points = 6;
+  state.state.lastMove = {number: 1, slot: 0, from: 2, landed: 4, position: 4, roll: 2};
+  let app;
+  const client = {
+    async rpc(name) { return {data: name === "game_player_art" ? "/9j/2Q==" : state}; },
+    functions: {async invoke(_name, request) {
+      state = { ...state, revision: state.revision + 1,
+        state: playTurn(state.state, 0, request.body.action, [], () => 1) };
+      state.state.turnReadyAt = app.clock.now + 3000;
+      return {data: state};
+    }},
+  };
+  app = player(client, false, false, true);
+  await tick();
+  app.element("game-boost").click();
+  app.element("game-advance-yes").click();
+  await tick();
+  assert.equal(state.state.turn, 1);
+  assert.equal(state.state.players[0].points, 0);
+  while (app.window.steps.length) app.window.steps.shift()();
+  assert.equal(app.element("game-roll").disabled, true);
+  app.clock.now += 3001;
+  app.window.turnTick();
+  assert.equal(app.element("game-turn-countdown").classList.contains("hidden"), true);
+  assert.equal(app.element("game-roll").disabled, true);
+  state = { ...state, slot: 1 };
+  const next = player(client);
+  await tick();
+  next.clock.now = app.clock.now;
+  next.window.turnTick();
+  assert.equal(next.element("game-roll").disabled, false);
 });
 
 test("advancing cannot be confirmed after the turn changes or while observing", async () => {

@@ -33,7 +33,7 @@ function elements() {
   return {node, document: {getElementById: node, createElement: () => node(Symbol())}};
 }
 
-function hostHarness() {
+function hostHarness({realRefresh = false} = {}) {
   const dom = elements();
   const context = {window: {StoryBridge: {}}, document: dom.document, Blob,
     URL: {createObjectURL: () => "blob:local", revokeObjectURL() {}}};
@@ -42,18 +42,48 @@ function hostHarness() {
   assert.ok(source.includes(marker));
   vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
     pollSession = async function () { return true; };
-    refreshMysteryReview = async function () {};
+    ${realRefresh ? "" : "refreshMysteryReview = async function () {};"}
     setMessage = function () {};
     window.reviewTest = {
       setup: function (db, session, plan, draft) {
         client = db; currentSession = session; mysteryCase = plan; mysteryDraft = draft;
       },
-      render: renderMysteryReview, image: loadMysteryImage, decide: decideMysteryDraft,
+      render: renderMysteryReview, image: loadMysteryImage, decide: decideMysteryDraft, refresh: refreshMysteryReview,
       setError: function (error) { mysteryError = error; }
     };
   }());`, context);
   return {...dom, host: context.window.reviewTest};
 }
+
+test("routine private-review refreshes do not flash a loading message and failures remain visible", async () => {
+  const {node, host} = hostHarness({realRefresh: true});
+  let release, fail = false, calls = 0, gate;
+  const db = {rpc: async () => {
+    calls++;
+    await gate;
+    return fail ? {error: {message: "Offline"}} : {data: null};
+  }};
+  host.setup(db, {id: "session", mystery_mode: true}, null, null);
+  gate = new Promise(resolve => { release = resolve; });
+  let pending = host.refresh("session");
+  assert.equal(node("mystery-review-status").textContent, "Checking the private review...");
+  release();
+  await pending;
+  assert.equal(node("mystery-review-status").textContent, "");
+  gate = new Promise(resolve => { release = resolve; });
+  pending = host.refresh("session");
+  assert.equal(node("mystery-review-status").textContent, "");
+  assert.equal(node("mystery-generate-case").disabled, true);
+  release();
+  await pending;
+  fail = true;
+  await host.refresh("session");
+  assert.match(node("mystery-review-status").textContent, /Couldn't load.*Offline/);
+  fail = false;
+  await host.refresh("session");
+  assert.equal(node("mystery-review-status").textContent, "");
+  assert.equal(calls, 8);
+});
 
 test("host review requires loaded artwork to publish but allows rejecting a stale draft", async () => {
   const {node, host} = hostHarness();

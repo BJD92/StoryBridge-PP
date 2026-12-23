@@ -218,12 +218,12 @@ test("authoritative Story and Game session lifecycles", {
     await one("insert into public.game_assets(session_id,map_image,stone_image) values($1,decode('ffd8aabbffd9','hex'),decode('ffd8ccddffd9','hex'))", [id]);
     return { id, tokens, state };
   }
-  async function story(user = owner) {
+  async function story(user = owner, language = "en") {
     await db.exec("reset role");
     const id = crypto.randomUUID(), value = token();
-    await one(`insert into public.adventure_sessions(id,parent_id,child_token_hash,hero,concept,tone,generated_story)
-      values($1,$2,$3,'River','A forest','wonder',$4::jsonb)`,
-    [id, user, hash(value), JSON.stringify({ chapters: [{ title: "Forest", scene: "A path", choices: ["Left", "Right"] }] })]);
+    await one(`insert into public.adventure_sessions(id,parent_id,child_token_hash,hero,concept,tone,generated_story,story_language)
+      values($1,$2,$3,'River','A forest','wonder',$4::jsonb,$5)`,
+    [id, user, hash(value), JSON.stringify({ chapters: [{ title: "Forest", scene: "A path", choices: ["Left", "Right"] }] }), language]);
     await one("insert into public.adventure_participants(session_id,slot,label,child_token_hash) values($1,0,'River',$2)", [id, hash(value)]);
     return { id, token: value };
   }
@@ -1097,5 +1097,56 @@ test("authoritative Story and Game session lifecycles", {
       await db.exec("reset role");
       assert.equal((await one("select count(*)::int as n from public.personal_chat_messages where session_id=$1", [id])).n, 0);
     }
+  });
+
+  await t.test("retiring teamwork replaces unfinished puzzles without restarting adventures", async () => {
+    const active = await story(owner, "fr"), solved = await story(owner, "fr"), untouched = await story();
+    const oldChallenge = crypto.randomUUID(), connection = token();
+    await db.exec("reset role");
+    const puzzle = JSON.stringify({id: oldChallenge, source: "teamwork", status: "ready",
+      question: "Add the private numbers", options: ["3", "4", "5"]});
+    for (const [id, done] of [[active.id, false], [solved.id, true]]) {
+      await one(`update public.adventure_sessions set teamwork_challenges=true, started=true,
+        discussion_complete=true, paused=true, challenge=$2::jsonb, challenge_solved=$3,
+        difficulty='hard' where id=$1`, [id, puzzle, done]);
+      await one("insert into public.adventure_challenge_answers(session_id,chapter,correct_index) values($1,0,1)", [id]);
+      await one("insert into public.adventure_teamwork_clues(session_id,challenge_id,slot,clue_number) values($1,$2,0,2)",
+        [id, oldChallenge]);
+      await one("update public.adventure_sessions set last_activity_at=clock_timestamp()-interval '30 minutes' where id=$1", [id]);
+    }
+    const before = await one(`select chapter,generated_story,remaining_seconds,last_activity_at
+      from public.adventure_sessions where id=$1`, [active.id]);
+    const migration = fs.readFileSync(path.join(__dirname, "..", "supabase", "retire-teamwork-challenges.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+    const after = await one(`select chapter,generated_story,remaining_seconds,last_activity_at,
+      teamwork_challenges,challenge,challenge_solved from public.adventure_sessions where id=$1`, [active.id]);
+    assert.deepEqual({chapter: after.chapter, generated_story: after.generated_story,
+      remaining_seconds: after.remaining_seconds, last_activity_at: after.last_activity_at}, before);
+    assert.equal(after.teamwork_challenges, false);
+    assert.equal(after.challenge.source, "builtin");
+    assert.notEqual(after.challenge.id, oldChallenge);
+    assert.match(after.challenge.question, /Résous le calcul/);
+    assert.match(after.challenge.english.question, /Solve the equation/);
+    const answer = (await one("select correct_index from public.adventure_challenge_answers where session_id=$1", [active.id])).correct_index;
+    const [first, second] = after.challenge.question.match(/\d+/g).map(Number);
+    assert.equal(after.challenge.options[answer], String(first * second));
+    assert.equal((await one("select challenge_solved from public.adventure_sessions where id=$1", [solved.id])).challenge_solved, true);
+    assert.equal((await one("select count(*)::int as n from public.adventure_teamwork_clues")).n, 0);
+    await one("update public.adventure_sessions set teamwork_challenges=true where id=$1", [untouched.id]);
+    assert.equal((await one("select teamwork_challenges from public.adventure_sessions where id=$1", [untouched.id])).teamwork_challenges, false);
+    await one(`update public.adventure_sessions set chapter_count=2, remaining_seconds=360, challenge_count=1,
+      teamwork_challenges=true where id=$1`, [untouched.id]);
+    const newChallenge = await one("select teamwork_challenges,challenge from public.adventure_sessions where id=$1", [untouched.id]);
+    assert.equal(newChallenge.teamwork_challenges, false);
+    assert.equal(newChallenge.challenge.source, "builtin");
+    await identity("anon");
+    await one("select public.get_child_adventure($1,$2)", [active.token, connection]);
+    await assert.rejects(() => one("select public.child_answer_challenge($1,$2,0,$3,1)",
+      [active.token, connection, oldChallenge]), /challenge has changed/);
+    assert.equal((await one("select public.child_answer_challenge($1,$2,0,$3,$4) as result",
+      [active.token, connection, after.challenge.id, answer])).result.correct, true);
+    await assert.rejects(() => one("select public.child_get_teamwork_clue($1,$2,0,$3)",
+      [active.token, connection, oldChallenge]), /permission denied/);
   });
 });

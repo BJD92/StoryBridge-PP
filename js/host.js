@@ -66,6 +66,7 @@
   var mysteryDraft = null;
   var mysterySession = "";
   var mysteryLoading = false;
+  var mysteryReviewLoaded = false;
   var mysteryBusy = false;
   var mysteryError = "";
   var mysteryImageRevision = "";
@@ -91,6 +92,7 @@
     mysteryDraft = null;
     mysteryError = "";
     mysteryLoading = false;
+    mysteryReviewLoaded = false;
     mysteryBusy = false;
     $("mystery-case-details").open = false;
     ["mystery-case-title", "mystery-case-premise", "mystery-case-solution",
@@ -106,7 +108,8 @@
     var visible = Boolean(currentSession && currentSession.mystery_mode && !currentSession.ended);
     $("mystery-review").classList.toggle("hidden", !visible);
     if (!visible) return;
-    $("mystery-review-status").textContent = mysteryError || (mysteryLoading ? "Checking the private review..." : "");
+    $("mystery-review-status").textContent = mysteryError ||
+      (mysteryLoading && !mysteryReviewLoaded ? "Checking the private review..." : "");
     $("mystery-case-controls").classList.toggle("hidden", Boolean(mysteryCase && mysteryCase.approved));
     $("mystery-generate-case").disabled = mysteryBusy || mysteryLoading || Boolean(mysteryDraft);
     $("mystery-generate-case").textContent = mysteryCase ? "Generate a different case" : "Generate mystery case";
@@ -231,6 +234,7 @@
       }
       mysteryCase = caseData;
       mysteryDraft = draftData;
+      mysteryReviewLoaded = true;
       mysteryError = caseData && caseData.stale ? (caseData.approved ?
         "The approved case no longer matches this adventure. Start a new adventure." :
         "The adventure changed. Generate and review a new case.") : "";
@@ -973,7 +977,7 @@
       scramble_count: getScrambleCount(),
       dice_chapters: pickDiceChapters(count, getDiceCount(count)),
       challenge_source: $("challenge-source").value,
-      teamwork_challenges: $("teamwork-challenges").value === "yes",
+      teamwork_challenges: false,
       personalized_ending: $("personalized-ending").value === "yes",
       character_setup: $("character-setup").value === "yes",
       participant_count: participantCount === undefined ? participants.length : participantCount,
@@ -1084,7 +1088,6 @@
       challenge_count: Number($("challenge-count-input").value) + (Number($("scramble-count-input").value) || 0),
       scramble_count: Number($("scramble-count-input").value) || 0,
       challenge_source: $("challenge-source").value,
-      teamwork_challenges: $("teamwork-challenges").value === "yes",
       personalized_ending: $("personalized-ending").value === "yes"
     });
     var changed = draft.hero !== currentSession.hero || draft.concept !== currentSession.concept ||
@@ -1093,7 +1096,6 @@
       draft.tone !== currentSession.tone || draft.challenge_count !== currentSession.challenge_count ||
       draft.scramble_count !== Number(currentSession.scramble_count || 0) ||
       draft.challenge_source !== (currentSession.challenge_source || "builtin") ||
-      draft.teamwork_challenges !== Boolean(currentSession.teamwork_challenges) ||
       draft.personalized_ending !== Boolean(currentSession.personalized_ending);
     var awaitingCharacters = Boolean(currentSession.character_setup && !currentSession.generated_story && !currentSession.ended);
     $("preview-generation-note").textContent = awaitingCharacters ?
@@ -1671,6 +1673,7 @@
       mysteryDraft = null;
       mysteryError = "";
       mysteryLoading = false;
+      mysteryReviewLoaded = false;
       mysteryBusy = false;
       if (!story.ended) refreshMysteryReview(story.id);
     } else if (!story.mystery_mode && mysterySession) {
@@ -2069,8 +2072,8 @@
       var values = storyValues();
       var isMystery = Boolean(window.STORYBRIDGE_CONFIG && window.STORYBRIDGE_CONFIG.mysteryPreview === true &&
         $("mystery-mode").value === "yes");
-      if (isMystery && (values.character_setup || values.teamwork_challenges)) {
-        throw new Error("Mystery preview requires player details and standard challenges, not player-created characters or teamwork number puzzles.");
+      if (isMystery && values.character_setup) {
+        throw new Error("Mystery preview requires player details, not player-created characters.");
       }
       sessionId = window.StoryBridge.makeUuid();
       setMessage("studio-message", isMystery ? "Creating a private mystery session..." : values.character_setup ?
@@ -3119,7 +3122,6 @@
   $("scramble-count-input").addEventListener("input", function () { updateDuration(); previewDraft(); });
   $("dice-count-input").addEventListener("input", function () { updateDuration(); });
   $("challenge-source").addEventListener("change", previewDraft);
-  $("teamwork-challenges").addEventListener("change", previewDraft);
   $("personalized-ending").addEventListener("change", previewDraft);
   $("character-player").addEventListener("change", renderSelectedCharacterPlayer);
   $("gm-save-character").addEventListener("click", saveGameMasterCharacter);

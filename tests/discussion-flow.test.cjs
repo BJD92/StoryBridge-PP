@@ -4,6 +4,25 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+test("new Story adventures use standard challenges while preserving the chosen puzzle source", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
+  const fields = {"concept": "A forest", "story-audience": "children", "story-difficulty": "medium",
+    "story-language": "en", "story-tone": "wonder", "challenge-source": "ai",
+    "personalized-ending": "no", "character-setup": "no"};
+  const context = {
+    $: id => {
+      assert.ok(Object.hasOwn(fields, id), `Unexpected field ${id}`);
+      return {value: fields[id]};
+    },
+    getChallengeCount: () => 1, getScrambleCount: () => 0, getDiceCount: () => 0,
+    pickDiceChapters: () => [], window: {StoryBridge: {estimatedSeconds: () => 1800}},
+  };
+  vm.runInNewContext(source.slice(source.indexOf("  function storyValues("), source.indexOf("  async function generateStory(")), context);
+  const values = context.storyValues(6, 1, [{name: "River", gender: "girl"}]);
+  assert.equal(values.teamwork_challenges, false);
+  assert.equal(values.challenge_source, "ai");
+});
+
 function harness(options = {}) {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const marker = '  $("auth-form").addEventListener("submit", authenticate);';

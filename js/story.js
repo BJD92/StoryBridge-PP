@@ -19,10 +19,6 @@
   var challengeWriteVersion = 0;
   var challengeAttempts = new Map();
   var challengeGenerationErrorId = "";
-  var teamworkClueId = "";
-  var teamworkClueNumber = null;
-  var teamworkClueError = "";
-  var teamworkClueLoading = false;
   var characterSession = "";
   var characterLoaded = false;
   var characterLoading = false;
@@ -390,33 +386,6 @@
     section.classList.toggle("hidden", !visible);
     if (!visible) return;
     var options = $("child-challenge-options");
-    var isTeamwork = Boolean(visible && challenge && challenge.source === "teamwork" &&
-      challenge.status === "ready" && typeof challenge.id === "string");
-    $("teamwork-clue").classList.toggle("hidden", !isTeamwork);
-    if (isTeamwork) {
-      if (teamworkClueId !== challenge.id) {
-        teamworkClueId = challenge.id;
-        teamworkClueNumber = null;
-        teamworkClueError = "";
-        teamworkClueLoading = false;
-      }
-      $("teamwork-clue").textContent = teamworkClueError ||
-        (teamworkClueNumber === null ? "Finding your private clue..." :
-          "Clue " + (Number(story.participant_slot) + 1) + ": your private number is " +
-          teamworkClueNumber + ". Share it with the other players.");
-      if (window.StoryBridge.isBilingualLanguage(story.story_language) && teamworkClueNumber !== null && !teamworkClueError) {
-        window.StoryBridge.renderBilingual($("teamwork-clue"),
-          story.story_language === "mi" ?
-            "Tau huna: " + teamworkClueNumber + ". Kōrerohia ki ērā atu kaitākaro." :
-            story.story_language === "fr" ? "Indice : votre nombre secret est " + teamworkClueNumber + ". Partagez-le avec les autres joueurs." :
-              story.story_language === "es" ? "Pista: tu número secreto es " + teamworkClueNumber + ". Compártelo con los demás jugadores." :
-                story.story_language === "it" ? "Indizio: il tuo numero segreto è " + teamworkClueNumber + ". Condividilo con gli altri giocatori." :
-                  "Gợi ý " + (Number(story.participant_slot) + 1) + ": số bí mật của bạn là " + teamworkClueNumber + ". Hãy chia sẻ với mọi người.",
-          "Clue " + (Number(story.participant_slot) + 1) + ": your private number is " + teamworkClueNumber + ". Share it with the other players.", story.story_language);
-      }
-      if (teamworkClueNumber === null && !teamworkClueLoading && !teamworkClueError) loadTeamworkClue();
-    }
-    $("retry-teamwork-clue").classList.toggle("hidden", !isTeamwork || !teamworkClueError);
     if (challenge && challenge.status === "skipped") {
       renderedChallengeOptions = null;
       options.replaceChildren();
@@ -481,40 +450,6 @@
       button.disabled = Boolean(busy || challengeBusy || timerAtZeroSync ||
         story.challenge_solved || story.is_my_turn === false);
     });
-  }
-
-  async function loadTeamworkClue() {
-    if (!story || !story.challenge || story.challenge.source !== "teamwork" || teamworkClueLoading) return;
-    var challengeId = story.challenge.id;
-    var chapter = Number(story.chapter);
-    var requestConnection = connection;
-    teamworkClueLoading = true;
-    teamworkClueError = "";
-    try {
-      var result = await client.rpc("child_get_teamwork_clue", {
-        p_token: token, p_connection: requestConnection, p_chapter: chapter, p_challenge_id: challengeId
-      });
-      if (requestConnection !== connection || !story || !story.challenge ||
-          story.challenge.id !== challengeId || Number(story.chapter) !== chapter) return;
-      if (result.error) {
-        if (connectionError(result.error)) return;
-        throw result.error;
-      }
-      if (!result.data || result.data.challenge_id !== challengeId || Number(result.data.chapter) !== chapter ||
-          !Number.isInteger(result.data.number) || result.data.number < 1 || result.data.number > 3) {
-        throw new Error("Invalid clue response.");
-      }
-      teamworkClueNumber = result.data.number;
-    } catch (error) {
-      if (story && story.challenge && story.challenge.id === challengeId) {
-        teamworkClueError = "Couldn't load your clue. Retry or ask your Story Master to skip the challenge.";
-      }
-    } finally {
-      if (teamworkClueId === challengeId) {
-        teamworkClueLoading = false;
-        if (story && story.challenge && story.challenge.id === challengeId) renderChallenge();
-      }
-    }
   }
 
   async function answerChallenge(index) {
@@ -1779,13 +1714,6 @@
       (story.story_language === "mi" ? " Ngā kōwhiringa: " : story.story_language === "vi" ? " Các lựa chọn: " :
         story.story_language === "fr" ? " Options : " : story.story_language === "es" ? " Opciones: " :
           story.story_language === "it" ? " Opzioni: " : " Options: ") + challenge.options.join(". ") + ".";
-    if (challenge.source === "teamwork" && teamworkClueId === challenge.id && teamworkClueNumber !== null) {
-      text += (story.story_language === "mi" ? " Tau huna: " :
-        story.story_language === "vi" ? " Số bí mật của bạn là " :
-          story.story_language === "fr" ? " Votre nombre secret est " :
-            story.story_language === "es" ? " Tu número secreto es " :
-              story.story_language === "it" ? " Il tuo numero segreto è " : " Your private number is ") + teamworkClueNumber + ".";
-    }
     speak(text, $("read-challenge"));
   }
 
@@ -1842,10 +1770,6 @@
   $("mystery-player-retry").addEventListener("click", function () {
     mysteryProfileError = "";
     loadMysteryProfile();
-  });
-  $("retry-teamwork-clue").addEventListener("click", function () {
-    teamworkClueError = "";
-    renderChallenge();
   });
   $("child-start").addEventListener("click", toggleTimer);
   $("child-pause").addEventListener("click", toggleTimer);

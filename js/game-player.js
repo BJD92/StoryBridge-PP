@@ -20,6 +20,7 @@
   var turnPauseUntil = 0;
   var waitForTurnPlayback = false;
   var turnPaused = false;
+  var scoreKey = null;
   var camera = window.StoryBridgeBoard.createCamera($("game-board-viewport"), $("game-board"), $("game-stones"),
     $("game-map-overview"), $("game-map-follow"), { fillFocus: true });
   var effects = window.StoryBridgeGameEffects.create(function (text) {
@@ -260,31 +261,18 @@
     cloud.style.setProperty("--cloud-left", ((button.right - layout.left) / scaleX + 12) + "px");
   }
 
-  function render() {
-    var state = current.state;
-    var roll = state.lastRoll || state.lastMove;
-    var validRoll = roll && Number.isSafeInteger(roll.number) && Number.isInteger(roll.slot) &&
-      state.players[roll.slot] && Number.isInteger(roll.roll) && roll.roll >= 1 && roll.roll <= 6;
-    if (seenRoll === null) seenRoll = validRoll ? roll.number : 0;
-    if (validRoll && roll.number > seenRoll && !rollPresentation) {
-      seenRoll = roll.number;
-      presentSharedDice(roll);
-    }
-    var readyAt = state.turnReadyAt || 0;
-    if (turnPauseKey !== readyAt) {
-      waitForTurnPlayback = turnPauseKey !== null && readyAt > 0 && state.phase !== "finished";
-      turnPauseKey = readyAt;
-      turnPauseUntil = readyAt;
-    }
-    $("game-content").classList.remove("hidden");
-    $("game-theme-title").textContent = state.theme.title;
+  function renderScores(state) {
+    var key = JSON.stringify([state.players, state.theme, state.characterSlots, state.tokenSet,
+      state.tokenSlots, state.turn, state.phase, state.winner, current.slot]);
+    if (scoreKey === key) return;
+    // A failed rebuild must not leave the previous signature attached to partial DOM.
+    scoreKey = null;
     var ownPlayer = state.players[current.slot];
     $("game-own-player-token").replaceChildren();
     $("game-own-player-token").appendChild(window.StoryBridgeBoard.createPiece(ownPlayer, current.slot, state));
     $("game-own-player-name").textContent = ownPlayer.name;
     $("game-own-player-name").title = ownPlayer.name;
     $("game-own-player-points").textContent = "Points: " + String(ownPlayer.points).padStart(2, "0");
-    $("game-own-player").classList.remove("hidden");
     $("game-players").replaceChildren();
     state.players.forEach(function (player, index) {
       var item = document.createElement("li");
@@ -339,6 +327,29 @@
       empty.appendChild(label);
       $("game-players").appendChild(empty);
     }
+    scoreKey = key;
+  }
+
+  function render() {
+    var state = current.state;
+    var roll = state.lastRoll || state.lastMove;
+    var validRoll = roll && Number.isSafeInteger(roll.number) && Number.isInteger(roll.slot) &&
+      state.players[roll.slot] && Number.isInteger(roll.roll) && roll.roll >= 1 && roll.roll <= 6;
+    if (seenRoll === null) seenRoll = validRoll ? roll.number : 0;
+    if (validRoll && roll.number > seenRoll && !rollPresentation) {
+      seenRoll = roll.number;
+      presentSharedDice(roll);
+    }
+    var readyAt = state.turnReadyAt || 0;
+    if (turnPauseKey !== readyAt) {
+      waitForTurnPlayback = turnPauseKey !== null && readyAt > 0 && state.phase !== "finished";
+      turnPauseKey = readyAt;
+      turnPauseUntil = readyAt;
+    }
+    $("game-content").classList.remove("hidden");
+    $("game-theme-title").textContent = state.theme.title;
+    $("game-own-player").classList.remove("hidden");
+    renderScores(state);
     if (!rollPresentation) playback.update(state);
     if (connected && state.theme.characters) {
       characterArt.ensure(state, state.characterSlots);

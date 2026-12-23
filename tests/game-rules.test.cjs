@@ -279,33 +279,33 @@ test("challenge views never include unexpected answer metadata", async () => {
   assert.deepEqual(playerView(pending).challenge, {
     type: "challenge", text: challenge.text, answers: challenge.answers,
   });
-
-  test("destination cards travel both ways without drawing another stone's card, and reject invalid destinations", async () => {
-    const { newGame, playTurn } = await rules;
-    const game = newGame(100, ["Ada", "Pip"], [30, 43]);
-    game.players[0].position = 29;
-    for (const stone of [43, 17, 100]) {
-      const card = { type: "jump", stone, text: "Follow the secret route." };
-      const pending = playTurn(game, 0, { type: "roll" }, [card], random(0, 0));
-      const drawn = playTurn(pending, 0, { type: "draw_card" }, [card]);
-      assert.equal(drawn.players[0].position, stone);
-      assert.equal(drawn.lastMove.travel, "jump");
-      assert.equal(drawn.pendingCard, undefined);
-      assert.equal(drawn.turn, 0);
-      assert.equal(drawn.phase, stone === 100 ? "finished" : "card");
-      if (stone !== 100) assert.equal(playTurn(drawn, 0, { type: "complete_card" }).turn, 1);
-    }
-    for (const stone of [0, 101, 1.5, null]) {
-      assert.throws(() => playTurn(game, 0, { type: "roll" }, [{ type: "jump", stone, text: "Route" }], random(0, 0)), /Invalid card effect/);
-    }
-    for (const amount of [8, -8]) {
-      const card = { type: "move", amount, text: "Follow the path." };
-      const pending = playTurn(game, 0, { type: "roll" }, [card], random(0, 0));
-      assert.equal(playTurn(pending, 0, { type: "draw_card" }, [card]).players[0].position, 30 + amount);
-    }
-    assert.equal(game.players[0].position, 29);
-  });
   assert.throws(() => playTurn(game, 0, { type: "roll" }, [{
     ...challenge, answers: ["Gold", " gold "],
   }], random(0, 0)), /Invalid challenge card/);
+});
+
+test("destination cards travel both ways without drawing another stone's card, and reject invalid destinations", async () => {
+  const { newGame, playTurn } = await rules;
+  const game = newGame(100, ["Ada", "Pip"], [30, 43]);
+  game.players[0].position = 29;
+  for (const stone of [43, 17, 100]) {
+    const card = { type: "jump", stone, text: "Follow the secret route." };
+    const pending = playTurn(game, 0, { type: "roll" }, [card], random(0, 0));
+    const drawn = playTurn(pending, 0, { type: "draw_card" }, [card]);
+    assert.equal(drawn.players[0].position, stone);
+    assert.equal(drawn.lastMove.travel, "jump");
+    assert.equal(drawn.pendingCard, undefined);
+    assert.equal(drawn.turn, 0);
+    assert.equal(drawn.phase, stone === 100 ? "finished" : "card");
+    if (stone !== 100) assert.equal(playTurn(drawn, 0, { type: "complete_card" }).turn, 1);
+  }
+  for (const stone of [0, 101, 1.5, null]) {
+    assert.throws(() => playTurn(game, 0, { type: "roll" }, [{ type: "jump", stone, text: "Route" }], random(0, 0)), /Invalid card effect/);
+  }
+  for (const amount of [8, -8]) {
+    const card = { type: "move", amount, text: "Follow the path." };
+    const pending = playTurn(game, 0, { type: "roll" }, [card], random(0, 0));
+    assert.equal(playTurn(pending, 0, { type: "draw_card" }, [card]).players[0].position, 30 + amount);
+  }
+  assert.equal(game.players[0].position, 29);
 });

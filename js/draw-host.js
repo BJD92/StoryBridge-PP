@@ -176,7 +176,8 @@
     $("draw-palette-note").textContent = !state.artVersion ? "Your prepared palette appears here after preparation." :
       setup ? "Your chosen palette is saved automatically; AI maps colours to objects. Neighbouring areas have different numbers." : "Palette fixed for this drawing. Completed numbers are no longer rolled.";
     $("draw-download").classList.toggle("hidden", !finished);
-    var host = records(current.id)[0];
+    // Use one storage snapshot throughout this synchronous render.
+    var savedPlayers = records(current.id), host = savedPlayers[0];
     $("draw-play").classList.toggle("hidden", embedded || setup || finished || !host || !host.host);
     if (host && host.host) $("draw-play").textContent = "Play as " + state.players[0].name;
     if (state.artVersion) board.render(state, null);
@@ -204,7 +205,7 @@
           code = document.createElement("span"), button = document.createElement("button"), copy = document.createElement("button");
         row.className = "draw-invitation"; name.textContent = player.name; code.id = "draw-code-" + slot;
         codeRow.className = "join-code-row"; code.className = "join-code-value";
-        var saved = records(current.id)[slot], savedCode = saved && saved.joinCode;
+        var saved = savedPlayers[slot], savedCode = saved && saved.joinCode;
         if (!setup && !finished && /^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/.test(savedCode || "")) codes[slot] = savedCode;
         code.textContent = codes[slot] || "No code shown";
         if (!setup && !finished && savedCode !== undefined && !codes[slot]) {
@@ -219,14 +220,14 @@
         copy.setAttribute("aria-label", "Copy code for " + player.name);
         copy.disabled = busy || setup || finished || !codes[slot];
         copy.addEventListener("click", function () { run(function () { return copyCode(slot); }); });
-        button.disabled = setup || finished || busy || !records(current.id)[slot];
+        button.disabled = setup || finished || busy || !savedPlayers[slot];
         button.addEventListener("click", function () { run(function () { return createCode(slot); }); });
         codeRow.append(code, copy, button); row.append(name, codeRow); $("draw-invitations").appendChild(row);
       });
     }
     $("draw-invitations").querySelectorAll("button").forEach(function (button) {
       var slot = Number(button.getAttribute("data-slot"));
-      button.disabled = busy || setup || finished || !records(current.id)[slot] ||
+      button.disabled = busy || setup || finished || !savedPlayers[slot] ||
         (button.id === "draw-copy-code-" + slot && !codes[slot]);
     });
   }
@@ -362,7 +363,7 @@
       message("Finding enclosed areas and placing colour numbers...");
       var count = result.palette && result.palette.length;
       var art = window.StoryBridgeDrawArt.segment(context.getImageData(0, 0, 1024, 1024).data, 1024, 1024, count);
-      var colouring = await import("./draw-colours.mjs?v=object-colours1");
+      var colouring = await import("./draw-colours.mjs?v=neighbours2");
       colouring.assignColours(art, count);
       art.image = result.image;
       message("AI is matching colours to the sky, plants and objects, then saving the picture...");

@@ -330,6 +330,80 @@ test("Story ideas accept 4,000 characters and send the entire idea to moderation
   assert.equal(mock.calls.length, 3);
 });
 
+test("Story moderation fails closed on unavailable, incomplete or invalid checks without recording an incident", async () => {
+  const cases = [
+    [new TypeError("offline")],
+    [new Response("", {status: 503}), new Response("", {status: 503})],
+    [new Response("not JSON")],
+    [Response.json({results: []})],
+    [Response.json({results: [{}, {}]})],
+    [Response.json({results: [{flagged: "false"}]})],
+    [Response.json({results: [{flagged: true}]})],
+    [Response.json({results: [{flagged: true, categories: {violence: false}}]})],
+    [Response.json({results: [{flagged: true, categories: {violence: true, hate: "false"}}]})],
+  ];
+  for (const responses of cases) {
+    const mock = service(responses);
+    mock.context.incidents = [];
+    vm.runInNewContext("serviceRpc = async (name) => { incidents.push(name); };", mock.context);
+    const screen = vm.runInNewContext("screenContent", mock.context);
+    await assert.rejects(screen({text: "A garden", parentId: "owner", sessionId: null,
+      stage: "story concept", audience: "children", countsTowardBan: true, hostFacing: true}),
+    /safety check/i);
+    assert.deepEqual(Array.from(mock.context.incidents), []);
+  }
+  const missing = service([]);
+  missing.context.Deno.env.get = () => "";
+  const moderate = vm.runInNewContext("moderateText", missing.context);
+  await assert.rejects(moderate("A garden", "children"), /safety checks aren't configured/i);
+  assert.equal(missing.calls.length, 0);
+
+  const oversized = service([]);
+  const check = vm.runInNewContext("moderateText", oversized.context);
+  await assert.rejects(check(" ", "children"), /invalid.*content/i);
+  await assert.rejects(check("x".repeat(8001), "children"), /oversized content/i);
+  assert.equal(oversized.calls.length, 0);
+
+  const maximum = service([moderation()]);
+  const allowed = vm.runInNewContext("moderateText", maximum.context);
+  await allowed("x".repeat(8000), "children");
+  assert.equal(JSON.parse(maximum.calls[0][1].body).input.length, 8000);
+});
+
+test("Story creation stops before generating or returning unchecked content", async () => {
+  const body = {
+    action: "create", hero: "River", hero_gender: "girl", concept: "A forest", audience: "children",
+    tone: "wonder", chapter_count: 6, session_id: "11111111-1111-4111-8111-111111111111",
+  };
+  for (const failedStage of ["concept", "chapter"]) {
+    const mock = service(failedStage === "concept" ?
+      [Response.json(true), Response.json({results: [{}]})] :
+      [Response.json(true), moderation(), Response.json({results: [{}]})]);
+    mock.context.generated = 0;
+    mock.context.images = 0;
+    vm.runInNewContext(`requireParent = async () => "parent-id";
+      generateNextChapter = async () => { generated++; return {title: "Forest", scene: "A path", activity: "", choices: ["Left", "Right"]}; };
+      generateChapterImages = async story => { images++; return story; };`, mock.context);
+    const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+      method: "POST", body: JSON.stringify(body),
+    }));
+    assert.equal(result.status, 502);
+    assert.match((await result.json()).error, /safety check/i);
+    assert.equal(mock.context.generated, failedStage === "concept" ? 0 : 1);
+    assert.equal(mock.context.images, 0);
+  }
+});
+
+test("Story moderation keeps the existing adult category policy", async () => {
+  const mock = service([
+    Response.json({results: [{flagged: true, categories: {violence: true, "sexual/minors": false}}]}),
+    Response.json({results: [{flagged: true, categories: {violence: true, "sexual/minors": true}}]}),
+  ]);
+  const moderate = vm.runInNewContext("moderateText", mock.context);
+  assert.deepEqual(Array.from(await moderate("A fictional scene", "adult")), []);
+  assert.deepEqual(Array.from(await moderate("A fictional scene", "adult")), ["sexual/minors"]);
+});
+
 test("Story create checks authoritative eligibility before any moderation or generation request", async () => {
   const body = {
     action: "create", hero: "River", hero_gender: "girl", concept: "A forest", audience: "children",

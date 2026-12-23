@@ -19,6 +19,7 @@
   var signingOut = false;
   var lastIdleCheck = 0;
   var openVersion = 0;
+  var boardStateKey = null;
   var hostSelected = false;
   var hostPlayerCode = "";
   var playerValues = [{ name: "", tokenIndex: 0 }, { name: "", tokenIndex: 1 }];
@@ -542,6 +543,7 @@
     if (!changed) trackGameChanges(current, result.data);
     current = result.data;
     if (changed) {
+      boardStateKey = null;
       playback.reset();
       notices.reset();
       characterArt.reset();
@@ -619,8 +621,15 @@
     $("host-map-controls").classList.toggle("hidden", !hasBoard);
     if (hasBoard) {
       $("host-board").classList.remove("hidden");
-      playback.update(state);
+      var boardKey = Number.isSafeInteger(current.revision) ? current.id + ":" + current.revision : null;
+      if (boardKey === null || boardKey !== boardStateKey) {
+        // A poll with the same revision does not need to rebuild the whole board.
+        boardStateKey = null;
+        playback.update(state);
+        boardStateKey = boardKey;
+      }
     } else {
+      boardStateKey = null;
       $("host-board").classList.add("hidden");
     }
     $("game-management-title").textContent = state.theme ? state.theme.title : "Game being prepared";
@@ -973,6 +982,7 @@
     openVersion++;
     if (current && current.id === id) {
       current = null;
+      boardStateKey = null;
       if ($("game-over").open) $("game-over").close();
       playback.reset();
       notices.reset();

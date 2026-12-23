@@ -8,25 +8,28 @@ export function regionNeighbours(art) {
   }
   let tail = 0;
   for (let pixel = 0; pixel < owners.length; pixel++) if (owners[pixel]) queue[tail++] = pixel;
+  function extend(next, owner) {
+    if (!owners[next]) { owners[next] = owner; queue[tail++] = next; }
+  }
   // Extend each region across outline pixels to find shared borders, regardless of line thickness.
   for (let head = 0; head < tail; head++) {
     const pixel = queue[head], x = pixel % art.width;
-    for (const next of [x ? pixel - 1 : -1, x < art.width - 1 ? pixel + 1 : -1,
-      pixel >= art.width ? pixel - art.width : -1, pixel < owners.length - art.width ? pixel + art.width : -1]) {
-      if (next >= 0 && !owners[next]) {
-        owners[next] = owners[pixel]; queue[tail++] = next;
-      }
+    const owner = owners[pixel];
+    if (x) extend(pixel - 1, owner);
+    if (x < art.width - 1) extend(pixel + 1, owner);
+    if (pixel >= art.width) extend(pixel - art.width, owner);
+    if (pixel < owners.length - art.width) extend(pixel + art.width, owner);
+  }
+  function connect(owner, other) {
+    if (owner !== other) {
+      neighbours[owner - 1].add(other - 1);
+      neighbours[other - 1].add(owner - 1);
     }
   }
   for (let pixel = 0; pixel < owners.length; pixel++) {
-    const owner = owners[pixel] - 1;
-    for (const next of [pixel % art.width < art.width - 1 ? pixel + 1 : -1,
-      pixel < owners.length - art.width ? pixel + art.width : -1]) {
-      if (next >= 0 && owners[next] !== owners[pixel]) {
-        const other = owners[next] - 1;
-        neighbours[owner].add(other); neighbours[other].add(owner);
-      }
-    }
+    const owner = owners[pixel];
+    if (pixel % art.width < art.width - 1) connect(owner, owners[pixel + 1]);
+    if (pixel < owners.length - art.width) connect(owner, owners[pixel + art.width]);
   }
   return neighbours;
 }

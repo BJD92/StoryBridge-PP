@@ -83,14 +83,25 @@
       $("draw-completion-message").textContent = "Could not confirm your exit. Try again. " + error.message;
     } finally { busy = false; render(); }
   }
-  function render() {
+  function renderTurn() {
     if (!current) return;
     var state = current.state, own = current.slot === state.turn;
     var countdown = Math.max(0, Math.ceil(((state.turnReadyAt || 0) - Date.now()) / 1000));
+    $("draw-roll").disabled = busy || !connected || !own || countdown > 0 || state.phase !== "roll";
+    $("draw-turn").textContent = state.phase === "finished" ? "Finished together!" : countdown ? "Next turn in " + countdown + "..." :
+      state.players[state.turn].name + "'s turn";
+  }
+  function updateTurnCountdown() {
+    // The countdown changes controls only; repainting the picture here is expensive.
+    if (!document.hidden && current && (current.state.turnReadyAt || 0) >= Date.now() - 1000) renderTurn();
+  }
+  function render() {
+    if (!current) return;
+    var state = current.state;
     board.render(state, current.slot);
     $("draw-title").textContent = state.title;
     $("draw-own-player").textContent = state.players[current.slot].name + " - " + state.players[current.slot].filled + " areas";
-    $("draw-roll").disabled = busy || !connected || !own || countdown > 0 || state.phase !== "roll";
+    renderTurn();
     var rolled = state.phase === "colour" ? state.rolled : null;
     var colour = rolled ? state.palette[rolled - 1] : "";
     $("draw-roll").title = "Roll a colour number from 1 to " + state.palette.length;
@@ -98,8 +109,6 @@
     $("draw-rolled-swatch").classList.toggle("hidden", !rolled);
     $("draw-rolled").textContent = rolled ? "Colour " + rolled : state.phase === "finished" ?
       "Picture complete!" : "Roll the dice to reveal a colour";
-    $("draw-turn").textContent = state.phase === "finished" ? "Finished together!" : countdown ? "Next turn in " + countdown + "..." :
-      state.players[state.turn].name + "'s turn";
     $("draw-download").classList.toggle("hidden", state.phase !== "finished");
     $("draw-scores").replaceChildren();
     state.players.forEach(function (player, slot) {
@@ -244,8 +253,10 @@
     }
     await refresh();
     window.setInterval(function () { if (!document.hidden) refresh(); }, 3000);
-    window.setInterval(function () { if (current && (current.state.turnReadyAt || 0) >= Date.now() - 1000) render(); }, 250);
-    document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+    window.setInterval(updateTurnCountdown, 250);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) { renderTurn(); refresh(); }
+    });
     window.StoryBridge.watchSessionActivity(async function () {
       if (current && studioSession === current.id && studioOwner) {
         window.localStorage.setItem("storybridge.host-last-active", String(Date.now()));

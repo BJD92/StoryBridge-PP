@@ -505,15 +505,21 @@ test("the host palette is read-only and preparation stays locked until the reque
   context.current.state.artVersion="art";context.render();assert.equal($("draw-palette").children.length,2);
   context.busy=false;context.render();assert.equal($("draw-palette").querySelectorAll("input").length,0);
   context.current.state.phase="roll";context.render();assert.equal($("draw-palette").querySelectorAll("input").length,0);
-  context.records=()=>[{slot:0,host:true,joinCode:"ABCDE-FGHJK"},{slot:1,host:false}];
+  let recordReads=0;
+  context.records=()=>{recordReads++;return [{slot:0,host:true,joinCode:"ABCDE-FGHJK"},{slot:1,host:false}];};
   context.invitationKey="";context.render();
+  assert.equal(recordReads,1);
   assert.equal($("draw-play").textContent,"Play as Pip");
   assert.equal($("draw-invitations").children[0].children[1].children[0].textContent,"ABCDE-FGHJK");
   assert.equal($("draw-invitations").children[0].querySelectorAll("button")[0].disabled,false);
   assert.equal($("draw-invitations").children[1].querySelectorAll("button")[0].disabled,true);
   assert.equal($("draw-invitations").children[1].querySelectorAll("button")[1].disabled,false);
-  context.codes={};context.invitationKey="";context.render();
+  context.codes={};context.invitationKey="";recordReads=0;context.render();
+  assert.equal(recordReads,1);
   assert.equal(context.codes[0],"ABCDE-FGHJK");
+  context.records=()=>[{slot:0,host:true,joinCode:"ABCDE-FGHJK"}];
+  context.render();
+  assert.equal($("draw-invitations").children[1].querySelectorAll("button")[1].disabled,true);
   let reject;
   Object.assign(context,{busy:false,loading:false,user:{},readSceneSettings:()=>({}),message(text){$("draw-action-message").textContent=text;},
     error(value){context.message(value.message);},edge:()=>new Promise((_resolve,fail)=>{reject=fail;})});
@@ -672,6 +678,35 @@ test("opening a drawing collapses settings once, and closing it restores setup",
     await context.open("drawing");
   }
   assert.deepEqual(calls.filter(([name])=>name==="draw_host_action").map(([,args])=>args.p_action),["end"]);
+});
+
+test("Draw countdown updates controls without repainting the picture, including after returning to the tab",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-player.js"),"utf8");
+  const nodes=new Map(),intervals=[],listeners=new Map();
+  const $=id=>{if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);};
+  let now=10000,renders=0,refreshes=0;
+  const state={phase:"roll",turn:0,turnReadyAt:12250,players:[{name:"River"}]};
+  const context={$,current:{slot:0,state},busy:false,connected:true,client:null,token:"",connection:"",
+    Date:class extends Date {static now(){return now;}},
+    document:{hidden:false,addEventListener:(name,fn)=>listeners.set(name,fn)},
+    window:{setInterval:(fn,delay)=>intervals.push({fn,delay}),
+      localStorage:{getItem:()=>"connection",setItem(){}},
+      StoryBridge:{getClient:()=>({auth:{onAuthStateChange(){}}}),rejectPrivatePlayerLink:()=>false,
+        readCodePlayer:()=>({mode:"draw",token:"token"}),watchSessionActivity(){}}},
+    handleStudioAuth(){},refresh:async()=>{refreshes++;},render:()=>{renders++;}};
+  vm.runInNewContext(source.slice(source.indexOf("  function renderTurn("),source.indexOf("  function render()"))+
+    source.slice(source.indexOf("  async function init()"),source.indexOf("  if (window.StoryBridgePersonalChat)")),context);
+  await context.init();
+  const tick=intervals.find(item=>item.delay===250).fn;
+  tick();assert.equal($("draw-turn").textContent,"Next turn in 3...");assert.equal($("draw-roll").disabled,true);
+  now=12250;tick();assert.equal($("draw-turn").textContent,"River's turn");assert.equal($("draw-roll").disabled,false);
+  assert.equal(renders,0);
+  state.turnReadyAt=20000;tick();assert.equal($("draw-turn").textContent,"Next turn in 8...");
+  context.document.hidden=true;tick();assert.equal($("draw-turn").textContent,"Next turn in 8...");
+  now=21000;context.document.hidden=false;listeners.get("visibilitychange")();
+  assert.equal($("draw-turn").textContent,"River's turn");assert.equal($("draw-roll").disabled,false);
+  assert.equal(refreshes,2);assert.equal(renders,0);
+  context.connected=false;tick();context.renderTurn();assert.equal($("draw-roll").disabled,true);
 });
 
 test("floating dice reveal the rolled colour once, with readable text and a fresh surprise next turn",async()=>{
@@ -1057,6 +1092,12 @@ test("neighbouring areas have different colours across thick outlines, including
       assignColours(art,count);art.image="/9j/2Q==";
       const neighbours=regionNeighbours(art);
       assert.ok(neighbours[0].has(1));assert.ok(neighbours[0].has(6));
+      for(let i=0;i<neighbours.length;i++) {
+        const row=Math.floor(i/6),column=i%6,expected=[];
+        if(column>0)expected.push(i-1);if(column<5)expected.push(i+1);
+        if(row>0)expected.push(i-6);if(row<4)expected.push(i+6);
+        assert.deepEqual([...neighbours[i]].sort((a,b)=>a-b),expected.sort((a,b)=>a-b));
+      }
       assert.equal(new Set(art.regions.map(r=>r.colour)).size,count);
       for(let i=0;i<art.regions.length;i++)for(const adjacent of neighbours[i]) {
         assert.notEqual(art.regions[i].colour,art.regions[adjacent].colour);

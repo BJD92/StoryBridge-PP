@@ -15,6 +15,7 @@
   var challengeBusy = false;
   var challengeFeedback = "";
   var challengeFeedbackId = "";
+  var renderedChallengeOptions = null;
   var challengeWriteVersion = 0;
   var challengeAttempts = new Map();
   var challengeGenerationErrorId = "";
@@ -389,7 +390,6 @@
     section.classList.toggle("hidden", !visible);
     if (!visible) return;
     var options = $("child-challenge-options");
-    options.replaceChildren();
     var isTeamwork = Boolean(visible && challenge && challenge.source === "teamwork" &&
       challenge.status === "ready" && typeof challenge.id === "string");
     $("teamwork-clue").classList.toggle("hidden", !isTeamwork);
@@ -418,11 +418,15 @@
     }
     $("retry-teamwork-clue").classList.toggle("hidden", !isTeamwork || !teamworkClueError);
     if (challenge && challenge.status === "skipped") {
+      renderedChallengeOptions = null;
+      options.replaceChildren();
       $("child-challenge-question").textContent = "Your Story Master skipped this challenge.";
       $("child-challenge-status").textContent = "Continue the story when the choice is ready.";
       return;
     }
     if (challenge && (challenge.status === "pending" || challenge.status === "generating" || challenge.status === "failed")) {
+      renderedChallengeOptions = null;
+      options.replaceChildren();
       $("child-challenge-question").textContent = challenge.status === "failed" ?
         "This challenge couldn't be created." : "Your story challenge is being created...";
       $("child-challenge-status").textContent = challenge.status === "failed" || challengeGenerationErrorId === challenge.id ?
@@ -433,6 +437,8 @@
     if (!challenge || typeof challenge.id !== "string" || typeof challenge.question !== "string" ||
         !Array.isArray(challenge.options) || challenge.options.length !== 3 ||
         challenge.options.some(function (option) { return typeof option !== "string"; })) {
+      renderedChallengeOptions = null;
+      options.replaceChildren();
       $("child-challenge-question").textContent = "This challenge couldn't be displayed.";
       $("child-challenge-status").textContent = "Ask your Story Master for help.";
       return;
@@ -453,17 +459,27 @@
         "It's " + (story.active_turn_label || "another player") + "'s turn to answer." :
         challengeBusy ? "Checking your answer..." :
           challengeFeedback || "Choose an answer. You can try again if needed.";
-    challenge.options.forEach(function (option, index) {
-      var button = document.createElement("button");
-      button.type = "button";
-      button.className = "child-choice";
-      button.textContent = option;
-      if (window.StoryBridge.isBilingualLanguage(story.story_language)) window.StoryBridge.renderBilingual(button, option,
-        challenge.english && challenge.english.options && challenge.english.options[index], story.story_language);
+    var optionsKey = JSON.stringify([story.id, story.chapter, challenge.id, challenge.options, story.story_language,
+      challenge.english && challenge.english.options]);
+    if (renderedChallengeOptions !== optionsKey) {
+      // Keep focus on an unchanged answer during timer and status updates.
+      renderedChallengeOptions = null;
+      options.replaceChildren();
+      challenge.options.forEach(function (option, index) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "child-choice";
+        button.textContent = option;
+        if (window.StoryBridge.isBilingualLanguage(story.story_language)) window.StoryBridge.renderBilingual(button, option,
+          challenge.english && challenge.english.options && challenge.english.options[index], story.story_language);
+        button.addEventListener("click", function () { answerChallenge(index); });
+        options.appendChild(button);
+      });
+      renderedChallengeOptions = optionsKey;
+    }
+    Array.from(options.children).forEach(function (button) {
       button.disabled = Boolean(busy || challengeBusy || timerAtZeroSync ||
         story.challenge_solved || story.is_my_turn === false);
-      button.addEventListener("click", function () { answerChallenge(index); });
-      options.appendChild(button);
     });
   }
 

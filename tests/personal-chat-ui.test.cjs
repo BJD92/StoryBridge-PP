@@ -212,6 +212,27 @@ test("earlier chat messages can be loaded without losing newer messages", async 
   assert.equal(older.hidden, true);
 });
 
+test("unchanged chat polls preserve messages and changed content is refreshed", async () => {
+  const app = harness();
+  await new Promise(setImmediate);
+  app.state.messages = [{id: "1", sender_name: "Player", body: "Hello", created_at: "2026-01-01T00:00:00Z"}];
+  await app.find(node => node.textContent === "I understand and enable chat").events.click();
+  const messages = app.find(node => node.className === "personal-chat-messages");
+  const original = messages.children[0];
+  app.tick();
+  await new Promise(setImmediate);
+  assert.equal(messages.children[0], original);
+  app.state.messages[0].body = "Updated";
+  app.tick();
+  await new Promise(setImmediate);
+  assert.notEqual(messages.children[0], original);
+  assert.ok(app.find(node => node.textContent === "Updated"));
+  app.state.messages.push({id: "2", sender_name: "Host", body: "Welcome", created_at: "2026-01-01T00:00:00Z"});
+  app.tick();
+  await new Promise(setImmediate);
+  assert.ok(app.find(node => node.textContent === "Welcome"));
+});
+
 test("the host safety alert remains visible while chat is off", async () => {
   const app = harness();
   await new Promise(setImmediate);

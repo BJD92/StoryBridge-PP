@@ -295,7 +295,7 @@ test("opening a game collapses its settings without closing them again on refres
   const context = {
     $: id => id === "game-settings" ? settings : { classList: { remove() {} } },
     document: { querySelector: () => ({ classList: { add() {} } }) },
-    current: null, openVersion: 0, playback: { reset() {} }, notices: { reset() {} },
+    current: null, openVersion: 0, boardStateKey: "previous", playback: { reset() {} }, notices: { reset() {} },
     characterArt: { reset() {} }, characterSelectionKey: "", characterPictures: [], playerStatuses: [],
     statusSession: "", statusesKnown: false, gameActivity: [],
     renderGameActivity() {}, trackGameChanges() {}, refreshGameStatuses: async () => {},
@@ -306,13 +306,17 @@ test("opening a game collapses its settings without closing them again on refres
     "\nthis.openGame = openGame;", context);
   await context.openGame("one");
   assert.equal(settings.open, false);
+  assert.equal(context.boardStateKey, null);
+  context.boardStateKey = "one:1";
   settings.open = true;
   await context.openGame("one");
   assert.equal(settings.open, true);
+  assert.equal(context.boardStateKey, "one:1");
   game = { id: "two", state: { phase: "setup" }, expires_at: "2099-01-01" };
   settings.open = true;
   await context.openGame("two");
   assert.equal(settings.open, false);
+  assert.equal(context.boardStateKey, null);
 });
 
 test("returning to the studio restores the requested game and focuses its controls", async () => {
@@ -384,7 +388,7 @@ test("the live board is shown only when a game has a prepared board", async () =
   const state = { phase: "setup", players: [{ name: "Ada", position: 0, points: 0 }], theme: null };
   let drawn = 0;
   const context = {
-    $: element, current: { id: "game", state }, invitationsFor: "",
+    $: element, current: { id: "game", state, revision: 1 }, invitationsFor: "", boardStateKey: null,
     document: { createElement: () => ({}) },
     window: { StoryBridgeBoard: { validTheme: () => true, validCharacters: () => true, playerLabel: p => p.name } },
     playback: { update() { assert.equal(element("host-board-viewport").classList.contains("hidden"), false); drawn++; } },
@@ -401,6 +405,30 @@ test("the live board is shown only when a game has a prepared board", async () =
   assert.equal(drawn, 1);
   assert.equal(element("host-map-controls").classList.contains("hidden"), false);
   assert.equal(element("game-board-placeholder").classList.contains("hidden"), true);
+  await context.renderGame();
+  assert.equal(drawn, 1);
+  context.current.revision++;
+  await context.renderGame();
+  assert.equal(drawn, 2);
+  context.current.id = "another-game";
+  await context.renderGame();
+  assert.equal(drawn, 3);
+  state.theme = null;
+  await context.renderGame();
+  state.theme = { title: "Forest" };
+  await context.renderGame();
+  assert.equal(drawn, 4);
+  delete context.current.revision;
+  await context.renderGame();
+  await context.renderGame();
+  assert.equal(drawn, 6);
+  context.current.revision = 3;
+  const update = context.playback.update;
+  context.playback.update = () => { throw new Error("Board rendering failed"); };
+  await assert.rejects(context.renderGame(), /Board rendering failed/);
+  context.playback.update = update;
+  await context.renderGame();
+  assert.equal(drawn, 7);
 });
 
 test("the host can view ten named characters and assign one before starting", async () => {

@@ -221,25 +221,35 @@
       var previousHeight = messages.scrollHeight;
       var atBottom = messages.scrollHeight - messages.clientHeight - previousScroll < 50;
       var wasEmpty = allMessages.length === 0;
+      var previousMessages = allMessages;
       var previousLastId = wasEmpty ? null : allMessages[allMessages.length - 1].id;
       if (!prepend && allMessages.length && items.length === 100 &&
           compareIds(items[0].id, allMessages[allMessages.length - 1].id) > 0) {
         allMessages = []; wasEmpty = true; historyComplete = false;
       }
       var merged = new Map(allMessages.map(function (item) { return [item.id, item]; }));
-      items.forEach(function (item) { merged.set(item.id, item); });
+      items.forEach(function (item) {
+        merged.set(item.id, {id: item.id, sender_name: item.sender_name, body: item.body, created_at: item.created_at});
+      });
       allMessages = Array.from(merged.values()).sort(function (a, b) { return compareIds(a.id, b.id); });
       if (prepend || wasEmpty) historyComplete = items.length < 100;
       older.hidden = historyComplete || !allMessages.length;
-      var fragment = document.createDocumentFragment();
-      allMessages.forEach(function (item) {
-        var entry = element("article", "personal-chat-entry");
-        var name = element("strong", "", item.sender_name);
-        var body = element("p", "", item.body);
-        entry.append(name, body);
-        fragment.appendChild(entry);
+      var unchanged = allMessages.length === previousMessages.length && allMessages.every(function (item, index) {
+        var previous = previousMessages[index];
+        return item.id === previous.id && item.sender_name === previous.sender_name && item.body === previous.body;
       });
-      messages.replaceChildren(fragment);
+      if (!unchanged) {
+        // Keep message nodes and text selection intact across unchanged polls.
+        var fragment = document.createDocumentFragment();
+        allMessages.forEach(function (item) {
+          var entry = element("article", "personal-chat-entry");
+          var name = element("strong", "", item.sender_name);
+          var body = element("p", "", item.body);
+          entry.append(name, body);
+          fragment.appendChild(entry);
+        });
+        messages.replaceChildren(fragment);
+      }
       var newestId = allMessages.length ? allMessages[allMessages.length - 1].id : null;
       var scrollToBottom = !prepend && (wasEmpty || atBottom ||
         (newestId && previousLastId && compareIds(newestId, previousLastId) > 0));

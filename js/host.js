@@ -4,6 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var TERMS_VERSION = "2026-12-21.4";
   var stageSignature = "";
+  var renderedStageSteps = null;
   var stageChimeOn = true;
   var stageAudio = null;
   var stageBaseTitle = "";
@@ -1611,14 +1612,20 @@
     $("stage-title").textContent = stage.title;
     $("stage-detail").textContent = stage.detail;
     var list = $("stage-steps");
-    list.replaceChildren();
-    stage.steps.forEach(function (step, index) {
-      var item = document.createElement("li");
-      item.textContent = step.label;
-      item.className = index < stage.current ? "done" : index === stage.current ? "current" : "";
-      if (index === stage.current) item.setAttribute("aria-current", "step");
-      list.appendChild(item);
-    });
+    var stepsKey = JSON.stringify([stage.current, stage.steps.map(function (step) { return step.label; })]);
+    if (renderedStageSteps !== stepsKey) {
+      // Timer ticks update the detail without changing the accessible step list.
+      renderedStageSteps = null;
+      list.replaceChildren();
+      stage.steps.forEach(function (step, index) {
+        var item = document.createElement("li");
+        item.textContent = step.label;
+        item.className = index < stage.current ? "done" : index === stage.current ? "current" : "";
+        if (index === stage.current) item.setAttribute("aria-current", "step");
+        list.appendChild(item);
+      });
+      renderedStageSteps = stepsKey;
+    }
     var signature = story.id + ":" + stage.chapter + ":" + stage.key;
     if (stageSignature === signature) return;
     var firstForSession = !stageSignature || stageSignature.split(":")[0] !== story.id;

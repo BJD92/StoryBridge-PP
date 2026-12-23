@@ -117,8 +117,14 @@
     stones.style.gridTemplateColumns = "repeat(" + columns + ", minmax(0, 1fr))";
     var rows = Math.ceil(state.boardSize / columns);
     stones.style.gridTemplateRows = "repeat(" + rows + ", 1fr)";
-    var atStart = state.players.map(function (player, slot) { return { player: player, slot: slot }; })
-      .filter(function (entry) { return entry.player.position === 0; });
+    // Group once rather than scanning every player for every board stone.
+    var playersByPosition = new Map();
+    state.players.forEach(function (player, slot) {
+      var position = player.position;
+      if (!playersByPosition.has(position)) playersByPosition.set(position, []);
+      playersByPosition.get(position).push({ player: player, slot: slot });
+    });
+    var atStart = playersByPosition.get(0) || [];
     start.replaceChildren();
     start.classList.toggle("hidden", !atStart.length);
     addPieces(start, atStart, state);
@@ -161,8 +167,7 @@
         }
         marker.appendChild(symbol);
       }
-      var players = state.players.map(function (player, slot) { return { player: player, slot: slot }; })
-        .filter(function (entry) { return entry.player.position === stone; });
+      var players = playersByPosition.get(stone) || [];
       var mainPlayers = players.filter(function (entry) { return !entry.player.trail || !entry.player.trail.step; });
       if (players.length) {
         marker.className += " has-player-colours";

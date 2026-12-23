@@ -986,6 +986,42 @@ test("the scoreboard follows points, turns and the winner without showing charac
   assert.equal(winner.children[3].textContent, "Winner");
 });
 
+test("unchanged scores keep their nodes while score changes update the display", async () => {
+  let state = snapshot();
+  const app = player({
+    async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; },
+  });
+  await tick();
+  const cards = app.element("game-players"), original = cards.children[0];
+  const tokenNode = app.element("game-own-player-token").children[0];
+  state = structuredClone(state);
+  state.revision++;
+  state.state.lastEvent = "An unrelated event";
+  await app.window.poll();
+  assert.equal(cards.children[0], original);
+  assert.equal(app.element("game-own-player-token").children[0], tokenNode);
+  state = structuredClone(state);
+  state.revision++;
+  state.state.players[0].points = 2;
+  await app.window.poll();
+  assert.notEqual(cards.children[0], original);
+  assert.equal(cards.children[0].children[2].children[0].textContent, "2");
+  assert.equal(app.element("game-own-player-points").textContent, "Points: 02");
+  const append = cards.appendChild;
+  cards.appendChild = () => { throw new Error("Scoreboard unavailable"); };
+  state = structuredClone(state);
+  state.revision++;
+  state.state.players[0].points = 3;
+  await assert.rejects(app.window.poll(), /Scoreboard unavailable/);
+  cards.appendChild = append;
+  state = structuredClone(state);
+  state.revision++;
+  state.state.players[0].points = 2;
+  await app.window.poll();
+  assert.equal(cards.children.length, 10);
+  assert.equal(cards.children[0].children[2].children[0].textContent, "2");
+});
+
 test("the scoreboard adapts to larger groups and resizes the board camera", async () => {
   let state = snapshot();
   const app = player({
@@ -1596,6 +1632,28 @@ test("starting players remain in the start row until they move", async () => {
   await app.window.poll();
   assert.equal(app.element("game-board-start").children.length, 8);
   assert.match(app.element("game-stones").children[1]["aria-label"], /Player1/);
+});
+
+test("long boards group players once while preserving crowded and starting positions", async () => {
+  const state = snapshot();
+  const app = player({ async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : state }; } });
+  await tick();
+  let positionReads = 0;
+  const positions = [0, 1, 1, 50, 100, 100, 151, 199, 200, 0];
+  const players = positions.map((position, index) => new Proxy({ name: `Player${index + 1}`, position, points: 0 }, {
+    get(target, property) {
+      if (property === "position") positionReads++;
+      return target[property];
+    },
+  }));
+  app.window.StoryBridgeBoard.render(app.element("game-stones"),
+    { ...state.state, boardSize: 200, players }, null, app.element("game-board-start"));
+  const stones = app.element("game-stones").children;
+  assert.equal(app.element("game-board-start").children.length, 2);
+  assert.match(stones[0]["aria-label"], /Player2.*Player3/);
+  assert.match(stones[99]["aria-label"], /Player5.*Player6/);
+  assert.match(stones[199]["aria-label"], /finish.*Player9/);
+  assert.ok(positionReads <= 20, `Expected at most 20 position reads, got ${positionReads}`);
 });
 
 test("player symbols on board edges are positioned within the map", async () => {

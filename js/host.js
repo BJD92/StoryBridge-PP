@@ -67,8 +67,11 @@
   var mysterySession = "";
   var mysteryLoading = false;
   var mysteryReviewLoaded = false;
+  var mysteryReviewRequest = null;
+  var mysteryReviewFailed = false;
   var mysteryBusy = false;
   var mysteryError = "";
+  var mysteryActionError = "";
   var mysteryImageRevision = "";
   var mysteryImageUrl = "";
   var mysteryImageReady = false;
@@ -91,8 +94,11 @@
     mysteryCase = null;
     mysteryDraft = null;
     mysteryError = "";
+    mysteryActionError = "";
     mysteryLoading = false;
     mysteryReviewLoaded = false;
+    mysteryReviewRequest = null;
+    mysteryReviewFailed = false;
     mysteryBusy = false;
     $("mystery-case-details").open = false;
     ["mystery-case-title", "mystery-case-premise", "mystery-case-solution",
@@ -108,11 +114,12 @@
     var visible = Boolean(currentSession && currentSession.mystery_mode && !currentSession.ended);
     $("mystery-review").classList.toggle("hidden", !visible);
     if (!visible) return;
-    $("mystery-review-status").textContent = mysteryError ||
+    $("mystery-review-status").textContent = [mysteryError, mysteryActionError].filter(Boolean).join(" ") ||
       (mysteryLoading && !mysteryReviewLoaded ? "Checking the private review..." : "");
     $("mystery-case-controls").classList.toggle("hidden", Boolean(mysteryCase && mysteryCase.approved));
-    $("mystery-generate-case").disabled = mysteryBusy || mysteryLoading || Boolean(mysteryDraft);
-    $("mystery-generate-case").textContent = mysteryCase ? "Generate a different case" : "Generate mystery case";
+    $("mystery-generate-case").disabled = mysteryBusy || !mysteryReviewLoaded || mysteryReviewFailed || Boolean(mysteryDraft);
+    $("mystery-generate-case").textContent = mysteryBusy && mysteryError === "Creating the private case..." ?
+      "Preparing mystery case..." : mysteryCase ? "Generate a different case" : "Generate mystery case";
     $("mystery-case-details").classList.toggle("hidden", !mysteryCase);
     $("mystery-approve-case").classList.toggle("hidden", !mysteryCase || mysteryCase.approved);
     $("mystery-approve-case").disabled = mysteryBusy || mysteryLoading || Boolean(mysteryError || (mysteryCase && mysteryCase.stale));
@@ -212,10 +219,11 @@
     mysteryLoading = true;
     renderMysteryReview();
     try {
-      var results = await Promise.all([
+      mysteryReviewRequest = Promise.all([
         client.rpc("host_get_story_mystery_case", { p_session_id: sessionId }),
         client.rpc("host_get_story_mystery_draft", { p_session_id: sessionId })
       ]);
+      var results = await mysteryReviewRequest;
       if (!currentSession || currentSession.id !== sessionId) return;
       if (results[0].error) throw results[0].error;
       if (results[1].error) throw results[1].error;
@@ -235,6 +243,7 @@
       mysteryCase = caseData;
       mysteryDraft = draftData;
       mysteryReviewLoaded = true;
+      mysteryReviewFailed = false;
       mysteryError = caseData && caseData.stale ? (caseData.approved ?
         "The approved case no longer matches this adventure. Start a new adventure." :
         "The adventure changed. Generate and review a new case.") : "";
@@ -242,24 +251,37 @@
       if (draftData && mysteryImageRevision !== draftData.revision) loadMysteryImage();
     } catch (error) {
       if (currentSession && currentSession.id === sessionId) {
+        mysteryReviewFailed = true;
         mysteryError = "Couldn't load the private review: " + (error.message || "Connection failed.");
       }
     } finally {
       if (currentSession && currentSession.id === sessionId) {
         mysteryLoading = false;
+        mysteryReviewRequest = null;
         renderMysteryReview();
       }
     }
   }
 
   async function generateMysteryCase() {
-    if (!currentSession || mysteryBusy) return;
+    if (!currentSession || mysteryBusy || !mysteryReviewLoaded || mysteryReviewFailed) return;
     var sessionId = currentSession.id;
     mysteryBusy = true;
+    mysteryActionError = "";
     mysteryError = "Creating the private case...";
     renderMysteryReview();
     var failure = "";
     try {
+      if (mysteryReviewRequest) {
+        await mysteryReviewRequest;
+        if (!currentSession || currentSession.id !== sessionId || currentSession.ended) return;
+        if (mysteryReviewFailed) throw new Error("The private review couldn't be refreshed. Please try again.");
+        if (mysteryDraft || (mysteryCase && mysteryCase.approved)) {
+          throw new Error("The mystery review changed. Check it before preparing another case.");
+        }
+        mysteryError = "Creating the private case...";
+        renderMysteryReview();
+      }
       var result = await client.functions.invoke("story-ai", { body: {
         action: "prepare_mystery", session_id: sessionId, player_villain: $("mystery-player-villain").value === "yes"
       } });
@@ -271,8 +293,12 @@
     } finally {
       if (currentSession && currentSession.id === sessionId) {
         mysteryBusy = false;
+        if (failure) {
+          if (mysteryError === "Creating the private case...") mysteryError = "";
+          mysteryActionError = failure;
+          renderMysteryReview();
+        }
         await refreshMysteryReview(sessionId);
-        if (failure) { mysteryError = failure; renderMysteryReview(); }
       }
     }
   }
@@ -281,6 +307,7 @@
     if (!currentSession || !mysteryCase || mysteryBusy || mysteryError) return;
     var sessionId = currentSession.id;
     mysteryBusy = true;
+    mysteryActionError = "";
     renderMysteryReview();
     var failure = "";
     try {
@@ -295,8 +322,8 @@
     } finally {
       if (currentSession && currentSession.id === sessionId) {
         mysteryBusy = false;
+        if (failure) { mysteryActionError = failure; renderMysteryReview(); }
         await refreshMysteryReview(sessionId);
-        if (failure) { mysteryError = failure; renderMysteryReview(); }
       }
     }
   }
@@ -305,6 +332,7 @@
     if (!currentSession || !mysteryCase || !mysteryCase.approved || mysteryBusy) return;
     var sessionId = currentSession.id;
     mysteryBusy = true;
+    mysteryActionError = "";
     mysteryError = "Creating the opening chapter and illustration...";
     renderMysteryReview();
     var failure = "";
@@ -321,8 +349,12 @@
     } finally {
       if (currentSession && currentSession.id === sessionId) {
         mysteryBusy = false;
+        if (failure) {
+          if (mysteryError === "Creating the opening chapter and illustration...") mysteryError = "";
+          mysteryActionError = failure;
+          renderMysteryReview();
+        }
         await refreshMysteryReview(sessionId);
-        if (failure) { mysteryError = failure; renderMysteryReview(); }
       }
     }
   }
@@ -332,6 +364,7 @@
         (approve && (mysteryError || !mysteryImageReady))) return;
     var sessionId = currentSession.id;
     mysteryBusy = true;
+    mysteryActionError = "";
     renderMysteryReview();
     var failure = "";
     try {
@@ -348,8 +381,8 @@
     } finally {
       if (currentSession && currentSession.id === sessionId) {
         mysteryBusy = false;
+        if (failure) { mysteryActionError = failure; renderMysteryReview(); }
         await refreshMysteryReview(sessionId);
-        if (failure) { mysteryError = failure; renderMysteryReview(); }
       }
     }
   }
@@ -1672,8 +1705,11 @@
       mysteryCase = null;
       mysteryDraft = null;
       mysteryError = "";
+      mysteryActionError = "";
       mysteryLoading = false;
       mysteryReviewLoaded = false;
+      mysteryReviewRequest = null;
+      mysteryReviewFailed = false;
       mysteryBusy = false;
       if (!story.ended) refreshMysteryReview(story.id);
     } else if (!story.mystery_mode && mysterySession) {

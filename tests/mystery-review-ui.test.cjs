@@ -35,7 +35,7 @@ function elements() {
 
 function hostHarness({realRefresh = false} = {}) {
   const dom = elements();
-  const context = {window: {StoryBridge: {}}, document: dom.document, Blob,
+  const context = {window: {StoryBridge: {edgeErrorMessage: async error => error.message}}, document: dom.document, Blob,
     URL: {createObjectURL: () => "blob:local", revokeObjectURL() {}}};
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const marker = '  $("auth-form").addEventListener("submit", authenticate);';
@@ -49,6 +49,7 @@ function hostHarness({realRefresh = false} = {}) {
         client = db; currentSession = session; mysteryCase = plan; mysteryDraft = draft;
       },
       render: renderMysteryReview, image: loadMysteryImage, decide: decideMysteryDraft, refresh: refreshMysteryReview,
+      generate: generateMysteryCase,
       setError: function (error) { mysteryError = error; }
     };
   }());`, context);
@@ -73,7 +74,7 @@ test("routine private-review refreshes do not flash a loading message and failur
   gate = new Promise(resolve => { release = resolve; });
   pending = host.refresh("session");
   assert.equal(node("mystery-review-status").textContent, "");
-  assert.equal(node("mystery-generate-case").disabled, true);
+  assert.equal(node("mystery-generate-case").disabled, false);
   release();
   await pending;
   fail = true;
@@ -83,6 +84,149 @@ test("routine private-review refreshes do not flash a loading message and failur
   await host.refresh("session");
   assert.equal(node("mystery-review-status").textContent, "");
   assert.equal(calls, 8);
+});
+
+test("case generation errors survive refreshes and clear on retry", async () => {
+  const {node, host} = hostHarness({realRefresh: true});
+  let attempt = 0, caseData = null;
+  const plan = {revision: "case-1", approved: false, plan: {
+    title: "Case", premise: "Premise", solution: "Answer", roles: []
+  }};
+  const db = {
+    rpc: async name => ({data: name === "host_get_story_mystery_case" ? caseData : null}),
+    functions: {invoke: async () => {
+      attempt++;
+      if (attempt < 3) return {error: {message: "Generation error " + attempt}};
+      caseData = plan;
+      return {data: {revision: plan.revision}};
+    }}
+  };
+  host.setup(db, {id: "session", mystery_mode: true}, null, null);
+  await host.refresh("session");
+  await host.generate();
+  assert.match(node("mystery-review-status").textContent, /Couldn't prepare the case: Generation error 1/);
+  await host.refresh("session");
+  await host.refresh("session");
+  assert.match(node("mystery-review-status").textContent, /Generation error 1/);
+  assert.equal(node("mystery-generate-case").disabled, false);
+  await host.generate();
+  assert.match(node("mystery-review-status").textContent, /Generation error 2/);
+  await host.generate();
+  assert.equal(node("mystery-review-status").textContent, "");
+  assert.equal(node("mystery-case-title").textContent, "Case");
+});
+
+test("generation stays unavailable until the private review loads", async () => {
+  const {node, host} = hostHarness({realRefresh: true});
+  let fail = true, invocations = 0;
+  const db = {
+    rpc: async () => fail ? {error: {message: "Offline"}} : {data: null},
+    functions: {invoke: async () => { invocations++; return {data: {revision: "case-1"}}; }}
+  };
+  host.setup(db, {id: "session", mystery_mode: true}, null, null);
+  await host.refresh("session");
+  assert.equal(node("mystery-generate-case").disabled, true);
+  await host.generate();
+  assert.equal(invocations, 0);
+  fail = false;
+  await host.refresh("session");
+  assert.equal(node("mystery-generate-case").disabled, false);
+});
+
+test("generation waits for an ongoing refresh without disabling the button", async () => {
+  const {node, host} = hostHarness({realRefresh: true});
+  let release, gate, invocations = 0;
+  const db = {
+    rpc: async () => { await gate; return {data: null}; },
+    functions: {invoke: async () => { invocations++; return {data: {revision: "case-1"}}; }}
+  };
+  host.setup(db, {id: "session", mystery_mode: true}, null, null);
+  await host.refresh("session");
+  gate = new Promise(resolve => { release = resolve; });
+  const refresh = host.refresh("session");
+  assert.equal(node("mystery-generate-case").disabled, false);
+  const generation = host.generate();
+  assert.equal(node("mystery-generate-case").disabled, true);
+  assert.equal(node("mystery-generate-case").textContent, "Preparing mystery case...");
+  assert.equal(invocations, 0);
+  release();
+  await Promise.all([refresh, generation]);
+  assert.equal(invocations, 1);
+});
+
+test("generation does not proceed when the ongoing refresh fails", async () => {
+  const {node, host} = hostHarness({realRefresh: true});
+  let release, gate, fail = false, invocations = 0;
+  const db = {
+    rpc: async () => { await gate; return fail ? {error: {message: "Offline"}} : {data: null}; },
+    functions: {invoke: async () => { invocations++; return {data: {revision: "case-1"}}; }}
+  };
+  host.setup(db, {id: "session", mystery_mode: true}, null, null);
+  await host.refresh("session");
+  gate = new Promise(resolve => { release = resolve; });
+  const refresh = host.refresh("session");
+  const generation = host.generate();
+  fail = true;
+  release();
+  await Promise.all([refresh, generation]);
+  assert.equal(invocations, 0);
+  assert.match(node("mystery-review-status").textContent, /Couldn't load the private review: Offline/);
+  assert.match(node("mystery-review-status").textContent, /Couldn't prepare the case/);
+  assert.equal(node("mystery-generate-case").disabled, true);
+  fail = false;
+  await host.refresh("session");
+  assert.equal(node("mystery-generate-case").disabled, false);
+  assert.match(node("mystery-review-status").textContent, /Couldn't prepare the case/);
+});
+
+test("generation stops if a case is approved during the ongoing refresh", async () => {
+  const {node, host} = hostHarness({realRefresh: true});
+  let release, gate, caseData = null, invocations = 0;
+  const db = {
+    rpc: async name => {
+      await gate;
+      return {data: name === "host_get_story_mystery_case" ? caseData : null};
+    },
+    functions: {invoke: async () => { invocations++; return {data: {revision: "case-2"}}; }}
+  };
+  host.setup(db, {id: "session", mystery_mode: true}, null, null);
+  await host.refresh("session");
+  gate = new Promise(resolve => { release = resolve; });
+  const refresh = host.refresh("session");
+  const generation = host.generate();
+  caseData = {revision: "case-1", approved: true, plan: {
+    title: "Case", premise: "Premise", solution: "Answer", roles: []
+  }};
+  release();
+  await Promise.all([refresh, generation]);
+  assert.equal(invocations, 0);
+  assert.match(node("mystery-review-status").textContent, /mystery review changed/i);
+  assert.equal(node("mystery-case-controls").classList.contains("hidden"), true);
+});
+
+test("a failure is visible during refresh and cannot reappear after retry", async () => {
+  const {node, host} = hostHarness({realRefresh: true});
+  let release, refreshStarted, gate, attempts = 0;
+  const started = new Promise(resolve => { refreshStarted = resolve; });
+  const db = {
+    rpc: async () => { if (gate) refreshStarted(); await gate; return {data: null}; },
+    functions: {invoke: async () => {
+      attempts++;
+      return attempts === 1 ? {error: {message: "First failure"}} : {data: {revision: "case-1"}};
+    }}
+  };
+  host.setup(db, {id: "session", mystery_mode: true}, null, null);
+  await host.refresh("session");
+  gate = new Promise(resolve => { release = resolve; });
+  const first = host.generate();
+  await started;
+  assert.match(node("mystery-review-status").textContent, /First failure/);
+  const retry = host.generate();
+  assert.doesNotMatch(node("mystery-review-status").textContent, /First failure/);
+  release();
+  await Promise.all([first, retry]);
+  assert.equal(attempts, 2);
+  assert.doesNotMatch(node("mystery-review-status").textContent, /First failure/);
 });
 
 test("host review requires loaded artwork to publish but allows rejecting a stale draft", async () => {

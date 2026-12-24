@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const rules = import("../supabase/functions/game-ai/rules.mjs");
 const mechanics = import("../supabase/functions/game-ai/adventure-mechanics.mjs");
+const puzzles = import("../supabase/functions/game-ai/challenge-puzzles.mjs");
 
 async function game() {
   const {newGame} = await rules;
@@ -78,6 +79,8 @@ test("memory preview is hidden after Ready and ordered answers are validated by 
   assert.equal(answered.turn, 1);
   const wrong = playTurn(value, 0, {type: "answer",answer: [1,0,2]}, [], () => 1);
   assert.equal(wrong.players[0].points, 0);
+  assert.equal(wrong.turn, 1);
+  assert.match(wrong.lastEvent, /good try/);
   assert.match(wrong.lastAnswer.explanation, /Star, Sun, Moon/);
   value.challenge.interaction.mode = "order";
   assert.equal(playerView(value).challenge.interaction.preview, undefined);
@@ -114,7 +117,47 @@ test("junctions stop rolls and separate trails preserve leftover movement and re
     assert.equal(answered.players[0].trail.kind, correct ? "adventure" : "safe");
     assert.equal(answered.players[0].trail.step, 1);
     assert.equal(answered.routePending, undefined);
+    if (!correct) {
+      assert.equal(answered.players[0].points, 0);
+      assert.equal(answered.turn, 1);
+      assert.match(answered.lastEvent, /good try.*safe trail/);
+    }
   }
+});
+
+test("shortcut challenges use the selected game difficulty and retain the legacy default", async () => {
+  const {playTurn} = await rules;
+  const {createChallengePuzzles} = await puzzles;
+  for (const [difficulty, audience, tokenSet] of [
+    ["easy", "children", "children-v1"], ["medium", "children", "children-v1"],
+    ["hard", "adult", "adult-v1"], [undefined, "children", "children-v1"]
+  ]) {
+    const value = await game();
+    value.difficulty = difficulty;
+    value.tokenSet = tokenSet;
+    value.phase = "route";
+    value.routePending = {junction: value.routes[0].junction, remaining: 0};
+    const result = playTurn(value, 0, {type: "choose_route", route: "adventure"}, [], () => 0);
+    const expected = createChallengePuzzles(audience, difficulty || "hard", () => 0).find(item => item.kind === "maths");
+    assert.equal(result.challenge.text, "Unlock the adventure trail! " + expected.question);
+    assert.deepEqual(result.challenge.answers, expected.answers);
+  }
+});
+
+test("an incorrect main-board shortcut answer continues along the board after one attempt", async () => {
+  const {playTurn, newGame} = await rules;
+  const value = newGame(100, ["Ada", "Pip"], [3]);
+  value.adventureVersion = 1;
+  value.routes = [{junction: 42, exit: 82, safeSteps: 0, adventureSteps: 3}];
+  value.players[0].position = 42;
+  value.phase = "route";
+  value.routePending = {junction: 42, remaining: 1};
+  const pending = playTurn(value, 0, {type: "choose_route", route: "adventure"}, [], () => 1);
+  const wrong = playTurn(pending, 0, {type: "answer", answer: (pending.challenge.correctIndex + 1) % 3}, [], () => 1);
+  assert.equal(wrong.players[0].position, 43);
+  assert.equal(wrong.players[0].points, 0);
+  assert.equal(wrong.turn, 1);
+  assert.match(wrong.lastEvent, /good try.*continued on the main board/);
 });
 
 test("trail exits still resolve landing cards and dice cannot overshoot the finish", async () => {

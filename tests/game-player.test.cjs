@@ -702,11 +702,11 @@ test("wrong answers notify all observers once, and the winner gets a game-over d
   await tick();
   state = structuredClone(state);
   state.revision++;
-  state.state.lastAnswer = { number: 1, slot: 1, correct: false };
+  state.state.lastAnswer = { number: 1, slot: 1, correct: false, explanation: "Correct answer: Blue" };
   state.state.lastMove = { number: 1, slot: 1, position: 3, kind: "challenge" };
   state.state.players[1].position = 3;
   await app.window.poll();
-  assert.match(app.element("game-feedback-text").textContent, /Not quite, Pip/);
+  assert.equal(app.element("game-feedback-text").textContent, "Good try, Pip! Correct answer: Blue. Keep adventuring!");
   assert.equal(app.element("game-feedback").classList.contains("hidden"), false);
   assert.equal(app.element("game-celebration").classList.contains("hidden"), true);
   await app.window.poll();

@@ -234,7 +234,7 @@
         "Safe route: keep following the main board" : "Safe trail: 4 steps, +2 points at the exit";
       $("game-route-adventure").textContent = pending.safeSteps === 0 ?
         "Adventure shortcut: solve a puzzle to jump ahead to stone " + pending.exit :
-        "Adventure trail: solve a harder puzzle for a 2-step shortcut";
+        "Adventure trail: solve a puzzle for a 2-step shortcut";
       $("game-route-description").textContent = pending.safeSteps === 0 ?
         "The adventure stones run between rows and lead ahead on the main board. Your remaining dice movement carries onto the route." :
         "Both trails have their own stepping stones and rejoin the numbered board. Your remaining dice movement carries onto the trail.";

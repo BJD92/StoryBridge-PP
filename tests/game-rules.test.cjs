@@ -125,6 +125,9 @@ test("correct answers earn points and incorrect answers leave the player in plac
   const wrong = playTurn(pending, 0, { type: "answer", answer: 0 });
   assert.equal(wrong.players[0].points, 0);
   assert.equal(wrong.players[0].position, 3);
+  assert.equal(wrong.turn, 1);
+  assert.match(wrong.lastEvent, /good try/);
+  assert.match(wrong.lastAnswer.explanation, /Blue/);
 });
 
 test("points cards cannot make a balance negative and boosts cost six points", async () => {

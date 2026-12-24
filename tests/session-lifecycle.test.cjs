@@ -58,15 +58,16 @@ test("host sign-out requires confirmed cleanup and reports which stage failed", 
   await assert.rejects(window.StoryBridge.signOutHost(client), /sessions have closed, but sign-out failed/);
 });
 
-test("idle sign-out checks group activity and rechecks local activity before closing sessions", async () => {
+test("idle sign-out checks Story and Game activity and rechecks local activity before closing sessions", async () => {
   const window = {};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), { window });
   const calls = [];
-  let active = {data: true};
+  let active = {data: true}, gameActive = {data: false}, cleanup = {data: {story: 1, game: 0, draw: 0}};
   const client = {
     async rpc(name) {
       calls.push(name);
-      return name === "parent_has_active_group_story" ? active : {data: {story: 1, game: 0, draw: 0}};
+      return name === "parent_has_active_group_story" ? active :
+        name === "parent_has_active_group_game" ? gameActive : cleanup;
     },
     auth: {async signOut() { calls.push("sign-out"); return {}; }}
   };
@@ -86,9 +87,23 @@ test("idle sign-out checks group activity and rechecks local activity before clo
   assert.deepEqual(calls, ["parent_has_active_group_story"]);
   calls.length = 0;
   active = {data: false};
-  assert.equal(await window.StoryBridge.signOutHost(client, () => true), true);
-  assert.deepEqual(calls, ["parent_has_active_group_story", "host_end_active_sessions", "sign-out"]);
+  gameActive = {data: true};
+  assert.equal(await window.StoryBridge.signOutHost(client, () => true), false);
+  assert.deepEqual(calls, ["parent_has_active_group_story", "parent_has_active_group_game"]);
   calls.length = 0;
+  gameActive = {error: {message: "Offline"}};
+  await assert.rejects(window.StoryBridge.signOutHost(client, () => true), /verify player activity/i);
+  assert.deepEqual(calls, ["parent_has_active_group_story", "parent_has_active_group_game"]);
+  calls.length = 0;
+  gameActive = {data: false};
+  assert.equal(await window.StoryBridge.signOutHost(client, () => true), true);
+  assert.deepEqual(calls, ["parent_has_active_group_story", "parent_has_active_group_game", "host_end_inactive_sessions", "sign-out"]);
+  calls.length = 0;
+  cleanup = {data: false};
+  assert.equal(await window.StoryBridge.signOutHost(client, () => true), false);
+  assert.deepEqual(calls, ["parent_has_active_group_story", "parent_has_active_group_game", "host_end_inactive_sessions"]);
+  calls.length = 0;
+  cleanup = {data: {story: 1, game: 0, draw: 0}};
   assert.equal(await window.StoryBridge.signOutHost(client), true);
   assert.deepEqual(calls, ["host_end_active_sessions", "sign-out"]);
 });
@@ -1436,5 +1451,53 @@ test("authoritative Story and Game session lifecycles", {
       [active.token, connection, after.challenge.id, answer])).result.correct, true);
     await assert.rejects(() => one("select public.child_get_teamwork_clue($1,$2,0,$3)",
       [active.token, connection, oldChallenge]), /permission denied/);
+  });
+
+  await t.test("active games are protected from replacement and connected player activity defers idle sign-out", async () => {
+    const activeGame = await game(), connection = token(), replacement = token();
+    const upgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-preservation.sql"), "utf8");
+    await db.exec(upgrade);
+    await db.exec(upgrade);
+    await db.exec(fs.readFileSync(path.join(__dirname, "..", "supabase", "host-sign-out.sql"), "utf8"));
+    await identity("anon");
+    await one("select public.game_player_snapshot($1,$2)", [activeGame.tokens[0], connection]);
+    await assert.rejects(() => one("select public.parent_has_active_group_game()"), /permission denied/);
+    await assert.rejects(() => one("select public.host_end_inactive_sessions()"), /permission denied/);
+    await one("select public.game_player_activity($1,$2)", [activeGame.tokens[0], connection]);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.parent_has_active_group_game() as active")).active, true);
+    assert.equal((await one("select public.parent_has_active_group_story() as active")).active, false);
+    assert.equal((await one("select public.host_end_inactive_sessions() as result")).result, false);
+    assert.equal((await one("select ended from public.game_sessions where id=$1", [activeGame.id])).ended, false);
+    const players = [0,1].map(slot => ({name: `New ${slot}`, token_index: slot, token_hash: hash(token())}));
+    const create = () => one(`select public.game_create_token_configured(100,$1::jsonb,
+      array[3,4,5,6,7,8],array[9,10,11,12,13,14],$2,'children','medium') as id`,
+      [JSON.stringify(players), crypto.randomUUID()]);
+    await assert.rejects(create, /Save or end the current game/);
+    const legacyPlayers = players.map(({name, token_hash}) => ({name, token_hash}));
+    await assert.rejects(() => one("select public.game_create(20,$1::jsonb,array[3,6])",
+      [JSON.stringify(legacyPlayers)]), /Save or end the current game/);
+    await identity("authenticated", other);
+    assert.equal((await one("select public.parent_has_active_group_game() as active")).active, false);
+    await identity("authenticated", owner);
+    await one("select public.game_release_player_connection($1,0)", [activeGame.id]);
+    assert.equal((await one("select public.parent_has_active_group_game() as active")).active, false);
+    await identity("anon");
+    await one("select public.game_player_snapshot($1,$2)", [activeGame.tokens[0], replacement]);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.parent_has_active_group_game() as active")).active, false);
+    await identity("anon");
+    await one("select public.game_player_activity($1,$2)", [activeGame.tokens[0], replacement]);
+    await identity("authenticated", owner);
+    assert.equal((await one("select public.parent_has_active_group_game() as active")).active, true);
+    await one("select public.game_save_close($1,null)", [activeGame.id]);
+    assert.equal((await one("select public.parent_has_active_group_game() as active")).active, false);
+    const newGameId = (await create()).id;
+    assert.ok(newGameId);
+    const cleanup = (await one("select public.host_end_inactive_sessions() as result")).result;
+    assert.ok(cleanup.game >= 1);
+    assert.equal((await one("select ended from public.game_sessions where id=$1", [newGameId])).ended, true);
+    await db.exec("reset role");
+    assert.ok((await one("select saved_until from public.game_sessions where id=$1", [activeGame.id])).saved_until);
   });
 });

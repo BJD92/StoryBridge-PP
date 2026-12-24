@@ -623,10 +623,18 @@
         throw new Error("Couldn't verify player activity. Sign-out has not completed.");
       }
       if (activeStory.data || !idleCheck()) return false;
+      var activeGame = await client.rpc("parent_has_active_group_game");
+      if (activeGame.error) throw new Error("Couldn't verify player activity. Sign-out has not completed. " +
+        friendlyError(activeGame.error.message));
+      if (typeof activeGame.data !== "boolean") {
+        throw new Error("Couldn't verify player activity. Sign-out has not completed.");
+      }
+      if (activeGame.data || !idleCheck()) return false;
     }
-    var cleanup = await client.rpc("host_end_active_sessions");
+    var cleanup = await client.rpc(idleCheck ? "host_end_inactive_sessions" : "host_end_active_sessions");
     if (cleanup.error) throw new Error("Couldn't close all active sessions. Sign-out has not completed. " +
       friendlyError(cleanup.error.message));
+    if (idleCheck && cleanup.data === false) return false;
     if (!cleanup.data || !["story", "game", "draw"].every(function (mode) {
       return Number.isSafeInteger(cleanup.data[mode]) && cleanup.data[mode] >= 0;
     })) throw new Error("The server did not confirm session cleanup. Sign-out has not completed; try again.");

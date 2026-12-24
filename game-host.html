@@ -15,12 +15,12 @@
   <script src="js/config.js?v=chat-preview2"></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
-  <script src="js/common.js?v=character-count1" defer></script>
+  <script src="js/common.js?v=game-preserve1" defer></script>
   <script src="js/game-board.js?v=grouped-players1" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
-  <script src="js/personal-chat.js?v=story-artref1" defer></script>
+  <script src="js/personal-chat.js?v=game-review1" defer></script>
   <script src="js/invitation-share.js?v=1" defer></script>
-  <script src="js/game-host.js?v=board-poll1" defer></script>
+  <script src="js/game-host.js?v=game-preserve1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar game-host-header">
@@ -33,7 +33,7 @@
     </div>
     <div class="top-actions">
       <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
-      <a class="button button-outline" href="how-to-play.html?from=game-studio&amp;mode=game&amp;v=story-limit1" data-reference-title="How to Play: Game Master">How to play</a>
+      <a class="button button-outline" href="how-to-play.html?from=game-studio&amp;mode=game&amp;v=game-preserve1" data-reference-title="How to Play: Game Master">How to play</a>
       <button class="button button-outline" id="game-reset-fields" type="button" aria-label="Clear game text fields" title="Clear the game concept and player names">Reset</button>
       <button class="button button-outline" id="game-return-modes" type="button" aria-label="Return to mode selection">Mode selection</button>
       <a class="button button-outline" href="language-device-help.html?from=game-studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
@@ -99,10 +99,19 @@
         <div class="field"><label class="field-label" for="game-concept">What's the adventure about? <small>Up to 4,000 characters</small></label>
           <textarea id="game-concept" rows="3" maxlength="4000" aria-describedby="game-concept-count" required placeholder="A moonlit forest where a dragon has lost a glowing stone"></textarea>
           <p class="character-count" id="game-concept-count">0 / 4,000 characters</p>
-          <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Preparation may retry text generation once and requests up to two images: a map and a stone. It may incur charges, including if it fails. Up to six preparations or map regenerations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-24.2&amp;from=game-studio" data-reference-title="Terms and Privacy">Terms &amp; Privacy</a></p></div>
+          <p class="tiny-note">Avoid private details in the idea; it is sent to OpenAI. Preparation includes an AI quality review, may retry text generation once and requests up to two images: a map and a stone. These requests add time and may incur charges, including if preparation fails. Up to six preparations or map regenerations can be attempted per fixed one-hour window. <a href="terms.html?v=2026-12-24.3&amp;from=game-studio" data-reference-title="Terms and Privacy">Terms &amp; Privacy</a></p></div>
         <p class="tiny-note" id="game-copyright-disclaimer"><strong>Copyright Disclaimer:</strong> Use original characters and unbranded scenes; famous characters, logos, copied artwork and named-artist imitation may be blocked. AI safety checks and generated content can make mistakes and do not guarantee legal clearance.</p>
         <h2 class="setup-step-heading">4. Choose your board</h2>
         <p class="setup-step-note">Choose the length and how many special stones appear on the board.</p>
+        <div class="field-grid">
+          <div class="field"><label class="field-label" for="game-duration-target">Target play time (minutes)</label>
+            <input id="game-duration-target" type="text" inputmode="numeric" value="30"></div>
+          <div class="field"><label class="field-label" for="game-turn-seconds">Estimated seconds per player turn</label>
+            <input id="game-turn-seconds" type="text" inputmode="numeric" value="60"></div>
+        </div>
+        <p class="tiny-note">Planning assumption, not a time limit. The estimate assumes each player advances 3.5 stones per turn; actual results vary with rolls, shortcuts, cards, challenges and discussion. Preparation time is not included.</p>
+        <p class="setup-step-note" id="game-duration-suggestion" aria-live="polite"></p>
+        <button class="button button-outline" id="game-duration-apply" type="button">Use suggested board</button>
         <div class="field"><label class="field-label" for="game-size">Stepping stones</label>
           <select id="game-size"><option selected>100</option><option>150</option><option>200</option></select>
           <p class="tiny-note" id="game-board-recommendation"></p></div>
@@ -113,7 +122,7 @@
           <p class="tiny-note" id="game-special-recommendation"></p>
           <button class="button button-outline" id="game-use-suggested" type="button">Use suggested counts</button></div>
         <h2 class="setup-step-heading">5. Create your game</h2>
-        <p class="setup-step-note">Start the game when it is ready, then share each player's private code. Creating a new game ends your active games, even if preparation fails. Saved and closed adventures are kept.</p>
+        <p class="setup-step-note">Start the game when it is ready, then share each player's private code. Save or end your current game before creating another. An unstarted game must be ended.</p>
         <button class="button button-primary" id="game-create" type="submit" disabled>Create and prepare game</button>
       </form>
     </details>
@@ -135,6 +144,11 @@
           <p class="stage-detail" id="game-management-status"></p>
           <p id="game-management-settings" class="tiny-note"></p>
         </section>
+        <details class="share-card hidden" id="game-card-preview">
+          <summary>Private card preview</summary>
+          <p class="tiny-note">Contains answers and surprises. Review these privately before sharing your screen. AI checks can miss mistakes. To discard unsuitable cards, end the unstarted game and create another; new preparation may incur charges.</p>
+          <ol id="game-card-preview-list"></ol>
+        </details>
         <section class="player-readiness" aria-labelledby="game-checkin-title">
           <div class="player-readiness-heading"><strong id="game-checkin-title">Player check-in</strong><span id="game-checkin-summary"></span></div>
           <div class="player-readiness-list" id="game-checkin-list"></div>

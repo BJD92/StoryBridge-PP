@@ -24,6 +24,7 @@ async function setup(options = {}) {
   let moderationCount = 0;
   let imageCount = 0;
   let textCount = 0;
+  let reviewCount = 0;
   const handler = createGenerationHandler({
     url: "https://example.test", anonKey: "public", serviceKey: "private",
     openAIKey: "test-key",
@@ -45,6 +46,11 @@ async function setup(options = {}) {
       }
       if (url.endsWith("/chat/completions")) {
         if (options.textRejected) return Response.json({}, { status: 400 });
+        if (JSON.parse(request.body).response_format.json_schema.name === "game_quality_review") {
+          const review = options.reviews ? options.reviews[Math.min(reviewCount, options.reviews.length - 1)] : {passed: true};
+          reviewCount++;
+          return Response.json({ choices: [{ message: { content: JSON.stringify(review) } }] });
+        }
         const answer = options.contents ? options.contents[Math.min(textCount, options.contents.length - 1)] :
           (options.content || content());
         textCount++;
@@ -118,6 +124,27 @@ test("game preparation creates themed cards and a map only after safety checks",
   assert.match(textRequest.messages[1].content, /story event descriptions/);
 });
 
+test("game quality review checks the idea and cards, retries a rejected draft and stops on repeated failure", async () => {
+  const retried = await setup({reviews: [{passed: false}, {passed: true}]});
+  assert.equal((await retried.call()).status, 200);
+  const textCalls = retried.calls.filter(call => call.url.endsWith("/chat/completions"));
+  assert.equal(textCalls.length, 4);
+  const review = JSON.parse(textCalls[1].request.body);
+  assert.match(review.messages[1].content, /A dragon in a forest/);
+  assert.match(review.messages[1].content, /At gate 1/);
+  assert.doesNotMatch(review.messages[1].content, /PRIVATE_PLAYER_NAME/);
+  assert.equal(retried.calls.filter(call => call.url.endsWith("/images/generations")).length, 2);
+
+  for (const reviews of [[{passed: false}], [{}]]) {
+    const failed = await setup({reviews});
+    const response = await failed.call();
+    assert.equal(response.status, 502);
+    assert.match((await response.json()).error, /quality check/i);
+    assert.equal(failed.calls.some(call => call.url.endsWith("/images/generations")), false);
+    assert.ok(failed.calls.some(call => call.url.endsWith("/game_release_generation")));
+  }
+});
+
 test("all supported boards get spaced trails and crowded boards fail before AI requests", async () => {
   for (const boardSize of [20,30,40,50,100,150,200]) {
     const {calls,call} = await setup({boardSize});
@@ -166,7 +193,10 @@ test("invalid AI response shapes are retried before any images are generated", a
   invalid.effects[0] = { text: "A breeze helps you." };
   const { calls, call } = await setup({ contents: [invalid, content()] });
   assert.equal((await call()).status, 200);
-  assert.equal(calls.filter(item => item.url.endsWith("/chat/completions")).length, 2);
+  const chats = calls.filter(item => item.url.endsWith("/chat/completions"));
+  const reviews = chats.filter(item => JSON.parse(item.request.body).response_format.json_schema.name === "game_quality_review");
+  assert.equal(reviews.length, 1);
+  assert.equal(chats.length - reviews.length, 2);
   assert.equal(calls.filter(item => item.url.endsWith("/images/generations")).length, 2);
   assert.ok(calls.findIndex(item => item.url.endsWith("/images/generations")) >
     calls.findLastIndex(item => item.url.endsWith("/chat/completions")));

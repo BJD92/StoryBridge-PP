@@ -201,6 +201,9 @@ test("Game Mode private links and one-use codes", { skip: !pgliteDir && "Set PGL
             return new Response(null, { status: 204 });
           }
           if (url.endsWith("/moderations")) return Response.json({ results: [{ flagged: false }] });
+          if (url.endsWith("/chat/completions") && args.response_format.json_schema.name === "game_quality_review") {
+            return Response.json({ choices: [{ message: { content: JSON.stringify({ passed: true }) } }] });
+          }
           if (url.endsWith("/chat/completions")) return Response.json({ choices: [{ message: { content: JSON.stringify({
             theme: { ...theme, landscape: "A woodland map", stoneDetail: "A glowing leaf-shaped stone",
               characters: characters.map((name, index) => ({ name, description: `Woodland creature ${index + 1}` })) },

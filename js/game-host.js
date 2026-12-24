@@ -20,6 +20,7 @@
   var lastIdleCheck = 0;
   var openVersion = 0;
   var boardStateKey = null;
+  var cardPreviewKey = "";
   var hostSelected = false;
   var hostPlayerCode = "";
   var playerValues = [{ name: "", tokenIndex: 0 }, { name: "", tokenIndex: 1 }];
@@ -242,12 +243,41 @@
 
   function message(text) { $("host-game-message").textContent = text; }
   function tokenKey(id) { return "storybridge.game-tokens." + id; }
+  function gamePacingRecommendation() {
+    var targetValue = $("game-duration-target").value.trim();
+    var secondsValue = $("game-turn-seconds").value.trim();
+    var target = Number(targetValue);
+    var seconds = Number(secondsValue);
+    var players = Number($("game-player-count").value);
+    if (!targetValue || !Number.isInteger(target) || target < 1 || target > 240) {
+      throw new Error("Choose a whole-number target from 1 to 240 minutes.");
+    }
+    if (!secondsValue || !Number.isInteger(seconds) || seconds < 15 || seconds > 300 || seconds % 5 !== 0) {
+      throw new Error("Choose 15 to 300 seconds per turn in 5-second steps.");
+    }
+    if (!Number.isInteger(players) || players < 2 || players > 10) throw new Error("Choose 2–10 players.");
+    var sizes = [100, 150, 200];
+    function estimate(size) { return size / 3.5 * players * seconds / 60; }
+    var best = sizes.reduce(function (closest, size) {
+      return Math.abs(estimate(size) - target) < Math.abs(estimate(closest) - target) ? size : closest;
+    }, sizes[0]);
+    return { size: best, minutes: Math.round(estimate(best)), belowMinimum: target < estimate(100),
+      aboveMaximum: target > estimate(200), target: target };
+  }
   function updateBoardRecommendation() {
     var size = Number($("game-size").value);
     var suggested = Math.round(size / 10);
-    $("game-board-recommendation").textContent = Number($("game-player-count").value) >= 5 ?
-      "For 5–10 players we suggest 150 stones. Choose 200 for a longer game." :
-      "For 2–4 players we suggest 100 stones. You can choose a longer game.";
+    try {
+      var recommendation = gamePacingRecommendation();
+      $("game-duration-suggestion").textContent = "Closest to your " + recommendation.target + "-minute target: " +
+        recommendation.size + " stones, approximately " + recommendation.minutes + " minutes." +
+        (recommendation.belowMinimum ? " The shortest available board exceeds this target under these assumptions." :
+          recommendation.aboveMaximum ? " The longest available board falls short under these assumptions." : "");
+      $("game-board-recommendation").textContent = "Choose 100, 150 or 200 stones; the suggested board is optional.";
+    } catch (error) {
+      $("game-duration-suggestion").textContent = error.message;
+      $("game-board-recommendation").textContent = "Choose 100, 150 or 200 stones.";
+    }
     $("game-special-recommendation").textContent = "Suggested for this board: " + suggested +
       " card stones and " + suggested + " challenge stones. Choose at least 6 of each.";
     $("game-card-count").max = String(size - 7);
@@ -402,7 +432,7 @@
     $("game-create").disabled = value || Boolean(window.localStorage.getItem(draftKey));
     $("game-reset-fields").disabled = value;
     $("game-return-modes").disabled = value;
-    ["game-regenerate", "game-regenerate-map", "game-start", "game-play-as-host", "game-skip", "game-end", "game-recover", "game-discard-draft", "game-use-suggested"].forEach(function (id) {
+    ["game-regenerate", "game-regenerate-map", "game-start", "game-play-as-host", "game-skip", "game-end", "game-recover", "game-discard-draft", "game-use-suggested", "game-duration-apply"].forEach(function (id) {
       $(id).disabled = value;
     });
     document.querySelectorAll(".game-new-code").forEach(function (button) {
@@ -610,6 +640,39 @@
     }
   }
 
+  function renderCardPreview() {
+    var cards = current && current.cards;
+    var visible = Array.isArray(cards) && cards.length > 0;
+    $("game-card-preview").classList.toggle("hidden", !visible);
+    if (!visible) { cardPreviewKey = ""; $("game-card-preview-list").replaceChildren(); return; }
+    var key = current.id + ":" + JSON.stringify(cards);
+    if (key === cardPreviewKey) return;
+    var items = cards.map(function (card) {
+      var item = document.createElement("li");
+      var text = document.createElement("p");
+      text.textContent = card && typeof card.text === "string" ? card.text : "Card text is unavailable.";
+      item.appendChild(text);
+      if (card && card.type === "challenge") {
+        var answer = document.createElement("p");
+        if (Array.isArray(card.answers) && card.interaction && Array.isArray(card.interaction.solution) && card.interaction.solution.length > 0 &&
+            card.interaction.solution.every(function (index) {
+              return Number.isInteger(index) && typeof card.answers[index] === "string";
+            })) {
+          answer.textContent = "Answer: " + card.interaction.solution.map(function (index) { return card.answers[index]; }).join(", ");
+        } else if (Array.isArray(card.answers) && Number.isInteger(card.correctIndex) &&
+            typeof card.answers[card.correctIndex] === "string") {
+          answer.textContent = "Answer: " + card.answers[card.correctIndex];
+        } else {
+          answer.textContent = "The answer could not be displayed; review this card before playing.";
+        }
+        item.appendChild(answer);
+      }
+      return item;
+    });
+    $("game-card-preview-list").replaceChildren.apply($("game-card-preview-list"), items);
+    cardPreviewKey = key;
+  }
+
   async function renderGame() {
     if (!current || !current.state || !Array.isArray(current.state.players)) throw new Error("The saved game is invalid.");
     var state = current.state;
@@ -641,6 +704,7 @@
       "Audience: " + (state.audience === "adult" ? "Adults" : "Children") + " · Challenge difficulty: " +
         state.difficulty + ". These settings are fixed for this game." :
       "This older game has no saved audience or difficulty. Choose them above before preparing it.";
+    renderCardPreview();
     $("game-host-players").replaceChildren();
     state.players.forEach(function (player, index) {
       var item = document.createElement("li");
@@ -847,7 +911,6 @@
   $("game-create-form").addEventListener("submit", async function (event) {
     event.preventDefault();
     if (busy) return;
-    var cleanupWarning = false;
     try {
       var concept = $("game-concept").value.trim();
       var size = Number($("game-size").value);
@@ -858,9 +921,8 @@
       var stones = specialStones(size, Number($("game-card-count").value), Number($("game-challenge-count").value));
       if (readDraft()) throw new Error("Recover or discard the previous creation first.");
       var players = getPlayers();
+      if (listedGameIds.length) throw new Error("Save or end the current game before creating another. An unstarted game must be ended.");
       setBusy(true);
-      if (!await confirmGame("Create a new game?", "Creating a game ends your active games for everyone and removes their maps, cards and player credentials, even if preparation fails. Saved and closed adventures are kept.", "Create game")) return;
-      var previousGames = listedGameIds.slice();
       var draft = { id: window.StoryBridge.makeUuid(), players: players };
       window.localStorage.setItem(draftKey, JSON.stringify(draft));
       var people = await Promise.all(draft.players.map(async function (player) {
@@ -876,24 +938,18 @@
         window.localStorage.removeItem(draftKey);
         throw new Error("The Game Master fixed-token database upgrade is not installed yet.");
       }
+      if (result.error && /Save or end the current game before creating another/i.test(result.error.message || "")) {
+        window.localStorage.removeItem(draftKey);
+        throw new Error(result.error.message);
+      }
       if (result.error || result.data !== draft.id) {
         $("game-recovery").classList.remove("hidden");
         throw new Error("Game creation could not be confirmed. Retry recovery before creating another game.");
       }
-      previousGames.forEach(function (id) {
-        if (id === draft.id) return;
-        try { window.localStorage.removeItem(tokenKey(id)); }
-        catch (error) {
-          console.error("Could not clear previous game links", error);
-          cleanupWarning = true;
-        }
-      });
       await recoverDraft();
       await prepare();
-      if (cleanupWarning) message("Your game is ready. Some previous links could not be cleared from this browser.");
     } catch (error) {
       showError(error);
-      if (cleanupWarning) message($("host-game-message").textContent + " Some previous links could not be cleared from this browser.");
     }
     finally { setBusy(false); }
   });
@@ -1198,6 +1254,14 @@
   $("game-audience").addEventListener("change", renderPlayerFields);
   $("game-player-count").addEventListener("change", function () { renderPlayerFields(); updateBoardRecommendation(); });
   $("game-size").addEventListener("change", updateBoardRecommendation);
+  $("game-duration-target").addEventListener("input", updateBoardRecommendation);
+  $("game-turn-seconds").addEventListener("input", updateBoardRecommendation);
+  $("game-duration-apply").addEventListener("click", function () {
+    try {
+      $("game-size").value = String(gamePacingRecommendation().size);
+      updateBoardRecommendation();
+    } catch (error) { updateBoardRecommendation(); }
+  });
   $("game-use-suggested").addEventListener("click", function () {
     var suggested = Math.round(Number($("game-size").value) / 10);
     $("game-card-count").value = String(suggested);

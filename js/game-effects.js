@@ -300,15 +300,16 @@
           if (previous && state.phase !== "finished") {
             if (answer && answer.number > previous.answerNumber && state.players[answer.slot]) {
               if (answer.correct) celebrate("Great answer, " + state.players[answer.slot].name + "! +2 points", "correct");
-              else incorrect("Not quite, " + state.players[answer.slot].name + ". " +
-                (answer.explanation || "Try the next challenge!"));
+              else incorrect("Good try, " + state.players[answer.slot].name + "! " +
+                (answer.explanation ? answer.explanation + (/[.!?]$/.test(answer.explanation) ? " " : ". ") : "") +
+                "Keep adventuring!");
             } else if (!answer && previous.phase === "challenge" && ["roll", "offer"].indexOf(state.phase) !== -1 &&
                 move && move.kind === "challenge" && moveNumber === previous.moveNumber &&
                 state.players[previous.turn].points === previous.points[previous.turn] + 2) {
               celebrate("Great answer, " + state.players[previous.turn].name + "! +2 points", "correct");
             } else if (!answer && previous.phase === "challenge" && ["roll", "offer"].indexOf(state.phase) !== -1 &&
                 move && move.kind === "challenge" && moveNumber === previous.moveNumber) {
-              incorrect("Not quite, " + state.players[previous.turn].name + ". Try the next challenge!");
+              incorrect("Good try, " + state.players[previous.turn].name + "! Keep adventuring!");
             }
           }
           if (state.phase === "roll" && (!previous || previous.turn !== state.turn)) {

@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var TERMS_VERSION = "2026-12-24.2";
+  var TERMS_VERSION = "2026-12-24.3";
   var stageSignature = "";
   var renderedStageSteps = null;
   var stageChimeOn = true;

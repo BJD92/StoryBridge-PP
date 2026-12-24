@@ -12,6 +12,72 @@ function extract(start, end) {
   return source.slice(first, last);
 }
 
+test("the duration planner suggests an existing board without changing manual settings", () => {
+  const fields = {
+    "game-duration-target": {value: "30"}, "game-turn-seconds": {value: "60"},
+    "game-player-count": {value: "2"}, "game-size": {value: "100"},
+    "game-duration-suggestion": {}, "game-board-recommendation": {},
+    "game-special-recommendation": {}, "game-card-count": {value: "12"},
+    "game-challenge-count": {value: "9"},
+  };
+  const context = {$: id => fields[id]};
+  vm.runInNewContext(extract("  function gamePacingRecommendation()", "  function specialStones("), context);
+  context.updateBoardRecommendation();
+  assert.equal(context.gamePacingRecommendation().size, 100);
+  assert.equal(context.gamePacingRecommendation().minutes, 57);
+  assert.match(fields["game-duration-suggestion"].textContent, /shortest available board/);
+  fields["game-duration-target"].value = "86";
+  context.updateBoardRecommendation();
+  assert.equal(context.gamePacingRecommendation().size, 150);
+  assert.equal(fields["game-size"].value, "100");
+  assert.equal(fields["game-card-count"].value, "12");
+  assert.equal(fields["game-challenge-count"].value, "9");
+  fields["game-duration-target"].value = "240";
+  context.updateBoardRecommendation();
+  assert.equal(context.gamePacingRecommendation().size, 200);
+  assert.match(fields["game-duration-suggestion"].textContent, /longest available board/);
+  fields["game-player-count"].value = "10";
+  assert.equal(context.gamePacingRecommendation().size, 100);
+  fields["game-turn-seconds"].value = "31";
+  context.updateBoardRecommendation();
+  assert.match(fields["game-duration-suggestion"].textContent, /5-second steps/);
+  fields["game-turn-seconds"].value = "";
+  assert.throws(() => context.gamePacingRecommendation(), /seconds per turn/);
+  fields["game-duration-target"].value = "0";
+  assert.throws(() => context.gamePacingRecommendation(), /target/);
+});
+
+test("the private card preview shows checked answers and sequences as text", () => {
+  const nodes = new Map();
+  function node(id) {
+    if (!nodes.has(id)) nodes.set(id, {hidden: false, children: [],
+      classList: {toggle(_name, hidden) { node(id).hidden = hidden; }},
+      replaceChildren(...children) { this.children = children; }});
+    return nodes.get(id);
+  }
+  const element = () => ({textContent: "", children: [], appendChild(child) { this.children.push(child); }});
+  const context = {
+    $: node, document: {createElement: element}, cardPreviewKey: "",
+    current: {id: "game", cards: [
+      {type: "challenge", text: "<b>Question</b>", answers: ["A", "B"], correctIndex: 1},
+      {type: "challenge", text: "Remember", answers: ["Sun", "Moon"], interaction: {solution: [1, 0, 1]}},
+      {type: "move", text: "Move forward"}
+    ]}
+  };
+  vm.runInNewContext(extract("  function renderCardPreview()", "  async function renderGame()"), context);
+  context.renderCardPreview();
+  assert.equal(node("game-card-preview").hidden, false);
+  const items = node("game-card-preview-list").children;
+  assert.equal(items[0].children[0].textContent, "<b>Question</b>");
+  assert.equal(items[0].children[1].textContent, "Answer: B");
+  assert.equal(items[1].children[1].textContent, "Answer: Moon, Sun, Moon");
+  assert.equal(items[2].children.length, 1);
+  context.current.cards = null;
+  context.renderCardPreview();
+  assert.equal(node("game-card-preview").hidden, true);
+  assert.equal(node("game-card-preview-list").children.length, 0);
+});
+
 test("the host winner dialog waits for the card and opens only once for the current finished game", () => {
   const fields = { "game-notice": { open: true }, "game-over-text": {},
     "game-over": { opens: 0, showModal() { this.opens++; } } };
@@ -392,7 +458,7 @@ test("the live board is shown only when a game has a prepared board", async () =
     document: { createElement: () => ({}) },
     window: { StoryBridgeBoard: { validTheme: () => true, validCharacters: () => true, playerLabel: p => p.name } },
     playback: { update() { assert.equal(element("host-board-viewport").classList.contains("hidden"), false); drawn++; } },
-    renderCharacterSelection() {}, updateButtons() {}, showMap: async () => {},
+    renderCharacterSelection() {}, renderCardPreview() {}, updateButtons() {}, showMap: async () => {},
   };
   vm.runInNewContext(extract("  async function renderGame()", "  function renderInvitations()") +
     "\nthis.renderGame = renderGame;", context);
@@ -683,10 +749,11 @@ test("finishing a game clears retained codes and prevents late code requests fro
   assert.match(container.textContent, /finished/);
 });
 
-test("cancelling game replacement leaves the existing game untouched", async () => {
+test("creating another game requires saving or ending the active game", async () => {
   let handler;
   let rpcCalled = false;
   let saved = false;
+  let errorMessage = "";
   const fields = {
     "game-create-form": { addEventListener(_name, listener) { handler = listener; } },
     "game-concept": { value: "A forest" },
@@ -698,15 +765,15 @@ test("cancelling game replacement leaves the existing game untouched", async () 
   const context = {
     $: id => fields[id], busy: false, listedGameIds: ["existing"],
     readDraft: () => null, getPlayers: () => [{}, {}], specialStones: () => ({ cards: [], challenges: [] }), setBusy() {},
-    confirmGame: async () => false,
     window: { localStorage: { setItem() { saved = true; } } },
     client: { rpc() { rpcCalled = true; } },
-    showError(error) { throw error; },
+    showError(error) { errorMessage = error.message; },
   };
   vm.runInNewContext(extract('  $("game-create-form").addEventListener', '  $("game-regenerate").addEventListener'), context);
   await handler({ preventDefault() {} });
   assert.equal(rpcCalled, false);
   assert.equal(saved, false);
+  assert.match(errorMessage, /Save or end the current game/);
 });
 
 test("starting a game creates all initial codes and reports individual failures", async () => {

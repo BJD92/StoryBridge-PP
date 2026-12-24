@@ -151,6 +151,50 @@ test("a turn fills every matching area, excludes completed colours and ends coll
   assert.equal(state.players.reduce((sum,p)=>sum+p.filled,0),60);
   assert.throws(()=>playTurn(state,state.turn,{type:"roll"},()=>0),/complete/);
 });
+test("turn limits rotate players while leaving unfinished colours available",async()=>{
+  const {playTurn}=await rules;
+  let state=game();
+  state.areasPerTurn=1;
+  state=playTurn(state,2,{type:"roll"},()=>0);
+  assert.match(state.lastEvent,/up to 1 area/);
+  state=playTurn(state,2,{type:"fill",region:1},()=>0);
+  assert.equal(state.turn,0); assert.equal(state.phase,"roll");
+  assert.equal(state.regions[30].filledBy,null);
+  state=playTurn(state,0,{type:"roll"},length=>length-1);
+  assert.equal(state.rolled,1);
+  state=playTurn(state,0,{type:"fill",region:31},()=>0);
+  assert.equal(state.turn,1);
+  assert.throws(()=>playTurn({...state,areasPerTurn:11},1,{type:"roll"},()=>0),/turn settings/);
+});
+test("changing a turn limit takes effect on the next fill and respects picture completion",async()=>{
+  const {playTurn}=await rules;
+  let state=game();
+  state.areasPerTurn=3;
+  state=playTurn(state,2,{type:"roll"},()=>0);
+  state=playTurn(state,2,{type:"fill",region:1},()=>0);
+  assert.equal(state.turn,2);
+  state.areasPerTurn=1;
+  state=playTurn(state,2,{type:"fill",region:31},()=>0);
+  assert.equal(state.turn,0);
+  state.regions.forEach(region=>{region.filledBy=0;});
+  state.regions[1].filledBy=null;
+  state.phase="colour"; state.rolled=2; state.turnFillCount=0;
+  state=playTurn(state,0,{type:"fill",region:2},()=>0);
+  assert.equal(state.phase,"finished"); assert.equal(state.rolled,null);
+});
+test("one area per turn lets ten players participate in a four-colour picture",async()=>{
+  const {playTurn}=await rules;
+  let state={phase:"roll",turn:0,turnOrder:Array.from({length:10},(_,i)=>i),areasPerTurn:1,
+    players:Array.from({length:10},(_,i)=>({name:`P${i+1}`,filled:0})),
+    regions:Array.from({length:12},(_,i)=>({id:i+1,colour:Math.floor(i/3)+1,filledBy:null}))};
+  for(let i=0;i<10;i++){
+    const slot=state.turn;
+    state=playTurn(state,slot,{type:"roll"},()=>0);
+    const region=state.regions.find(item=>item.filledBy===null&&item.colour===state.rolled);
+    state=playTurn(state,slot,{type:"fill",region:region.id},()=>0);
+  }
+  assert.equal(state.players.filter(player=>player.filled>0).length,10);
+});
 test("palettes require different valid colours and permit all thirty",async()=>{
   const {validatePalette}=await rules;
   const palette=Array.from({length:30},(_,i)=>`#${(i*70000).toString(16).padStart(6,"0")}`);
@@ -672,12 +716,43 @@ test("opening a drawing collapses settings once, and closing it restores setup",
   assert.equal($("draw-mood").value,"calm");
   $("draw-settings").open=true;await context.open("drawing");assert.equal($("draw-settings").open,true);
   assert.equal(($("draw-concept").value.match(/Main subject:/g)||[]).length,1);
-  for(const action of ["end"]) {
+  for(const action of ["save","end"]) {
     $("draw-settings").open=false;await context.manage(action,"drawing");
     assert.equal(context.current,null);assert.equal($("draw-settings").open,true);
     await context.open("drawing");
   }
   assert.deepEqual(calls.filter(([name])=>name==="draw_host_action").map(([,args])=>args.p_action),["end"]);
+  assert.equal(calls.filter(([name])=>name==="draw_save_close").length,1);
+});
+
+test("creating a drawing is blocked even if the existing drawing is not open",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
+  let submit,pending,error,prevented=false;
+  const form={addEventListener(_name,fn){submit=fn;}};
+  const context={$:id=>id==="draw-create-form"?form:null,current:null,user:{id:"host"},client:{},draftKey:"draft",
+    window:{localStorage:{getItem:()=>null},StoryBridge:{activeModeSessions:async()=>[{id:"active"}]}},
+    run(fn){pending=fn().catch(value=>{error=value;});}};
+  vm.runInNewContext(source.slice(source.indexOf('  $("draw-create-form").addEventListener'),
+    source.indexOf('  $("draw-recover").addEventListener')),context);
+  submit({preventDefault(){prevented=true;}}); await pending;
+  assert.equal(prevented,true);
+  assert.match(error.message,/Save or end your current drawing/);
+});
+
+test("the host can update an active drawing's turn limit and restore All",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
+  let handler,pending;
+  const select={value:"3",addEventListener(_name,fn){handler=fn;}},calls=[];
+  const context={$:()=>select,busy:false,loading:false,current:{id:"drawing",state:{areasPerTurn:null}},
+    run(fn){pending=fn();},rpc:async(name,args)=>calls.push([name,args]),open:async()=>{},message(){}};
+  vm.runInNewContext(source.slice(source.indexOf('  $("draw-turn-limit").addEventListener'),
+    source.indexOf('  $("draw-overview").addEventListener')),context);
+  handler.call(select); await pending;
+  assert.equal(calls[0][0],"draw_set_turn_limit"); assert.equal(calls[0][1].p_limit,3);
+  select.value="all"; handler.call(select); await pending;
+  assert.equal(calls[1][1].p_limit,null);
+  context.loading=true; select.value="2"; handler.call(select);
+  assert.equal(select.value,"all"); assert.equal(calls.length,2);
 });
 
 test("Draw countdown updates controls without repainting the picture, including after returning to the tab",async()=>{

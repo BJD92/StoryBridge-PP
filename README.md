@@ -371,17 +371,18 @@ connection security, not backend availability, server-side authentication or app
 
 Host sign-out, including the automatic 15-minute inactivity sign-out, closes all unsaved
 Story Master, Game Master and Draw Master sessions owned by that account. Saved Game
-Master games and legacy saved drawings are preserved. Cleanup runs atomically on the
+Master games and saved drawings are preserved. Cleanup runs atomically on the
 server before Supabase sign-out; a cleanup failure is shown and does not clear the login.
-Automatic sign-out is delayed while a started Story Master group or Game Master game has a connected player
+Automatic sign-out is delayed while a started Story Master group, Game Master game or Draw Master drawing has a connected player
 who has interacted recently, and is not completed if that activity cannot be verified. The server checks
 again while locking player connections before closing sessions, so activity committed before cleanup is protected.
 Player connections and unused codes close with the sessions. Game assets are removed
 by the existing end operation; Story and Draw retention cleanup remains scheduled.
 Apply [`supabase/host-sign-out.sql`](supabase/host-sign-out.sql) to the same project
-after the existing session, Game and Draw upgrades, **before** publishing the updated
+after the existing session, Game and Draw upgrades, followed by
+[`supabase/draw-preservation-upgrade.sql`](supabase/draw-preservation-upgrade.sql), **before** publishing the updated
 three studio pages and `js/common.js`, `js/host.js`, `js/game-host.js`, `js/draw-host.js`.
-No Edge Function deployment is needed. There is no fallback to sign-out without cleanup.
+The Draw preservation update also requires deployment of `draw-ai`. There is no fallback to sign-out without cleanup.
 
 **Where Stories Connect.** StoryBridge Studio is a collaborative adventure website with a private Host portal and separate Player pages. Responsive layouts adapt to laptop, tablet, and phone viewports. The Studio requires Supabase Auth; players join through individual private codes or links and cannot access the studio without an account. Database row-level security protects sessions, and private-link RPC functions only expose the story fields required by each session.
 
@@ -539,12 +540,14 @@ Players use the same Roll the dice button as Game Master. They do not see the pa
 its colour and number in a floating dialog, which closes after 3.8 seconds or with Back to picture.
 Ordinary fill updates do not replay the reveal. Already coloured areas remain visible to everyone.
 The service validates disjoint area masks and verifies that the stored image is the AI-generated image.
-The host reviews the picture and colours before starting; the palette is read-only, with no separate Save button.
+The host reviews the picture and colours before starting; the palette is read-only and saved automatically.
 Show whole picture and Focus next area share one button row below the palette.
 Player names and joining credentials are not sent to AI.
 
-Starting shuffles the original player slots. The active player rolls a numbered colour die, then fills **all**
-remaining areas of that colour. Completed colours are excluded from subsequent rolls. The picture automatically
+Starting shuffles the original player slots. The active player rolls a numbered colour die, then fills up to
+the Host's chosen limit of 1-10 areas, or all remaining areas of that colour. All is the default for new and existing
+drawings; changing the limit takes effect on the next area filled. Unfinished areas remain eligible for later rolls.
+Completed colours are excluded from subsequent rolls. The picture automatically
 focuses each matching area; players tap the actual space on touch devices or click it with a mouse, without a
 separate fill button or player view controls. A bright pink-and-white outline follows the target area's
 actual perimeter and gently pulses for the active player only (steady with reduced motion).
@@ -557,8 +560,10 @@ AI Engine.", "Personal, classroom and internal professional use. Not for resale.
 "Third-party rights remain with their respective owners." The on-screen picture is unchanged.
 Session length depends on artwork complexity and the number of colours.
 
-The studio shows player check-in and a shared preview, and supports Skip turn, End, and playing as the named host.
-There is no Save and Close control for drawings; download the finished PNG before ending.
+The studio shows player check-in and a shared preview, and supports Skip turn, Save and Close, End, and playing as the named host.
+Save and Close preserves unfinished drawings for eight days, disconnects players and closes their codes. Reactivation
+rotates credentials and requires new codes, without regenerating artwork. Finish any picture preparation first.
+Download a finished PNG before ending. Save or end the current drawing before creating another or returning to mode selection.
 When the host ends a drawing, every player returns to the shared code-entry screen on the next
 three-second update, or when their backgrounded page becomes visible again. Closed-session player
 credentials are cleared; temporary connection failures still offer Reconnect.
@@ -583,14 +588,22 @@ is released. Closing a tab without exiting lets its existing two-minute connecti
 cleanup removes finished drawings once no live connections remain. Active unfinished drawings and legacy saves
 keep their existing lifetime. Snapshot, exit and cleanup operations serialize on the drawing before changing
 connections so reconnects and simultaneous exits cannot incorrectly end a still-connected session.
-Polling does not renew activity. Host authentication uses the existing 15-minute inactivity sign-out.
-Only one active Draw session is allowed per host; different hosts remain isolated. Other modes are not changed.
+Polling does not renew activity. Automatic Host sign-out is delayed while a connected Draw player has interacted
+within 15 minutes; if activity cannot be verified, sign-out does not complete. Signing out still ends unsaved
+drawings once the delay no longer applies. Only one active Draw session is allowed per host; different hosts remain isolated.
 
 ### Deploy Draw Master
 
+For the preservation and turn-limit update, back up the database and pause play. Apply
+[`supabase/draw-preservation-upgrade.sql`](supabase/draw-preservation-upgrade.sql) after the existing Draw,
+personal-idea-length, host-sign-out, Story presence and Game preservation upgrades; then deploy the updated `draw-ai`
+function and publish the updated Host and Player pages, scripts and guides together. Reload open pages. Reapply this
+upgrade if an older Draw, personal-idea-length or Game preservation script is subsequently applied, as those scripts
+replace functions this update protects. Never reapply it during active preparation or play.
+
 1. Apply [`supabase/draw-mode.sql`](supabase/draw-mode.sql) **after** the existing Story/Game lifecycle upgrades.
    It adds isolated Draw storage and wraps the existing shared code-redemption RPC without changing its Story/Game
-   behaviour. Reapply Draw Master last if the lifecycle script is reapplied. The migration is idempotent; when pg_cron
+   behaviour. If the lifecycle script is reapplied, follow Draw Master with `draw-preservation-upgrade.sql`. The migration is idempotent; when pg_cron
    is installed it schedules cleanup every minute.
 2. Deploy `draw-ai` with JWT verification disabled (`supabase functions deploy draw-ai --no-verify-jwt`).
    The function verifies host JWTs itself; player actions require private tokens, active connections and an exact
@@ -924,15 +937,16 @@ Portrait phone player boards stack a map at least 240px tall above large turn co
 
 - **Story Master:** expires after two hours without a real host/player interaction. Polling, player presence and local timer updates do not renew it. There is no Save and Close in Story Master.
 - **Game Master:** expires after five hours without interaction. **Save and Close** is available after starting, including during a pending card or challenge. It preserves the board, cards, scores and current turn, removes the short turn cooldown, disconnects everyone and invalidates unused codes.
+- **Draw Master:** expires after five hours without interaction. Save and Close keeps an unfinished drawing for eight days; reactivate it and create new player codes to continue.
 - **Saved games:** remain inactive for eight days from Save and Close. **Reactivate** in **Your active and saved adventures** restores the same game without AI regeneration, starts a fresh five-hour window, rotates every player credential and creates new one-use codes. Save or end another active game first. Expired saves terminate through scheduled cleanup.
 - **Codes:** follow authoritative session activity rather than a fixed 30-minute deadline. Redemption remains one-use. The studio displays the inactivity policy once above the code list; displaying a code does not renew activity.
 - **Storage:** reactivation stores fresh player credentials in the reactivating browser before generating codes. If that write fails, the studio attempts to save and close the game again and reports the failure explicitly.
 
-After all existing Story and Game schema upgrades, including `cleanup-sessions.sql` and `game-card-reveal-upgrade.sql`, apply [`supabase/session-lifecycle-upgrade.sql`](supabase/session-lifecycle-upgrade.sql), then [`supabase/story-host-presence-upgrade.sql`](supabase/story-host-presence-upgrade.sql) last. They are transactional and can be reapplied. Existing non-ended sessions receive fresh inactivity windows on the first lifecycle application. Still-valid existing codes are converted to session-linked lifetime; already expired codes are not revived, so choose **New code** for those. Do not reapply older Story or lifecycle migrations afterwards: they would replace the new safeguards.
+After all existing Story and Game schema upgrades, including `cleanup-sessions.sql` and `game-card-reveal-upgrade.sql`, apply [`supabase/session-lifecycle-upgrade.sql`](supabase/session-lifecycle-upgrade.sql), then [`supabase/story-host-presence-upgrade.sql`](supabase/story-host-presence-upgrade.sql), followed by [`supabase/draw-preservation-upgrade.sql`](supabase/draw-preservation-upgrade.sql). They are transactional and can be reapplied. Existing non-ended sessions receive fresh inactivity windows on the first lifecycle application. Still-valid existing codes are converted to session-linked lifetime; already expired codes are not revived, so choose **New code** for those. Do not reapply older Story or lifecycle migrations afterwards: they would replace the new safeguards.
 
 **Story Host connection update:** the Host appears separately in player check-in and does not occupy a player slot. Presence is refreshed separately from actual interaction, so an open Studio alone cannot extend the two-hour Story lifetime. A disconnected Host still causes choices to lock after three minutes; player interaction does not impersonate Host presence. A started group with a connected player who has interacted in the last 15 minutes delays automatic Host sign-out and the older Host-away ending; idle or released connections do not. Browser suspension or network loss can interrupt presence, so reconnect and reopen the Studio if choices lock. Releasing the Host explicitly ends the adventure after confirmation.
 
-For an existing deployment, back up and verify the database and compare its `get_child_adventure`, `parent_heartbeat` and `story_player_activity` definitions with this local schema before replacing them. Pause play, apply `story-host-presence-upgrade.sql` after the current lifecycle and Story upgrades, and then publish `host.html`, `game-host.html`, `draw-host.html`, `how-to-play.html`, `draw-player-help.html`, `js/common.js`, `js/host.js`, `js/game-host.js` and `js/draw-host.js` together. Reload open Host pages. All Host studios use the shared idle check, so the SQL must be applied before publishing the scripts. This presence update does not itself require an Edge Function deployment. Test with disposable players on separate devices; local tests do not verify production or real browser network suspension.
+For an existing deployment, back up and verify the database and compare its `get_child_adventure`, `parent_heartbeat` and `story_player_activity` definitions with this local schema before replacing them. Pause play, apply `story-host-presence-upgrade.sql` after the current lifecycle and Story upgrades, then apply `draw-preservation-upgrade.sql`, deploy `draw-ai`, and publish `host.html`, `game-host.html`, `draw-host.html`, `how-to-play.html`, `draw-player-help.html`, `js/common.js`, `js/host.js`, `js/game-host.js` and `js/draw-host.js` together. Reload open Host pages. All Host studios use the shared idle check, so the SQL must be applied before publishing the scripts. Test with disposable players on separate devices; local tests do not verify production or real browser network suspension.
 
 Back up production and pause play before applying the SQL. Deploy the updated **`story-ai`** function with its existing configuration so service-role story generation and private artwork reads enforce inactivity. This lifecycle release does not change `game-ai`; do not redeploy unrelated functions or prune them. Publish `index.html`, `host.html`, `story.html`, `game-host.html`, `game-player.html`, `how-to-play.html`, `game-player-help.html`, `terms.html`, `js/common.js`, `js/host.js`, `js/story.js`, `js/game-host.js` and `js/game-player.js` together, and reload already-open pages.
 

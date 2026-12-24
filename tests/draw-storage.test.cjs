@@ -336,4 +336,77 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
     assert.equal((await one("select count(*)::integer as n from public.draw_join_codes where player_id in (select id from public.draw_players where session_id=$1)",[activeDraw])).n,0);
     assert.equal((await one("select count(*)::integer as n from public.draw_generation_jobs where session_id=$1",[activeDraw])).n,0);
   });
+
+  await t.test("draw preservation protects active work and lets hosts configure and resume it",async()=>{
+    await db.exec("reset role");
+    for(const name of ["story-host-presence-upgrade","game-preservation","draw-preservation-upgrade","draw-preservation-upgrade"]) {
+      await db.exec(fs.readFileSync(path.join(__dirname,"..","supabase",name+".sql"),"utf8"));
+    }
+    const host=crypto.randomUUID();
+    await one("insert into auth.users(id) values($1)",[host]);
+    const drawing=await create(host),connection=token();
+    const replacement=crypto.randomUUID();
+    const replacementPlayers=[0,1].map(i=>({name:`New ${i}`,host:i===0,token_hash:hash(token())}));
+    await assert.rejects(one("select public.draw_create($1,'New idea','children',4,$2::jsonb)",
+      [replacement,JSON.stringify(replacementPlayers)]),/Save or end the current drawing/);
+    assert.equal((await one("select ended from public.draw_sessions where id=$1",[drawing.id])).ended,false);
+    for(const limit of [0,11]) await assert.rejects(one("select public.draw_set_turn_limit($1,$2)",[drawing.id,limit]),/1 to 10/);
+    for(const limit of [1,10]) await one("select public.draw_set_turn_limit($1,$2)",[drawing.id,limit]);
+    await one("select public.draw_set_turn_limit($1,3)",[drawing.id]);
+    assert.equal((await one("select state->>'areasPerTurn' as value from public.draw_sessions where id=$1",[drawing.id])).value,"3");
+    await identity("authenticated",other);
+    await assert.rejects(one("select public.draw_set_turn_limit($1,1)",[drawing.id]),/not found/);
+    await identity("anon");
+    await assert.rejects(one("select public.draw_set_turn_limit($1,1)",[drawing.id]),/permission denied/);
+    await assert.rejects(one("select public.parent_has_active_group_draw()"),/permission denied/);
+    await db.exec("reset role");
+    await one("update public.draw_sessions set state=state||'{\"phase\":\"roll\"}'::jsonb where id=$1",[drawing.id]);
+    await identity("anon");
+    await one("select public.draw_player_snapshot($1,$2)",[drawing.tokens[0],connection]);
+    await identity("authenticated",host);
+    assert.equal((await one("select public.parent_has_active_group_draw() as active")).active,false);
+    await identity("anon");
+    await one("select public.draw_player_activity($1,$2)",[drawing.tokens[0],connection]);
+    await identity("authenticated",host);
+    assert.equal((await one("select public.parent_has_active_group_draw() as active")).active,true);
+    await db.exec("reset role");
+    await one("update public.draw_players set last_interaction_at=clock_timestamp()-interval '16 minutes' where session_id=$1",[drawing.id]);
+    await identity("authenticated",host);
+    assert.equal((await one("select public.parent_has_active_group_draw() as active")).active,false);
+    await identity("anon");
+    await one("select public.draw_release_connection($1,$2)",[drawing.tokens[0],connection]);
+    const replacementConnection=token();
+    await one("select public.draw_player_snapshot($1,$2)",[drawing.tokens[0],replacementConnection]);
+    await identity("authenticated",host);
+    assert.equal((await one("select public.parent_has_active_group_draw() as active")).active,false);
+    await identity("anon");
+    await one("select public.draw_player_activity($1,$2)",[drawing.tokens[0],replacementConnection]);
+    await identity("authenticated",host);
+    assert.equal((await one("select public.host_end_inactive_sessions() as result")).result,false);
+    assert.equal((await one("select ended from public.draw_sessions where id=$1",[drawing.id])).ended,false);
+    await db.exec("reset role");
+    await one("insert into public.draw_generation_jobs(session_id,generation,expires_at) values($1,$2,clock_timestamp()+interval '1 minute')",
+      [drawing.id,crypto.randomUUID()]);
+    await identity("authenticated",host);
+    await assert.rejects(one("select public.draw_save_close($1)",[drawing.id]),/Wait for picture preparation/);
+    await db.exec("reset role");
+    await one("delete from public.draw_generation_jobs where session_id=$1",[drawing.id]);
+    await identity("authenticated",host);
+    await one("select public.draw_save_close($1)",[drawing.id]);
+    const saved=(await one("select state,saved_until from public.draw_sessions where id=$1",[drawing.id]));
+    assert.equal(saved.state.areasPerTurn,3);
+    assert.ok(Date.parse(saved.saved_until)>Date.now()+7*86400000);
+    assert.equal((await one("select public.parent_has_active_group_draw() as active")).active,false);
+    await identity("anon");
+    await assert.rejects(one("select public.draw_player_snapshot($1,$2)",[drawing.tokens[0],connection]),/saved and closed/);
+    await identity("authenticated",host);
+    const resumed=(await one("select public.draw_host_action($1,'reactivate') as value",[drawing.id])).value;
+    assert.notEqual(resumed.players[0].token,drawing.tokens[0]);
+    assert.equal((await one("select state->>'areasPerTurn' as value from public.draw_sessions where id=$1",[drawing.id])).value,"3");
+    await one("select public.draw_set_turn_limit($1,null)",[drawing.id]);
+    assert.equal((await one("select state->'areasPerTurn' as value from public.draw_sessions where id=$1",[drawing.id])).value,null);
+    await one("select public.draw_save_close($1)",[drawing.id]);
+    await one("select public.draw_create($1,'New idea','children',4,$2::jsonb)",[replacement,JSON.stringify(replacementPlayers)]);
+    assert.ok((await one("select saved_until from public.draw_sessions where id=$1",[drawing.id])).saved_until);
+  });
 });

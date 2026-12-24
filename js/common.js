@@ -630,6 +630,13 @@
         throw new Error("Couldn't verify player activity. Sign-out has not completed.");
       }
       if (activeGame.data || !idleCheck()) return false;
+      var activeDraw = await client.rpc("parent_has_active_group_draw");
+      if (activeDraw.error) throw new Error("Couldn't verify player activity. Sign-out has not completed. " +
+        friendlyError(activeDraw.error.message));
+      if (typeof activeDraw.data !== "boolean") {
+        throw new Error("Couldn't verify player activity. Sign-out has not completed.");
+      }
+      if (activeDraw.data || !idleCheck()) return false;
     }
     var cleanup = await client.rpc(idleCheck ? "host_end_inactive_sessions" : "host_end_active_sessions");
     if (cleanup.error) throw new Error("Couldn't close all active sessions. Sign-out has not completed. " +

@@ -58,16 +58,17 @@ test("host sign-out requires confirmed cleanup and reports which stage failed", 
   await assert.rejects(window.StoryBridge.signOutHost(client), /sessions have closed, but sign-out failed/);
 });
 
-test("idle sign-out checks Story and Game activity and rechecks local activity before closing sessions", async () => {
+test("idle sign-out checks Story, Game and Draw activity before closing sessions", async () => {
   const window = {};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), { window });
   const calls = [];
-  let active = {data: true}, gameActive = {data: false}, cleanup = {data: {story: 1, game: 0, draw: 0}};
+  let active = {data: true}, gameActive = {data: false}, drawActive = {data: false}, cleanup = {data: {story: 1, game: 0, draw: 0}};
   const client = {
     async rpc(name) {
       calls.push(name);
       return name === "parent_has_active_group_story" ? active :
-        name === "parent_has_active_group_game" ? gameActive : cleanup;
+        name === "parent_has_active_group_game" ? gameActive :
+          name === "parent_has_active_group_draw" ? drawActive : cleanup;
     },
     auth: {async signOut() { calls.push("sign-out"); return {}; }}
   };
@@ -96,12 +97,21 @@ test("idle sign-out checks Story and Game activity and rechecks local activity b
   assert.deepEqual(calls, ["parent_has_active_group_story", "parent_has_active_group_game"]);
   calls.length = 0;
   gameActive = {data: false};
+  drawActive = {data: true};
+  assert.equal(await window.StoryBridge.signOutHost(client, () => true), false);
+  assert.deepEqual(calls, ["parent_has_active_group_story", "parent_has_active_group_game", "parent_has_active_group_draw"]);
+  calls.length = 0;
+  drawActive = {error: {message: "Offline"}};
+  await assert.rejects(window.StoryBridge.signOutHost(client, () => true), /verify player activity/i);
+  assert.deepEqual(calls, ["parent_has_active_group_story", "parent_has_active_group_game", "parent_has_active_group_draw"]);
+  calls.length = 0;
+  drawActive = {data: false};
   assert.equal(await window.StoryBridge.signOutHost(client, () => true), true);
-  assert.deepEqual(calls, ["parent_has_active_group_story", "parent_has_active_group_game", "host_end_inactive_sessions", "sign-out"]);
+  assert.deepEqual(calls, ["parent_has_active_group_story", "parent_has_active_group_game", "parent_has_active_group_draw", "host_end_inactive_sessions", "sign-out"]);
   calls.length = 0;
   cleanup = {data: false};
   assert.equal(await window.StoryBridge.signOutHost(client, () => true), false);
-  assert.deepEqual(calls, ["parent_has_active_group_story", "parent_has_active_group_game", "host_end_inactive_sessions"]);
+  assert.deepEqual(calls, ["parent_has_active_group_story", "parent_has_active_group_game", "parent_has_active_group_draw", "host_end_inactive_sessions"]);
   calls.length = 0;
   cleanup = {data: {story: 1, game: 0, draw: 0}};
   assert.equal(await window.StoryBridge.signOutHost(client), true);

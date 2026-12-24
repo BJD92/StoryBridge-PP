@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="draw-mode.css?v=player-grid1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chat-preview2"></script>
-  <script src="js/common.js?v=game-preserve1" defer></script>
+  <script src="js/common.js?v=draw-protect1" defer></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
@@ -20,14 +20,14 @@
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=game-review1" defer></script>
   <script src="js/invitation-share.js?v=1" defer></script>
-  <script src="js/draw-host.js?v=render3" defer></script>
+  <script src="js/draw-host.js?v=draw-protect1" defer></script>
 </head>
 <body class="dark-theme draw-host-page">
   <header class="topbar">
     <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt=""><span>StoryBridge<small>Draw Master Studio</small></span></a>
     <div class="top-actions">
       <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
-      <a class="button button-outline" href="how-to-play.html?from=draw-studio&amp;mode=draw&amp;v=game-preserve1" data-reference-title="How to Play: Draw Master">How to play</a>
+      <a class="button button-outline" href="how-to-play.html?from=draw-studio&amp;mode=draw&amp;v=draw-protect1" data-reference-title="How to Play: Draw Master">How to play</a>
       <button class="button button-outline" id="draw-return" type="button">Mode selection</button>
       <button class="button button-outline" id="draw-sign-out" type="button" title="Sign out and end all unsaved sessions across all modes">Sign out</button>
       <a class="button button-outline" href="language-device-help.html?from=draw-studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
@@ -52,7 +52,7 @@
     <p id="draw-message" role="status" aria-live="polite">Signing in...</p>
     <section class="panel active-sessions">
       <h2>Your drawings</h2>
-      <p class="tiny-note">Active sessions expire after five hours without interaction. End sessions you no longer need. Download the finished picture before ending.</p>
+      <p class="tiny-note">Active drawings expire after five hours without interaction; saved drawings are kept for eight days. Sign-out ends unsaved drawings. Download a finished picture before ending.</p>
       <ul id="draw-sessions" class="active-session-list"></ul>
     </section>
     <div class="draw-workspace">
@@ -128,7 +128,7 @@
           </div>
           <p class="tiny-note"><strong>Copyright Disclaimer:</strong> Use original characters and unbranded scenes; famous characters, logos, copied artwork and named-artist imitation may be blocked. AI safety and original-artwork risk checks can make mistakes and do not guarantee legal clearance. Names and private codes are not sent to AI; avoid personal details in the idea. Selecting themes and Surprise Me is free of AI calls. Prepare picture requests one image and includes planning and visual review, which may incur charges even on failure. Up to six attempts per fixed hour; no automatic regeneration.</p>
           <h2 class="setup-step-heading">4. Create your drawing</h2>
-          <p class="setup-step-note">Prepare the picture, review its palette and start before sharing private player codes. Creating a new drawing ends your other active Draw Master session.</p>
+          <p class="setup-step-note">Prepare the picture, review its palette and start before sharing private player codes. Save or end your current drawing before creating another.</p>
           <div class="form-actions">
             <button class="button button-primary" id="draw-create" type="submit" disabled>Create drawing</button>
             <button class="button button-outline hidden" id="draw-recover" type="button">Recover last creation</button>
@@ -143,11 +143,22 @@
           <button class="button button-outline" id="draw-prepare" type="button">Prepare picture</button>
           <button class="button button-primary" id="draw-start" type="button">Start drawing</button>
           <button class="button button-outline" id="draw-skip" type="button">Skip turn</button>
+          <button class="button button-outline" id="draw-save" type="button">Save and Close</button>
           <button class="button button-outline" id="draw-end" type="button">End session</button>
           <button class="button button-outline hidden" id="draw-play" type="button">Play as host</button>
           <button class="button button-outline hidden" id="draw-download" type="button">Download picture</button>
         </div>
         <p id="draw-action-message" role="status" aria-live="polite"></p>
+        <div class="field">
+          <label class="field-label" for="draw-turn-limit">Areas per turn</label>
+          <select id="draw-turn-limit">
+            <option value="all">All areas of the rolled colour</option>
+            <option value="1">1 area</option><option value="2">2 areas</option><option value="3">3 areas</option>
+            <option value="4">4 areas</option><option value="5">5 areas</option><option value="6">6 areas</option>
+            <option value="7">7 areas</option><option value="8">8 areas</option><option value="9">9 areas</option><option value="10">10 areas</option>
+          </select>
+          <p class="tiny-note">Changes take effect on the next area filled. Unfinished areas remain available for future rolls.</p>
+        </div>
         <h3>Numbered colour palette</h3>
         <p class="tiny-note" id="draw-palette-note">AI chooses and saves harmonious colours automatically. Neighbouring areas have different numbers.</p>
         <div class="draw-palette" id="draw-palette"></div>

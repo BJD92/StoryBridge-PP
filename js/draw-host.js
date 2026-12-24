@@ -139,6 +139,7 @@
   function setBusy(value) {
     busy = value;
     document.querySelectorAll("#draw-management button").forEach(function (button) { button.disabled = value; });
+    $("draw-turn-limit").disabled = value || !current || current.state.phase === "finished";
     $("draw-create").disabled = value || !user; $("draw-recover").disabled = value;
     if (!value && current) render();
   }
@@ -173,6 +174,9 @@
     $("draw-prepare").disabled = busy || !setup;
     $("draw-start").disabled = busy || !setup || !state.artVersion;
     $("draw-skip").disabled = busy || setup || finished;
+    $("draw-save").disabled = busy || finished;
+    $("draw-turn-limit").disabled = busy || finished;
+    $("draw-turn-limit").value = state.areasPerTurn == null ? "all" : String(state.areasPerTurn);
     $("draw-palette-note").textContent = !state.artVersion ? "Your prepared palette appears here after preparation." :
       setup ? "Your chosen palette is saved automatically; AI maps colours to objects. Neighbouring areas have different numbers." : "Palette fixed for this drawing. Completed numbers are no longer rolled.";
     $("draw-download").classList.toggle("hidden", !finished);
@@ -387,15 +391,18 @@
   }
   async function manage(action, id) {
     id = id || current.id;
-    var prompt = action === "end" ? "End and discard this drawing for everyone?" : "Skip the current player's turn without colouring their remaining areas?";
+    var prompt = action === "end" ? "End and discard this drawing for everyone?" : action === "save" ?
+      "Save and close this drawing for eight days? Players will disconnect and need new codes when it is reopened." :
+      "Skip the current player's turn without colouring their remaining areas?";
     if (!window.confirm(prompt)) return;
-    await rpc("draw_host_action", { p_session_id: id, p_action: action });
-    if (action === "end") {
+    if (action === "save") await rpc("draw_save_close", { p_session_id: id });
+    else await rpc("draw_host_action", { p_session_id: id, p_action: action });
+    if (action === "end" || action === "save") {
       if (current && current.id === id) {
         current = null; $("draw-management").classList.add("hidden"); $("draw-settings").open = true;
       }
       window.localStorage.removeItem("storybridge.draw-players." + id);
-      message("Drawing ended.");
+      message(action === "save" ? "Drawing saved and closed for eight days." : "Drawing ended.");
     } else await open(id);
     await list();
   }
@@ -412,7 +419,8 @@
   $("draw-create-form").addEventListener("submit", function (event) {
     event.preventDefault(); run(async function () {
       if (window.localStorage.getItem(draftKey)) throw new Error("Recover the previous creation before creating another drawing.");
-      if (current && !window.confirm("Creating a drawing ends your current active Draw Master session. Continue?")) return;
+      var active = await window.StoryBridge.activeModeSessions(client, "draw", user.id);
+      if (active.length) throw new Error("Save or end your current drawing before creating another.");
       var draft = { id: window.crypto.randomUUID(), concept: $("draw-concept").value.trim(), audience: $("draw-audience").value,
         settings: readSceneSettings(),
         count: Number($("draw-colour-count").value), players: Array.from($("draw-player-fields").querySelectorAll('input[type="text"]')).map(function (input, slot) {
@@ -466,7 +474,20 @@
     for (var slot = 0; slot < current.state.players.length; slot++) await createCode(slot);
     await list(); message("Drawing started with shuffled turns. Share the private player codes.");
   }); });
-  ["skip", "end"].forEach(function (action) { $("draw-" + action).addEventListener("click", function () { run(function () { return manage(action); }); }); });
+  ["skip", "save", "end"].forEach(function (action) { $("draw-" + action).addEventListener("click", function () { run(function () { return manage(action); }); }); });
+  $("draw-turn-limit").addEventListener("change", function () {
+    var value = this.value;
+    if (busy || loading || !current) {
+      this.value = current && current.state.areasPerTurn != null ? String(current.state.areasPerTurn) : "all";
+      message("Wait for the drawing to finish refreshing, then change the turn length.");
+      return;
+    }
+    run(async function () {
+      await rpc("draw_set_turn_limit", { p_session_id: current.id, p_limit: value === "all" ? null : Number(value) });
+      await open(current.id);
+      message("Turn length updated. The change applies on the next area filled.");
+    });
+  });
   $("draw-overview").addEventListener("click", board.overview); $("draw-follow").addEventListener("click", board.follow);
   $("draw-download").addEventListener("click", function () { try { board.download(); } catch (value) { error(value); } });
   $("draw-play").addEventListener("click", function () { run(playAsHost); });
@@ -492,11 +513,14 @@
     } catch (value) { signingOut = false; throw value; }
     finally { setBusy(false); }
   }
-  $("draw-sign-out").addEventListener("click", function () { run(function () { return signOut(false); }); });
+  $("draw-sign-out").addEventListener("click", function () { run(async function () {
+    var active = await window.StoryBridge.activeModeSessions(client, "draw", user.id);
+    if (active.length && !window.confirm("Signing out ends unsaved drawings. Save and Close first to keep them. Sign out anyway?")) return;
+    await signOut(false);
+  }); });
   $("draw-return").addEventListener("click", function () { run(async function () {
     var active = await window.StoryBridge.activeModeSessions(client, "draw", user.id);
-    if (active.length && !window.confirm("Returning to mode selection ends and discards your active drawing. Continue?")) return;
-    for (var session of active) await rpc("draw_host_action", { p_session_id: session.id, p_action: "end" });
+    if (active.length) throw new Error("Save or end your current drawing before returning to mode selection.");
     navigate("host.html");
   }); });
   async function init() {

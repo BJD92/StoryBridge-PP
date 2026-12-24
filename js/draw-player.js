@@ -107,7 +107,10 @@
     $("draw-roll").title = "Roll a colour number from 1 to " + state.palette.length;
     $("draw-rolled-swatch").style.backgroundColor = colour;
     $("draw-rolled-swatch").classList.toggle("hidden", !rolled);
-    $("draw-rolled").textContent = rolled ? "Colour " + rolled : state.phase === "finished" ?
+    var remaining = Number.isInteger(state.areasPerTurn) ?
+      Math.max(1, state.areasPerTurn - (state.turnFillCount || 0)) : null;
+    $("draw-rolled").textContent = rolled ? "Colour " + rolled +
+      (remaining === null ? "" : " - up to " + remaining + (remaining === 1 ? " area" : " areas") + " this turn") : state.phase === "finished" ?
       "Picture complete!" : "Roll the dice to reveal a colour";
     $("draw-download").classList.toggle("hidden", state.phase !== "finished");
     $("draw-scores").replaceChildren();

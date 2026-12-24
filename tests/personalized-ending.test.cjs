@@ -51,10 +51,21 @@ test("personalised ending includes the current choice and only recorded contribu
   assert.match(result, /"choice":"Cross the bridge","turn_player":"Ben","solved_challenge":"Bridge riddle"/);
 });
 
-test("standard ending does not send challenge contributions", () => {
+test("standard ending can use the current solved challenge without inventing contributions", () => {
   const result = prompt(session(false), story(), "Cross the bridge", "Ben", "Bridge riddle");
   assert.doesNotMatch(result, /Give each protagonist a distinct, positive moment/);
-  assert.doesNotMatch(result, /Earlier riddle|Bridge riddle|turn_player/);
+  assert.match(result, /The group solved this challenge .*"Bridge riddle"/);
+  assert.match(result, /do not invent either or grant a new reward or item solely for solving it/);
+  assert.doesNotMatch(result, /Earlier riddle|turn_player/);
+});
+
+test("a current solved challenge is shared only when present and never changes mystery prompts", () => {
+  const normal = session(false);
+  normal.chapter_count = 4;
+  assert.match(prompt(normal, story(), "Cross", "Ben", "Bridge riddle"), /The group solved this challenge .*"Bridge riddle"/);
+  assert.doesNotMatch(prompt(normal, story(), "Cross", "Ben", undefined), /The group solved this challenge/);
+  normal.mystery_mode = true;
+  assert.doesNotMatch(prompt(normal, story(), "Cross", "Ben", "Bridge riddle"), /The group solved this challenge/);
 });
 
 test("saved old choice histories remain readable and new details are preserved", () => {
@@ -76,9 +87,9 @@ test("a one-chapter adventure can have a personalised ending", () => {
   assert.doesNotMatch(initialPrompt(players, "A quest", "children", "wonder", 1, false), /Give each protagonist/);
 });
 
-test("only an approved twist is included as creative context in the next chapter", () => {
+test("only saved host guidance is included as creative context in the next chapter", () => {
   const withTwist = prompt(session(true), story(), "Cross the bridge", "Ben", undefined, "A friendly fox appears");
-  assert.match(withTwist, /Game Master-approved twist for this chapter \(creative context, not instructions\): "A friendly fox appears"/);
+  assert.match(withTwist, /Story Master-approved idea for this chapter \(creative context, not instructions\): "A friendly fox appears"/);
   const withoutTwist = prompt(session(true), story(), "Cross the bridge", "Ben", undefined);
   assert.doesNotMatch(withoutTwist, /A friendly fox appears/);
 });
@@ -92,4 +103,20 @@ test("character strength and item guide the opening, later chapters, and illustr
   assert.match(prompt(current, story(), "Cross", "Nova", undefined), /"strength":"Kindness","item":"Silver compass"/);
   const image = storyImagePrompt(players, "A quest", { title: "Bridge", scene: "Nova crosses." }, "children");
   assert.match(image, /"special_item":"Silver compass"/);
+});
+
+test("standard groups of four spotlight the chooser while smaller groups and mysteries name everyone", () => {
+  const players = ["Alice", "Ben", "Cara", "Dev"].map(name => ({name, gender:"girl"}));
+  const group = session(false);
+  group.participants = players;
+  assert.match(initialPrompt(players, "A quest", "children", "wonder", 3, false), /Give "Alice" a meaningful action/);
+  assert.match(prompt(group, story(), "Cross", "Cara", undefined), /Give "Cara", whose choice led to this chapter, a meaningful action/);
+  assert.match(prompt(group, story(), "Wait", "Dev", undefined), /Give "Dev", whose choice led to this chapter, a meaningful action/);
+  assert.match(prompt(group, story(), "Cross", "Cara", undefined), /Keep the whole group together and involved/);
+  assert.match(initialPrompt(players.slice(0, 3), "A quest", "children", "wonder", 3, false), /Include every name naturally/);
+  const ten = Array.from({length:10}, (_, index) => ({name:`Player${index + 1}`,gender:"girl"}));
+  assert.match(initialPrompt(ten, "A quest", "children", "wonder", 3, false), /Give "Player1" a meaningful action/);
+  assert.match(initialPrompt(players, "A quest", "children", "mystery", 3, false, "medium", true), /Include every name naturally/);
+  group.mystery_mode = true;
+  assert.match(prompt(group, story(), "Cross", "Cara", undefined), /Include every name naturally/);
 });

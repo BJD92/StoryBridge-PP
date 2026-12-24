@@ -24,6 +24,23 @@ test("shared generation is shown only for the current unexpired chapter", () => 
   assert.equal(common.chapterGenerating({...active, chapter_generation_id: null}), false);
 });
 
+test("standard choices wait for generation and a failed or interrupted hold requires the host", () => {
+  const common = shared();
+  const base = {chapter:0, chapter_count:2, started:true, ended:false, discussion_complete:true,
+    is_my_turn:true, choice_override:true, paused:true};
+  const active = {...base, chapter_generation_id:"job", chapter_generation_chapter:0,
+    chapter_generation_until:new Date(Date.now()+60000).toISOString()};
+  assert.equal(common.canChoose(active), false);
+  assert.match(common.choiceGateMessage(active), /timer is paused/i);
+  for (const failed of [{...base,story_generation_failed:true},
+    {...active,chapter_generation_until:new Date(0).toISOString()}]) {
+    assert.equal(common.standardGenerationInterrupted(failed), true);
+    assert.equal(common.canChoose(failed), false);
+    assert.match(common.choiceGateMessage(failed), /Story Master to resume/i);
+  }
+  assert.equal(common.canChoose({...base,paused:false}), true);
+});
+
 test("a remote player sees and clears the generation overlay without replacing their own dice roll", () => {
   const children = [];
   function node() {

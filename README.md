@@ -8,13 +8,18 @@ production backend. Real-AI playthroughs of the latest quality checks and
 testing on an actual iPad remain outstanding; use fictional data for initial
 testing and review every chapter before players see it.
 
-The host provides the story concept, selects the audience and chooses whether a
-player character may be secretly responsible. AI assigns public roles to the
-named players and creates a private case with a secret and clue for each player.
+The host provides the story concept and selects the audience. A new mystery
+requires at least two players; AI assigns each a public role and secretly chooses
+one player as responsible. When the incident needs a victim, AI creates a
+separate non-player character. It also creates a secret and clue for each player.
+Case planning uses each player's listed name as their character's name. Openings
+aim to introduce the public incident, the people involved and their roles before
+asking players to investigate, without revealing private information.
 The host reviews and approves the case, then reviews the text, choices and
 illustration of each chapter before it is published. Players can choose whether
 to share their own clue and secret. Existing character setup cannot be combined
-with this preview.
+with this preview. Previously approved cases keep their original cast and
+culprit; these new cast rules apply when generating a new case.
 
 The timer pauses during generation and review. A rejected chapter remains
 unpublished and can be regenerated. If the approved case becomes stale after
@@ -53,8 +58,10 @@ prompt omitting the separate clue fields; other clues included an unspecified
 riddle. Both second chapters followed the selected direction, but neither
 case was played to its ending. These limited samples do not establish that
 clues remain private, mysteries are solvable, or play lasts 30 minutes.
-The additional AI quality reviews were added after those tests and have not yet
-been evaluated with real AI or complete playthroughs.
+The additional AI quality reviews were later exercised in a limited production
+test, but a case still confused a player character's identity and its opening
+lacked context. The updated cast and context checks need further real-AI and
+complete-playthrough testing.
 An actual iPad has not been tested. Simulated moderation does not screen
 content: use fictional data only, not real children or personal information.
 
@@ -147,7 +154,7 @@ provider acceptance is not proof of delivery. Monitor the queue, function logs,
 
 For isolated testing, configure the local site to use a disposable project and
 use fictional information only. The directly related Terms draft is version
-`2026-12-21.4`; changing the Terms version does not retroactively record
+`2026-12-24.2`; changing the Terms version does not retroactively record
 acceptance by existing Hosts. A Host must acknowledge the session-specific notice
 each time chat is enabled. Obtain legal review of the Terms, parental notices,
 provider processing and any additional consent or data-processing requirements.
@@ -386,7 +393,65 @@ The Player page shows its timer only while connected to a current adventure, inc
 
 The welcome, Studio and Player pages offer **Language & Devices** help in an in-page reference panel. It explains how to select a language and automatically translate English in Chrome and desktop Edge. Browser translation is separate from story language, can affect other English websites and may miss changing content; provider privacy practices apply. The guide describes the website, not future apps.
 
-The Studio uses OpenAI to generate and adapt an adventure chapter by chapter. The Host chooses the story audience (Children or Adults), enters one player name or a group roster, and either selects illustration appearances or lets players create their own characters. Choose Children if anyone is under 16; Adults mode is intended for ages 16 and up and uses more nuanced themes and choices while staying non-explicit and non-graphic. Children's difficulty guidance is Easy ages 5–9, Medium ages 10–12 and Hard ages 13–15; these are guides, not restrictions. Each chapter has a choice timer that starts when the discussion is finished (3 minutes with a challenge, 2 without), and the adventure length is estimated from the chapter and challenge counts. The adventure clock runs only after each discussion is finished. Player names identify individual codes and appear as co-heroes in the shared story. AI requests run in a Supabase Edge Function; the OpenAI API key is never sent to the browser.
+The Studio uses OpenAI to generate and adapt an adventure chapter by chapter. The Host chooses the story audience (Children or Adults), enters one player name or a group roster, and either selects illustration appearances or lets players create their own characters. Choose Children if anyone is under 16; Adults mode is intended for ages 16 and up and uses more nuanced themes and choices while staying non-explicit and non-graphic. Children's difficulty guidance is Easy ages 5–9, Medium ages 10–12 and Hard ages 13–15; these are guides, not restrictions. The recommended length and challenge counts are visible in setup; open **Advanced options** for dice rolls, challenge source and the ending. Settings remain active when the section is closed. Each chapter has a choice timer that starts when the discussion is finished (3 minutes with a challenge, 2 without), and the adventure length is estimated from the chapter and challenge counts. The adventure clock runs only after each discussion is finished. Player names identify individual codes and appear as co-heroes in the shared story. AI requests run in a Supabase Edge Function; the OpenAI API key is never sent to the browser.
+
+For standard adventures, a separate AI quality check reviews each chapter before
+illustration, including the concept and characters and, for later chapters,
+earlier events, discussion notes and the selected choice. A rejected draft is
+regenerated once; repeated rejection or an invalid review stops creation and
+shows an error. During later chapter generation the timer is held. If generation
+fails or is interrupted, it remains paused until the Story Master resumes it;
+after a successful chapter, the previous pause setting is restored and discussion
+starts. If an interrupted request has not cleared, wait up to five minutes before
+resuming. The checks and retries add time and AI charges, can miss errors or reject
+a usable chapter, and do not replace Story Master review.
+
+In standard adventures with four or more players, the AI is asked to give the first
+character a moment in the opening, and focus later chapters on the player
+whose choice led to that chapter. The other characters remain part of the group
+without every name being required in each scene. Fewer chapters than players
+may mean not everyone has a spotlight turn, and AI can still overlook someone;
+the Story Master should review the story. Smaller groups and Mystery adventures
+continue to require every player's name in each scene. The spotlight change itself
+needs the updated `story-ai` function and guide, but no additional SQL; follow the
+other pending deployment prerequisites when publishing these changes together.
+
+After a standard adventure challenge is solved, the next chapter receives its
+question as context and is encouraged to reflect the success when it fits the
+story and the chosen action. Skipped challenges are not treated as solved.
+The answer and individual contributions are not supplied for this purpose, and
+the AI is told not to invent them or create rewards or items. This is narrative
+guidance, not a guaranteed consequence or a change to the challenge rules.
+
+New standard adventures use a private, flexible story plan. Once all character
+details are ready, the Host generates the plan, may edit or regenerate it, saves
+edits, approves it and creates the opening. The plan is stored separately from
+player-visible adventure data and is sent to OpenAI as context for later
+chapters; generated text can still reveal planned surprises. Player choices
+can change the direction, and AI can overlook or contradict the plan. Editing
+characters before creating the opening clears the plan. Applying changed
+adventure settings restarts the story and requires a new plan. Existing
+adventures without a plan remain playable and do not acquire one automatically.
+Plan generation and moderation add time and may incur charges.
+
+For rollout, back up and verify the Personal project, then apply
+`supabase/story-plan.sql` after `story-mystery-review.sql` and the existing
+Story lifecycle and character upgrades. Deploy the matching `story-ai`
+function, then publish the updated Host and Player pages and scripts, guide and
+Terms together. Existing deployed Host pages can continue using legacy
+adventures during this order; reload pages afterward. The changed Host files,
+Terms and function also include other pending phone and Mystery work: review
+their separate deployment instructions before publishing. No production SQL
+or deployment is performed by these local changes. For the later-chapter review
+and timer hold, pause active adventures and apply
+`supabase/story-standard-generation-hold.sql` after the Story generation-status,
+host-choice and Mystery-review upgrades before deploying the matching `story-ai`
+and website files. Reload the Host and Player pages.
+
+The recap feature itself adds no SQL migration. Deploy the matching `story-ai`
+function and publish the updated Host and Player HTML and JavaScript, the guide
+and its updated links together. The same files also contain the other pending
+changes above, so complete their prerequisites first and reload open pages.
 
 The Host can select English, Vietnamese, te reo Māori, French, Spanish or Italian as the story language. Non-English chapters, choices, activities and challenges show an AI-generated or built-in English translation below the original; sentence-by-sentence translations are generated for story scenes. Invalid chapter translations are automatically retried up to three times without regenerating the chapter; if all attempts fail, an error is shown. Translations may contain mistakes and should be reviewed by the Host; te reo Māori content should be reviewed by a fluent speaker. Vietnamese, te reo Māori, French, Spanish and Italian word scrambles use small built-in vocabularies rather than extracting words from the scene. The interface itself remains in English. Read-aloud uses a matching voice installed on the device when available; otherwise, it can use an AI-generated OpenAI Realtime voice. The text being read is sent to OpenAI for cloud narration, may be mispronounced, and may incur extra charges. Each player is limited to 20 cloud narration sessions per hour, with a three-second minimum between requests. Read-aloud controls pause and resume playback; **Restart reading** starts the current story text again from the beginning. Changing the story language during an adventure asks for confirmation and ends it for everyone before returning to setup. Existing adventures default to English. Translation and automatic retries use additional AI requests and may incur extra charges.
 
@@ -626,9 +691,9 @@ The initial Host preview uses the bundled `example-story.jpg` illustration. It d
 5. Serve this folder from a static web host using HTTPS, or from `localhost` for local testing. Secure browser cryptography is required; opening the HTML files directly with `file://` or using ordinary HTTP on another device is not supported. Set Supabase Auth's Site URL and allow the deployed `/host.html` URL as an authentication redirect. Sign-up confirmation links return to that page; users then sign in if they do not already have a session.
 6. Open `/host.html` and sign in as the Host. Follow the numbered setup: choose the audience, difficulty and language; add and confirm the players; describe the story; choose its length, challenge settings and ending; then select **Create adventure**. Choose Children if anyone is under 16. When players create their own characters, enter a name for each invitation; otherwise enter names and illustration appearances. For groups, each player gets a separate private code and link to the same adventure and a randomized turn. Groups are limited to 2–10 players. Player and character names, character strengths and items, illustration choices, story audience, and story details are sent to OpenAI; avoid sensitive information and keep codes and links private.
 
-New Hosts must enter a date of birth and be 18 or older. Apply [`supabase/signup-age.sql`](supabase/signup-age.sql) to check the submitted date on the server and store it in `public.host_profiles` (readable only by that user). Age is self-declared, not independently verified. Without the script the age check is only in the browser. After valid signup details are submitted, a floating dialog loads the full Terms of Use and Privacy Notice ([`terms.html`](terms.html)); I agree is enabled only after the matching version loads and the bottom is reached. Agreement continues account creation; I decline, Escape or closing the dialog clears the entered details and returns to sign in without creating an account. The same `signup-age.sql` stores the accepted version and time in `public.host_profiles` (`terms_version`, `terms_accepted_at`) and rejects sign-ups without it; reapply it on existing projects. The scroll gate is a browser interaction requirement, not proof of reading or a server-side scroll check. When changing the terms, update the version in the terms, versioned links and `TERMS_VERSION` in `js/host.js`. The terms are a plain-language draft: have them reviewed for your country before launch. Hosts provide a first and last name and may optionally provide a mobile number; these are stored in Supabase Auth user metadata, with `display_name` combining the names.
+New Hosts must enter a date of birth and be 18 or older. Apply [`supabase/signup-age.sql`](supabase/signup-age.sql) to check the submitted date on the server and store it in `public.host_profiles` (readable only by that user). Age is self-declared, not independently verified. Without the script the age check is only in the browser. After valid signup details are submitted, a floating dialog loads the full Terms of Use and Privacy Notice ([`terms.html`](terms.html)); I agree is enabled only after the matching version loads and the bottom is reached. Agreement continues account creation; I decline, Escape or closing the dialog clears the entered details and returns to sign in without creating an account. The same `signup-age.sql` stores the accepted version and time in `public.host_profiles` (`terms_version`, `terms_accepted_at`) and rejects sign-ups without it; reapply it on existing projects. The scroll gate is a browser interaction requirement, not proof of reading or a server-side scroll check. When changing the terms, update the version in the terms, versioned links and `TERMS_VERSION` in `js/host.js`. The terms are a plain-language draft: have them reviewed for your country before launch. New Hosts must provide a first name, last name and mobile number; these are stored in Supabase Auth user metadata, with `display_name` combining the names.
 
-Apply [`supabase/signup-phone.sql`](supabase/signup-phone.sql) to copy optional numbers into the Auth **Phone** column shown in Supabase's user list. Numbers are normalized to digits with the country code (a leading `00` is removed); the existing Auth uniqueness constraint requires one account per number. The transactional upgrade backfills empty Phone fields from metadata and rejects invalid or conflicting existing numbers without partially applying changes. Correct those numbers or remove the optional metadata number before retrying. Existing populated Phone fields and metadata are preserved. Future registrations with invalid or duplicate numbers fail rather than silently losing the number; users can supply a different number or leave the optional field blank. No public phone-availability lookup is exposed. Publish `host.html` and `js/host.js` for the updated hint and generic registration-error guidance. This needs no Edge Function deployment. Numbers remain unverified: the upgrade does not set `phone_confirmed_at`, send SMS or change email confirmation. Never use these numbers as proof of identity or for security decisions.
+[`supabase/signup-phone.sql`](supabase/signup-phone.sql) copies signup numbers into the Auth **Phone** column. Apply [`supabase/require-signup-phone.sql`](supabase/require-signup-phone.sql) afterward to require a number for new accounts; do not reapply the older optional-phone script afterward. This migration affects new Auth accounts in the Personal project, not existing accounts, and must not be applied to the separate Education project. Numbers are normalized to digits with the country code (a leading `00` is removed); the existing Auth uniqueness constraint requires one account per number. Invalid or duplicate numbers fail, and no public phone-availability lookup is exposed. Publish the updated website files and Terms before applying the required-phone migration, so the form asks for a number before the server enforces it. This needs no Edge Function deployment. Numbers remain unverified: the migration does not set `phone_confirmed_at`, send SMS or change email confirmation. Never use these numbers as proof of identity or for security decisions.
 
 The sign-up page uses the same neutral confirmation message for new email addresses and known duplicate-account responses. This does not control Supabase's direct authentication API; verify its deployed responses, email-confirmation settings and rate limits separately before public launch.
 
@@ -648,6 +713,12 @@ Codes and player credentials are bearer credentials: anyone who has one can clai
 
 ## Session pacing
 
+From the second chapter, **Story so far** shows and reads an AI recap of published scenes and confirmed choices. A separate recap request is made for each later chapter using only published scenes and recorded choices, not the private plan, mystery case, discussion notes or unrevealed chapters. The recap and any English translation are included in chapter quality and safety checks; Mystery drafts also show them to the Host for review before publication. AI can still omit or invent details, so players and the Host should check the recap. The request adds time and AI charges and can fail: the chapter will not advance, and the Host must resume a paused standard timer before retrying. Older chapters without a recap show earlier scene excerpts and available recorded choices until a new chapter is generated. Non-English recaps include an English translation; read-aloud uses the story language.
+
+For a new Story adventure, choose 1–20 chapters. The Studio suggests a count closest to the chosen target using the selected challenge and dice counts, and explains when the 20-chapter maximum limits the suggestion. Challenges and dice must fit within that maximum. The default target is 30 minutes and the default extra allowance is 2 minutes per chapter for reading, discussion and AI waits; this is an adjustable planning assumption, not a measured duration. Apply the suggestion explicitly or choose the chapter count yourself. With no challenges, the default seven chapters estimate 28 minutes: a 14-minute timed budget, including up to two minutes for the ending, plus a 14-minute allowance. Challenge chapters add one minute to that budget; dice chapters do not add time but must fit between the opening and ending. Times can vary substantially, and early unlocks or finishing can shorten the session. This is not a cutoff or a promise to finish on target. Existing adventures above 20 chapters can continue, and applying changes keeps their original chapter count, regardless of the new-adventure suggestion.
+
+To enforce the new-adventure limit on the server, apply [`supabase/story-chapter-limit.sql`](supabase/story-chapter-limit.sql) after the existing Story schema and upgrades, then publish `host.html`, `js/host.js` and the updated guide and guide links. The migration permits existing above-limit counts to remain unchanged; it rejects new above-limit adventures and changes to a different above-limit count. Complete the other pending prerequisites before publication. No migration or deployment is performed automatically.
+
 In the final chapter, each player can choose **Finish adventure**. A solo adventure ends immediately; a group waits until every player has confirmed, then ends and returns everyone to the code page. If the timer reaches zero during the final chapter, it stops while players finish. If it runs out before the final chapter, the adventure ends as before and players can return to the code page. **New session** ends the current adventure early if needed, releases its player connections and prepares the Studio for another adventure. Connected player pages return to the code page when they next refresh; offline or backgrounded pages do so when they reconnect or become active. Updating the story resets finish confirmations.
 
 The Host can optionally select a personalised final chapter. The AI is asked to give each protagonist a positive moment and reflect the recorded choices and solved challenges, without inventing contributions. This is guidance, not a guarantee of the generated result. Recorded choice turns and solved challenge text are sent to OpenAI when generating this ending; older adventures may have less detailed history. **Apply changes & restart story** asks for confirmation, then restarts the adventure and clears its progress and notes.
@@ -656,9 +727,11 @@ Each story moment starts with an age-appropriate question for the group to discu
 
 The Host can optionally enter discussion notes in the Player View for the current chapter. Notes save automatically and are visible to every player with a private adventure link. Wait for save confirmation before a player chooses: saved notes from the current and earlier chapters are sent to OpenAI as context for the next chapter. Notes saved after generation starts can only influence later chapters; final-chapter notes cannot change an ending already generated. Avoid sensitive information. **Apply changes & restart story** restarts the story and clears its notes.
 
-While an adventure is active, the Host can request a private AI twist suggestion and approve or dismiss it. An approved twist is sent to OpenAI as guidance for the next chapter after a player chooses; it is not shown to players in advance, and AI may not follow it exactly. Generating suggestions incurs AI charges. Clear the approved twist to remove it. If the twist changes while a chapter is generating, the chapter cannot be saved and the choice must be retried; its discarded illustration is removed when possible. Ending or restarting the adventure clears pending twists. Avoid sensitive information in story details.
+While an adventure is active, the Story Master can write one private idea for the next chapter, or request and edit an AI twist suggestion. Save the idea before a player chooses; unsaved drafts and suggestions are not sent. The saved idea survives a Host page reload, replaces any previously saved twist, and is sent to OpenAI as creative context for the next chapter. It is checked for safety when that chapter is generated. Players cannot see it beforehand, but it may appear in the story; AI may overlook it and is told to respect player choices, safety and Mystery constraints, but checks can miss mistakes. Generating suggestions incurs AI charges. Clear the saved idea to remove it. A saved idea cannot be changed while the next chapter is being generated or a Mystery draft is awaiting review. If the save cannot be confirmed, check the saved idea before choosing; another player can still choose on their own device, so coordinate before unlocking choices. Ending or restarting the adventure clears pending guidance. Avoid sensitive information.
 
-The Host can choose how many chapters have challenges, from zero to one fewer than the number of chapters, and select built-in, AI-generated, or mixed puzzles. Mixed mode selects a source randomly for each challenge, so a short adventure may not contain both. Challenges are placed randomly as the adventure progresses; the ending has no challenge. After discussion, the current player's multiple-choice challenge must be solved before the story choice becomes available. Incorrect answers can be retried. The moment timer keeps running during the challenge; choices unlock when the challenge is solved or skipped and the timer has ended; the Host's early unlock skips the timer wait, not the challenge. Challenge time extends the adventure beyond its estimated duration. Updating the story resets progress and randomly places new challenges. Existing adventures retain built-in puzzles by default.
+For next-chapter guidance, apply [`supabase/story-instructions.sql`](supabase/story-instructions.sql) after `story-twists.sql`, `story-generation-status.sql`, `story-mystery-review.sql` and `story-standard-generation-hold.sql`, then deploy the matching `story-ai` function and updated Host and guide files. Reapply `story-instructions.sql` if `story-twists.sql` is run again, because the older script replaces the guidance-saving function. These files also contain other pending changes; complete their prerequisites before publication. No migration or deployment is performed automatically.
+
+The Host can choose how many chapters have challenges, from zero to one fewer than the number of chapters, and select built-in, AI-generated, or mixed puzzles. Mixed mode selects a source randomly for each challenge, so a short adventure may not contain both. Challenges are placed randomly as the adventure progresses; the ending has no challenge. After discussion, the current player's multiple-choice challenge must be solved before the story choice becomes available. Incorrect answers can be retried. The moment timer keeps running during the challenge; choices unlock when the challenge is solved or skipped and the timer has ended; the Host's early unlock skips the timer wait, not the challenge. Time spent solving beyond the moment timer can extend the session beyond the estimate. Updating the story resets progress and randomly places new challenges. Existing adventures retain built-in puzzles by default.
 
 Teamwork number challenges have been retired. Apply [`supabase/retire-teamwork-challenges.sql`](supabase/retire-teamwork-challenges.sql) before publishing the updated Story pages. Existing unsolved teamwork puzzles are replaced with a built-in equation; existing adventure progress is preserved. AI-generated challenges and Mystery's private clues are unchanged.
 
@@ -713,7 +786,7 @@ For the shared next-chapter indicator, back up and compare the deployed `story-a
 
 ## Set up AI generation
 
-1. Create an OpenAI API key in your OpenAI account and make sure API billing is enabled. Story audience, concepts, player names, illustration choices, discussion notes, scenes, activities, choices, and illustration prompts are sent to OpenAI; avoid entering sensitive information. Children mode is age-appropriate; Adults mode supports richer narrative complexity without explicit or graphic content. Creating or updating an adventure generates its first chapter illustration; each later choice generates one chapter and illustration. Image generation adds usage charges, so check current image-model pricing, monitor usage, and configure any available spending limits.
+1. Create an OpenAI API key in your OpenAI account and make sure API billing is enabled. Story audience, concepts, player names, private plans, illustration choices, discussion notes, scenes, activities, choices, and illustration prompts are sent to OpenAI; avoid entering sensitive information. Children mode is age-appropriate; Adults mode supports richer narrative complexity without explicit or graphic content. For new standard adventures, the Host generates the first chapter and its illustration after approving a private plan; each later choice generates one chapter and illustration. Image generation adds usage charges, so check current image-model pricing, monitor usage, and configure any available spending limits.
 2. In the Supabase Dashboard, open **Edge Functions → Secrets** and add `OPENAI_API_KEY`. Optionally add `OPENAI_MODEL` (defaults to `gpt-4o-mini`) and `OPENAI_IMAGE_MODEL` (defaults to `gpt-image-2.5-flare`). Never put these values in `js/config.js`, the website, or a chat message.
 
 **Safety review.** Apply [`supabase/moderation.sql`](supabase/moderation.sql) and redeploy `story-ai`. The Host's story concept, player names and twists, and every generated chapter, are checked with OpenAI moderation. If a check is unavailable, invalid, or the content exceeds its 8,000-character screening limit, the request stops rather than using unchecked content; retry when the service is available. These failures do not count as moderation strikes. Flagged content is not used, is kept in `moderation_incidents` (it is not erased when the adventure ends), shows a warning in the Studio, and is emailed to the support address. Add the secret `RESEND_API_KEY` (from resend.com), and optionally `SUPPORT_EMAIL` (defaults to `admin.storybridge@gmail.com`) and `RESEND_FROM` (defaults to Resend's test sender, which can only deliver to your own Resend account email until you verify a domain). Three flagged Host inputs suspend the account automatically. To ban manually run `select public.ban_host_by_email('host@example.com', 'reason');` in the SQL Editor, and to unban delete the row from `public.host_bans`.
@@ -735,7 +808,7 @@ For the shared next-chapter indicator, back up and compare the deployed `story-a
    ```
 
    [`supabase/config.toml`](supabase/config.toml) disables the platform JWT check because players use private credentials instead of accounts. The function verifies Host sign-in for story creation and accepts either the owning Host or the active player's authenticated private connection for challenge generation. Chapter updates likewise require the owning Host or a valid player connection. Supabase supplies its service-role key to the function; it is not exposed to the site.
-5. The Host's **Create adventure** and **Apply changes & restart story** actions generate the first chapter and its illustration. When players create their own characters, the opening is generated after everyone saves. When the player whose turn it is, or the Host preview, chooses an option, the function creates the next chapter from the story so far and selected choice, with a matching audience-specific illustration. Replaced chapter images are removed from Storage. Cloud narration uses the Realtime API with the existing `OPENAI_API_KEY`; it is used only when the device has no voice matching the selected story language. If narration fails, check the Edge Function logs for the OpenAI error code and request ID. The narration request includes the text being spoken.
+5. In a new standard adventure, **Create adventure** and **Apply changes & restart story** prepare the adventure for a new plan rather than generating the opening immediately. If players create characters, everyone saves their character before the Host plans the story. The Host generates, optionally edits or regenerates, saves and approves the plan, then creates the opening and its illustration. Mystery adventures use their separate case-review process; existing unplanned standard adventures retain their earlier workflow. When the player whose turn it is, or the Host preview, chooses an option, the function creates the next chapter from the story so far and selected choice, with a matching audience-specific illustration. Replaced chapter images are removed from Storage. Cloud narration uses the Realtime API with the existing `OPENAI_API_KEY`; it is used only when the device has no voice matching the selected story language. If narration fails, check the Edge Function logs for the OpenAI error code and request ID. The narration request includes the text being spoken.
    Existing adventures need **Apply changes & restart story** once to regenerate the opening chapter for the chapter-by-chapter format.
 
 For the cloud narration connection update, redeploy `story-ai`, publish `story.html` and `js/story.js`, and reload the Player page. No new SQL migration is required if `narration-limits.sql` is already installed. An iPad and live connected adventure are needed to verify playback.
@@ -743,6 +816,10 @@ For the Realtime session parameter correction, redeploy `story-ai`; no website o
 For the cloud playback completion update, publish `story.html` and `js/story.js`, then reload the Player page. It waits for the provider's audio buffer to drain before ending; an iPad and live connected adventure are still needed to verify playback.
 
 Temporary OpenAI errors may be retried once, and malformed chapter responses may be regenerated once. Retries can increase wait times and AI charges. Image requests with an uncertain network outcome are not repeated automatically. If a chapter save cannot be confirmed, the page checks the latest adventure before offering another attempt; an unused illustration may remain in Storage when its save outcome is uncertain. Check the Edge Function logs for the failing stage and error details if problems continue.
+
+For later chapters, the first eligible published AI-generated story illustration is sent to OpenAI's image-edit API as a visual reference for the fictional characters and style. The AI is asked to create the new scene rather than repeat the old setting, but consistent appearance and scene accuracy are not guaranteed. The reference stays in the existing private story-art storage; no extra copy or player photo is stored. Mystery drafts are never used before approval. A safety fallback without characters is not eligible. Older chapters lack the eligibility marker, so an existing adventure starts using a reference only after it publishes a new eligible illustration. If the reference cannot be loaded or the configured image model does not support image edits, chapter creation stops with an error; the system does not silently omit the reference. Image inputs can increase charges and latency. Review pictures before sharing, and test the selected model with fictional data.
+
+The illustration-reference change itself needs no new SQL. Deploy the matching `story-ai`, updated Host and guide files, updated Terms and their versioned links together, after completing the other pending Story migrations. Hosts previously accepted an older Terms version; this update does not record their acceptance of the new version. Review the disclosure and any notice or consent requirements before rollout.
 
 If an illustration is rejected by the image service's safety check, the function checks the story context and asks AI for a different scene-related setting and harmless objects, without depicting characters. The context and proposed description are checked for safety, and the replacement image request is also subject to the image service's filter. A suitable replacement isn't guaranteed, and additional text and image generation can incur charges. If the fallback cannot be created for a next chapter, the chapter does not advance and the shared timer is paused. Resume it to try another choice, or change the story concept using **Apply changes & restart story**, which restarts the adventure. If the timer pause cannot be confirmed, check the timer and pause it manually if needed. Reapply the current `supabase/ai.sql` and deploy the Edge Function to enable this behavior.
 

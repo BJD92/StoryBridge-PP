@@ -181,6 +181,15 @@ test("authoritative Story and Game session lifecycles", {
   const mysteryReview = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-mystery-review.sql"), "utf8");
   await db.exec(mysteryReview);
   await db.exec(mysteryReview);
+  const storyPlan = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-plan.sql"), "utf8");
+  await db.exec(storyPlan);
+  await db.exec(storyPlan);
+  const standardGeneration = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-standard-generation-hold.sql"), "utf8");
+  await db.exec(standardGeneration);
+  await db.exec(standardGeneration);
+  const storyInstructions = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-instructions.sql"), "utf8");
+  await db.exec(storyInstructions);
+  await db.exec(storyInstructions);
   const turnUpgrade = fs.readFileSync(path.join(__dirname, "..", "supabase", "game-turn-flow-upgrade.sql"), "utf8");
   await db.exec(turnUpgrade);
   await db.exec(turnUpgrade);
@@ -232,6 +241,185 @@ test("authoritative Story and Game session lifecycles", {
     return (await one(`select public.${mode === "game" ? "game" : "parent"}_create_join_code($1,$2,$3,$4,$5,$6) as result`,
       [id, slot, hash(value), hash(code), "a".repeat(160), "b".repeat(24)])).result;
   }
+
+  const legacyStory = await story();
+  await one("update public.adventure_sessions set chapter_count=21 where id=$1", [legacyStory.id]);
+  const chapterLimit = fs.readFileSync(path.join(__dirname, "..", "supabase", "story-chapter-limit.sql"), "utf8");
+  await db.exec(chapterLimit);
+  await db.exec(chapterLimit);
+
+  await t.test("chapter limit protects new adventures while legacy adventures can restart and advance", async () => {
+    await identity("authenticated", owner);
+    const create = count => one(`insert into public.adventure_sessions
+      (id,parent_id,child_token_hash,hero,concept,tone,chapter_count)
+      values($1,$2,$3,'River','A forest','wonder',$4) returning id`,
+      [crypto.randomUUID(), owner, hash(token()), count]);
+    const created = await create(20);
+    await assert.rejects(() => create(21), /at most 20 chapters/);
+    await assert.rejects(() => one("update public.adventure_sessions set chapter_count=21 where id=$1", [created.id]),
+      /at most 20 chapters/);
+    await assert.rejects(() => one("update public.adventure_sessions set chapter_count=22 where id=$1", [legacyStory.id]),
+      /at most 20 chapters/);
+    await one(`update public.adventure_sessions set chapter_count=chapter_count,chapter=0,started=true,
+      discussion_complete=true,choice_override=true,host_seen_at=clock_timestamp(),
+      last_activity_at=clock_timestamp() where id=$1`, [legacyStory.id]);
+    const prior = (await one("select generated_story from public.adventure_sessions where id=$1", [legacyStory.id])).generated_story;
+    const generation = crypto.randomUUID();
+    await identity("service_role");
+    assert.equal((await one("select public.claim_standard_story_generation($1,$2,0,$3,0,null,$4::jsonb) as value",
+      [legacyStory.id, owner, generation, JSON.stringify(prior)])).value, true);
+    const next = {chapters: [...prior.chapters, {title: "River", scene: "A bridge", choices: ["Cross", "Wait"]}]};
+    const advanced = (await one("select public.advance_standard_story_generation($1,$2,null,null,0,$3,0,0,$4::jsonb,null) as value",
+      [legacyStory.id, generation, owner, JSON.stringify(next)])).value;
+    assert.equal(advanced.chapter, 1);
+    assert.equal(advanced.chapter_count, 21);
+    await identity("authenticated", owner);
+    await one(`update public.adventure_sessions set chapter_count=21,chapter=0,started=false,
+      generated_story=$2::jsonb where id=$1`, [legacyStory.id, JSON.stringify(prior)]);
+    const restarted = await one("select chapter,chapter_count from public.adventure_sessions where id=$1", [legacyStory.id]);
+    assert.equal(restarted.chapter, 0);
+    assert.equal(Number(restarted.chapter_count), 21);
+    await db.exec("reset role");
+  });
+
+  await t.test("next-chapter guidance is private, durable and locked during generation", async () => {
+    const s = await story(), connection = token();
+    await one(`update public.adventure_sessions set started=true,discussion_complete=true,choice_override=true,
+      host_seen_at=clock_timestamp(),last_activity_at=clock_timestamp() where id=$1`, [s.id]);
+    await one(`update public.adventure_participants set connection_hash=$2,connection_expires_at=clock_timestamp()+interval '2 minutes'
+      where session_id=$1 and slot=0`, [s.id, hash(connection)]);
+    await identity("authenticated", owner);
+    const get = () => one("select public.parent_get_story_twist($1,0) as value", [s.id]);
+    const set = value => one("select public.parent_set_story_twist($1,0,$2) as value", [s.id, value]);
+    assert.equal((await get()).value.suggestion, null);
+    assert.equal((await set("A secret garden")).value.suggestion, "A secret garden");
+    assert.equal((await get()).value.suggestion, "A secret garden");
+    await assert.rejects(() => set("x".repeat(501)), /Invalid story guidance/);
+    await identity("authenticated", other);
+    await assert.rejects(get, /Adventure not found/);
+    await assert.rejects(() => set("Other host"), /Adventure not found/);
+    await identity("anon");
+    await assert.rejects(get, /permission denied/);
+    await assert.rejects(() => one("select * from public.adventure_story_twists"), /permission denied/);
+    const playerView = (await one("select public.get_child_adventure($1,$2) as value", [s.token, connection])).value;
+    assert.doesNotMatch(JSON.stringify(playerView), /A secret garden/);
+    const generation = crypto.randomUUID();
+    await db.exec("reset role");
+    const prior = (await one("select generated_story from public.adventure_sessions where id=$1", [s.id])).generated_story;
+    await identity("service_role");
+    assert.equal((await one("select public.claim_standard_story_generation($1,$2,0,$3,0,null,$4::jsonb) as value",
+      [s.id, owner, generation, JSON.stringify(prior)])).value, true);
+    await identity("authenticated", owner);
+    assert.equal((await get()).value.suggestion, "A secret garden");
+    await assert.rejects(() => set("Changed during generation"), /being created or reviewed/);
+    await assert.rejects(() => set(null), /being created or reviewed/);
+    await identity("service_role");
+    await one("select public.release_standard_story_generation($1,$2)", [s.id, generation]);
+    await identity("authenticated", owner);
+    assert.equal((await set(null)).value.applied, false);
+    assert.equal((await get()).value.suggestion, null);
+  });
+
+  await t.test("story plans remain private and require current host approval", async () => {
+    await db.exec("reset role");
+    const id = crypto.randomUUID(), value = token(), connection = token(), generation = crypto.randomUUID();
+    await one(`insert into public.adventure_sessions(id,parent_id,child_token_hash,hero,concept,tone,story_plan_required)
+      values($1,$2,$3,'River','A forest','wonder',true)`, [id, owner, hash(value)]);
+    await one(`insert into public.adventure_participants(session_id,slot,label,child_token_hash,connection_hash,connection_expires_at)
+      values($1,0,'River',$2,$3,clock_timestamp()+interval '2 minutes')`, [id, hash(value), hash(connection)]);
+    await assert.rejects(one("update public.adventure_sessions set started=true where id=$1", [id]), /opening.*before starting/i);
+    await identity("service_role", null);
+    const claim = await one("select public.claim_story_plan($1,$2,$3,null,false) as snapshot", [id, owner, generation]);
+    assert.equal(claim.snapshot.participants[0].name, "River");
+    const staged = await one("select public.stage_story_plan($1,$2,$3,$4) as revision",
+      [id, owner, generation, "A private plan"]);
+    await assert.rejects(one("select * from public.story_plans"), /permission denied/i);
+    await assert.rejects(one("select public.claim_story_plan($1,$2,$3,$4,false)",
+      [id, owner, crypto.randomUUID(), crypto.randomUUID()]), /plan changed/i);
+    await assert.rejects(one("select public.claim_story_plan($1,$2,$3,null,false)",
+      [id, owner, crypto.randomUUID()]), /plan changed/i);
+    const editGeneration = crypto.randomUUID();
+    await one("select public.claim_story_plan($1,$2,$3,$4,true)", [id, owner, editGeneration, staged.revision]);
+    const edited = await one("select public.stage_story_plan($1,$2,$3,$4) as revision",
+      [id, owner, editGeneration, "An edited private plan"]);
+    await assert.rejects(one("select public.claim_story_plan($1,$2,$3,$4,false)",
+      [id, owner, crypto.randomUUID(), staged.revision]), /plan changed/i);
+    await db.exec("reset role");
+    await one("update public.adventure_participants set label='River Two' where session_id=$1", [id]);
+    await identity("service_role", null);
+    await assert.rejects(one("select public.claim_story_plan($1,$2,$3,$4,true)",
+      [id, owner, crypto.randomUUID(), edited.revision]), /plan changed/i);
+    const regenerate = crypto.randomUUID();
+    await one("select public.claim_story_plan($1,$2,$3,$4,false)", [id, owner, regenerate, edited.revision]);
+    await one("select public.release_story_plan($1,$2)", [id, regenerate]);
+    await db.exec("reset role");
+    await one("update public.adventure_participants set label='River' where session_id=$1", [id]);
+    await identity("anon", null);
+    await assert.rejects(one("select * from public.story_plans"), /permission denied/i);
+    await assert.rejects(one("select public.host_get_story_plan($1)", [id]), /permission denied/i);
+    const playerView = (await one("select public.get_child_adventure($1,$2) as data", [value, connection])).data;
+    assert.equal(playerView.generated_story, null);
+    assert.doesNotMatch(JSON.stringify(playerView), /edited private plan/i);
+    await identity("authenticated", other);
+    await assert.rejects(one("select public.host_get_story_plan($1)", [id]), /not found/i);
+    await assert.rejects(one("select public.host_approve_story_plan($1,$2)", [id, edited.revision]), /cannot be approved/i);
+    await identity("authenticated", owner);
+    const before = await one("select public.host_get_story_plan($1) as result", [id]);
+    assert.equal(before.result.plan, "An edited private plan");
+    assert.equal(before.result.approved, false);
+    await assert.rejects(one("select public.host_approve_story_plan($1,$2)", [id, staged.revision]), /changed/i);
+    assert.equal((await one("select public.host_approve_story_plan($1,$2) as ok", [id, edited.revision])).ok, true);
+    await db.exec("reset role");
+    await one("update public.adventure_participants set label='River Two' where session_id=$1", [id]);
+    await identity("service_role", null);
+    const staleGeneration = crypto.randomUUID();
+    await one("select public.claim_story_plan($1,$2,$3,$4,false)", [id, owner, staleGeneration, edited.revision]);
+    const refreshedPlan = await one("select public.stage_story_plan($1,$2,$3,$4) as revision",
+      [id, owner, staleGeneration, "A new private plan"]);
+    await identity("authenticated", owner);
+    await one("select public.host_approve_story_plan($1,$2)", [id, refreshedPlan.revision]);
+    await db.exec("reset role");
+    await assert.rejects(one("update public.adventure_sessions set concept='Changed',generated_story='{}' where id=$1", [id]),
+      /settings changed/i);
+    await one("update public.adventure_sessions set generated_story=$2::jsonb where id=$1",
+      [id, JSON.stringify({chapters:[{title:"Start",scene:"River explores.",activity:"Why?",choices:["Go","Wait"]}]})]);
+    await one("update public.adventure_sessions set ended=true where id=$1", [id]);
+    assert.equal((await one("select count(*)::int as count from public.story_plans where session_id=$1", [id])).count, 0);
+  });
+
+  await t.test("player-created characters stay locked through planning and a restart clears the plan", async () => {
+    await db.exec("reset role");
+    const id = crypto.randomUUID(), value = token(), generation = crypto.randomUUID();
+    await one(`insert into public.adventure_sessions(id,parent_id,child_token_hash,hero,concept,tone,story_plan_required,character_setup)
+      values($1,$2,$3,'Mia','A forest','wonder',true,true)`, [id, owner, hash(value)]);
+    await one(`insert into public.adventure_participants(session_id,slot,label,child_token_hash,character_name,character_strength,character_item)
+      values($1,0,'Mia',$2,'Nova','kindness','compass')`, [id, hash(value)]);
+    await identity("service_role", null);
+    await assert.rejects(one("select public.claim_story_plan($1,$2,$3,null,false)", [id, owner, generation]), /cannot be prepared/i);
+    await identity("authenticated", owner);
+    const locked = await one("select public.parent_lock_characters($1) as data", [id]);
+    assert.equal(locked.data.participants[0].name, "Nova");
+    await identity("service_role", null);
+    const claim = await one("select public.claim_story_plan($1,$2,$3,null,false) as snapshot", [id, owner, generation]);
+    assert.equal(claim.snapshot.participants[0].item, "compass");
+    const plan = await one("select public.stage_story_plan($1,$2,$3,$4) as revision",
+      [id, owner, generation, "A story about a compass"]);
+    await identity("authenticated", owner);
+    await one("select public.host_approve_story_plan($1,$2)", [id, plan.revision]);
+    await one("update public.adventure_sessions set generated_story=$2::jsonb where id=$1", [id,
+      JSON.stringify({_character_revision:locked.data.revision,
+        chapters:[{title:"Start",scene:"Nova explores.",activity:"Why?",choices:["Go","Wait"]}]})]);
+    await db.exec("reset role");
+    await one("insert into public.adventure_challenge_answers(session_id,chapter,correct_index) values($1,0,1)", [id]);
+    await one(`insert into public.adventure_challenge_jobs(session_id,challenge_id,generation_id,expires_at)
+      values($1,$2,$3,clock_timestamp()+interval '2 minutes')`, [id, crypto.randomUUID(), crypto.randomUUID()]);
+    await identity("authenticated", owner);
+    await one("update public.adventure_sessions set generated_story=null,concept='A new forest' where id=$1", [id]);
+    assert.equal((await one("select public.host_get_story_plan($1) as plan", [id])).plan, null);
+    await db.exec("reset role");
+    assert.equal((await one("select count(*)::int as count from public.adventure_challenge_answers where session_id=$1", [id])).count, 0);
+    assert.equal((await one("select count(*)::int as count from public.adventure_challenge_jobs where session_id=$1", [id])).count, 0);
+  });
 
   await t.test("mystery case review and private profiles are scoped to the correct host and player", async () => {
     const s = await story(), second = token(), connections = [token(), token()];
@@ -372,7 +560,7 @@ test("authoritative Story and Game session lifecycles", {
       }
       const image = `${parentHash}/${id}/${generation}/chapter-${expected + 2}.jpg`;
       const chapter = {title, scene: title + " scene", activity: "What do you think?",
-        choices: ["Look", "Listen"], image_path: image};
+        choices: ["Look", "Listen"], image_path: image, image_reference_eligible: true};
       const next = {chapters: [...(prior ? prior.chapters : []), chapter], choice_history: []};
       await identity("service_role");
       const revision = (await one(`select public.stage_story_mystery_chapter($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10::jsonb) as value`,
@@ -424,6 +612,8 @@ test("authoritative Story and Game session lifecycles", {
     assert.doesNotMatch(JSON.stringify(waiting), /Unapproved next/);
     await identity("authenticated", owner);
     await assert.rejects(() => one("select public.parent_set_timer($1,1080,false,false)", [id]), /timer is held/);
+    await assert.rejects(() => one("select public.parent_set_story_twist($1,0,$2)", [id, "Change the mystery"]),
+      /being created or reviewed/);
     await one("select public.host_decide_story_mystery_draft($1,$2,false)", [id, rejected.revision]);
     await db.exec("reset role");
     const resumed = await one("select paused,timer_updated_at from public.adventure_sessions where id=$1", [id]);
@@ -437,6 +627,8 @@ test("authoritative Story and Game session lifecycles", {
     const after = (await one("select public.get_child_adventure($1,$2) as value", [player, connection])).value;
     assert.equal(after.chapter, 1);
     assert.equal(after.generated_story.chapters[1].title, "Approved next");
+    assert.equal(after.generated_story.chapters[0].image_reference_eligible, true);
+    assert.equal(after.generated_story.chapters[1].image_reference_eligible, true);
     await db.exec("reset role");
     assert.deepEqual((await one("select paths from public.adventure_image_cleanup where session_id=$1", [id])).paths, [rejected.image]);
     await one(`update public.adventure_sessions set discussion_complete=true,choice_override=true,
@@ -528,6 +720,102 @@ test("authoritative Story and Game session lifecycles", {
     assert.deepEqual((await one("select last_activity_at from public.adventure_sessions where id=$1", [s.id])).last_activity_at, activityBefore);
     await identity("anon");
     assert.equal((await one("select public.get_child_adventure($1,$2) as result", [second, secondConnection])).result.chapter_generation_id, null);
+    await db.exec("reset role");
+  });
+
+  await t.test("standard generation holds the timer and restores its previous state only on a matching save", async () => {
+    const s = await story(), generation = crypto.randomUUID(), connection = token();
+    const original = (await one("select generated_story from public.adventure_sessions where id=$1", [s.id])).generated_story;
+    await one(`update public.adventure_sessions set started=true,discussion_complete=true,paused=false,
+      remaining_seconds=1000,timer_updated_at=clock_timestamp()-interval '10 seconds',choice_override=true,
+      host_seen_at=clock_timestamp(),last_activity_at=clock_timestamp() where id=$1`, [s.id]);
+    await identity("authenticated", owner);
+    await one("select public.parent_set_story_twist($1,0,$2)", [s.id, "A helpful fox"]);
+    await db.exec("reset role");
+    const revision = (await one("select revision from public.adventure_story_twists where session_id=$1", [s.id])).revision;
+    const claim = () => one("select public.claim_standard_story_generation($1,$2,0,$3,0,null,$4::jsonb) as ok",
+      [s.id, owner, generation, JSON.stringify(original)]);
+    await identity("anon");
+    await assert.rejects(claim, /permission denied/);
+    await one("select public.get_child_adventure($1,$2)", [s.token, connection]);
+    await identity("service_role");
+    assert.equal((await claim()).ok, true);
+    assert.equal((await claim()).ok, false);
+    await assert.rejects(() => one("select public.advance_standard_story_generation($1,$2,null,null,0,$3,0,0,$4::jsonb,null)",
+      [s.id, crypto.randomUUID(), owner, JSON.stringify(original)]), /expired or the adventure changed/);
+    await identity("authenticated", owner);
+    const held = await one("select paused,remaining_seconds,timer_updated_at from public.adventure_sessions where id=$1", [s.id]);
+    assert.equal(held.paused, true);
+    assert.ok(held.remaining_seconds <= 990 && held.remaining_seconds >= 988);
+    assert.equal(held.timer_updated_at, null);
+    await assert.rejects(() => one("select public.parent_set_timer($1,900,false,false)", [s.id]), /timer is held/);
+    const next = {chapters:[...original.chapters, {title:"River",scene:"A bridge",choices:["Cross","Wait"],
+      image_path:`${hash(owner)}/${s.id}/${generation}/chapter-2.jpg`, image_reference_eligible:true}],
+      _story_twist_revision: revision};
+    await identity("service_role");
+    const saved = (await one("select public.advance_standard_story_generation($1,$2,null,null,0,$3,0,0,$4::jsonb,null) as result",
+      [s.id,generation,owner,JSON.stringify(next)])).result;
+    assert.equal(saved.chapter, 1);
+    assert.equal(saved.paused, false);
+    assert.equal(saved.discussion_complete, false);
+    assert.equal(saved.generated_story._story_twist_revision, undefined);
+    assert.equal(saved.generated_story.chapters[1].image_reference_eligible, true);
+    assert.equal((await one("select public.release_standard_story_generation($1,$2) as ok", [s.id,generation])).ok, false);
+    await db.exec("reset role");
+    assert.equal((await one("select count(*)::int as count from public.adventure_story_twists where session_id=$1", [s.id])).count, 0);
+    await identity("authenticated", owner);
+    await assert.rejects(() => one("select public.parent_get_story_twist($1,0)", [s.id]), /no longer available/);
+    assert.equal((await one("select public.parent_get_story_twist($1,1) as value", [s.id])).value.suggestion, null);
+    await db.exec("reset role");
+  });
+
+  await t.test("failed and interrupted standard generation stay paused until the host resumes", async () => {
+    const s = await story(), connection = token(), generation = crypto.randomUUID();
+    const original = (await one("select generated_story from public.adventure_sessions where id=$1", [s.id])).generated_story;
+    await one(`update public.adventure_sessions set started=true,discussion_complete=true,paused=false,
+      remaining_seconds=1000,timer_updated_at=clock_timestamp(),choice_override=true,host_seen_at=clock_timestamp() where id=$1`, [s.id]);
+    await identity("anon");
+    await one("select public.get_child_adventure($1,$2)", [s.token, connection]);
+    await identity("service_role");
+    await one("select public.claim_standard_story_generation($1,$2,0,$3,0,null,$4::jsonb)", [s.id,owner,generation,JSON.stringify(original)]);
+    assert.equal((await one("select public.release_standard_story_generation($1,$2) as ok", [s.id,generation])).ok, true);
+    await identity("anon");
+    await assert.rejects(() => one("select public.set_child_timer($1,1000,false,$2)", [s.token,connection]), /Story Master to resume/);
+    await identity("authenticated", owner);
+    await one("select public.parent_set_timer($1,1000,false,false)", [s.id]);
+    await identity("service_role");
+    const interrupted = crypto.randomUUID();
+    await one("select public.claim_standard_story_generation($1,$2,0,$3,0,null,$4::jsonb)", [s.id,owner,interrupted,JSON.stringify(original)]);
+    await db.exec("reset role");
+    await one("update public.story_standard_generation_holds set expires_at=clock_timestamp()-interval '1 second' where session_id=$1", [s.id]);
+    await identity("anon");
+    await assert.rejects(() => one("select public.set_child_timer($1,1000,false,$2)", [s.token,connection]), /Story Master to resume/);
+    await identity("authenticated", owner);
+    await one("select public.parent_set_timer($1,1000,false,false)", [s.id]);
+    await identity("service_role");
+    assert.equal((await one("select public.release_standard_story_generation($1,$2) as ok", [s.id,interrupted])).ok, false);
+    const replacement = crypto.randomUUID();
+    await one("select public.claim_standard_story_generation($1,$2,0,$3,0,null,$4::jsonb)", [s.id,owner,replacement,JSON.stringify(original)]);
+    await assert.rejects(() => one("select public.advance_standard_story_generation($1,$2,null,null,0,$3,0,0,$4::jsonb,null)",
+      [s.id,interrupted,owner,JSON.stringify(original)]), /expired or the adventure changed/);
+    await one("select public.release_standard_story_generation($1,$2)", [s.id,replacement]);
+    await db.exec("reset role");
+  });
+
+  await t.test("a connected player can publish a reviewed chapter without resuming a manually paused timer", async () => {
+    const s = await story(), connection = token(), generation = crypto.randomUUID();
+    const original = (await one("select generated_story from public.adventure_sessions where id=$1", [s.id])).generated_story;
+    await one(`update public.adventure_sessions set started=true,discussion_complete=true,paused=true,
+      remaining_seconds=1000,choice_override=true,host_seen_at=clock_timestamp() where id=$1`, [s.id]);
+    await identity("anon");
+    await one("select public.get_child_adventure($1,$2)", [s.token, connection]);
+    await identity("service_role");
+    await one("select public.claim_standard_story_generation($1,$2,0,$3,0,null,$4::jsonb)", [s.id,owner,generation,JSON.stringify(original)]);
+    const next = {chapters:[...original.chapters, {title:"River",scene:"A bridge",choices:["Cross","Wait"]}]};
+    const saved = (await one("select public.advance_standard_story_generation($1,$2,$3,$4,0,null,0,0,$5::jsonb,null) as result",
+      [s.id,generation,s.token,connection,JSON.stringify(next)])).result;
+    assert.equal(saved.chapter, 1);
+    assert.equal(saved.paused, true);
     await db.exec("reset role");
   });
 

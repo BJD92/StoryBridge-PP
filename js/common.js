@@ -144,7 +144,7 @@
 
   function canChooseAtCurrentTime(story) {
     return Boolean(story && story.started && !story.ended && !story.image_safety_paused && !story.host_away &&
-      !story.mystery_review_pending && !(story.mystery_mode && chapterGenerating(story)) &&
+      !story.mystery_review_pending && !chapterGenerating(story) && !standardGenerationInterrupted(story) &&
       Number(story.chapter) < chapterCount(story) - 1 &&
       story.discussion_complete === true &&
       !hasPendingChallenge(story) &&
@@ -153,6 +153,11 @@
 
   function hasPendingChallenge(story) {
     return Boolean(story && story.discussion_complete && story.challenge != null && !story.challenge_solved);
+  }
+
+  function standardGenerationInterrupted(story) {
+    return Boolean(story && !story.mystery_mode && (story.story_generation_failed ||
+      (story.paused && story.chapter_generation_id && !chapterGenerating(story))));
   }
 
   function canChoose(story) {
@@ -174,7 +179,8 @@
     var chapter = Math.max(0, Math.min(count - 1, Number(story.chapter) || 0));
     if (!story.started) return "Start the timer to begin this story moment.";
     if (story.mystery_review_pending) return "Your Story Master is reviewing the next chapter.";
-    if (story.mystery_mode && chapterGenerating(story)) return "The next mystery chapter is being prepared.";
+    if (chapterGenerating(story)) return "The next chapter is being prepared; the timer is paused.";
+    if (standardGenerationInterrupted(story)) return "The next chapter could not be completed. Ask your Story Master to resume the timer before retrying.";
     if (story.host_away) return "Your Story Master has stepped away. Choices unlock when they come back.";
     if (!story.discussion_complete) return "Discuss this story moment together. Your Story Master will continue when you're ready.";
     if (chapter === count - 1) return "Enjoy this final story moment. Players can finish when they are ready.";
@@ -693,6 +699,7 @@
   window.StoryBridge = {
     bindCharacterCounter: bindCharacterCounter,
     chapterGenerating: chapterGenerating,
+    standardGenerationInterrupted: standardGenerationInterrupted,
     updateConnectionStatus: updateConnectionStatus,
     signOutHost: signOutHost,
     chapterNames: chapterNames,

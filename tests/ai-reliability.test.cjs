@@ -26,7 +26,8 @@ function service(responses) {
     crypto: {subtle: webcrypto.subtle, randomUUID: () => "11111111-1111-4111-8111-111111111111"},
     console: {error() {}, warn() {}, info() {}},
     fetch: async (...args) => {
-      if (/\/rpc\/(?:(?:claim|release)_story_generation|(?:claim|release)_story_mystery_chapter)$/.test(String(args[0]))) {
+      if (/\/rpc\/story_requires_plan$/.test(String(args[0]))) return Response.json(false);
+      if (/\/rpc\/(?:(?:claim|release)_standard_story_generation|(?:claim|release)_story_mystery_chapter)$/.test(String(args[0]))) {
         generationCalls.push(args);
         const response = context.generationResponses && context.generationResponses.shift();
         if (response instanceof Error) throw response;
@@ -76,7 +77,7 @@ function mysteryFixture(count = 2, villain = true, longFields = false) {
     story_language: "fr", tone: "mystery", chapter_count: 10, character_setup: false,
     participant_count: count, participants};
   const plan = {
-    title: "Le mystère", premise: "Un objet a disparu.", solution: "La vérité est dans les indices.",
+    title: "Le mystère", premise: "Un objet a disparu.", solution: "La vérité est dans les indices.", victim: null,
     roles: participants.map(({slot}) => ({slot, role: `Role ${slot}`,
       secret: `Secret ${slot} ` + (longFields ? "s".repeat(900) : "personnel"),
       clue: `Clue ${slot} ` + (longFields ? "c".repeat(900) : "important"),
@@ -133,6 +134,9 @@ test("mystery AI creates a bounded case in player-slot order and screens every p
   assert.match(prompt, /French/);
   assert.match(prompt, /A mystery on a train/);
   assert.match(prompt, /Exactly one player character is secretly responsible/);
+  assert.match(prompt, /exactly the listed player name/i);
+  assert.match(prompt, /who is affected/i);
+  assert.match(prompt, /separate non-player victim/i);
   const safetyCalls = mock.calls.filter(call => String(call[0]).endsWith("/moderations"));
   assert.ok(safetyCalls.length >= 3);
   const checked = safetyCalls.map(call => JSON.parse(call[1].body).input);
@@ -149,16 +153,63 @@ test("mystery AI creates a bounded case in player-slot order and screens every p
   assert.equal(mock.context.mysteryCalls.some(call => call.name === "release_story_mystery_generation"), false);
 });
 
-test("mystery generation supports a case without a player villain", async () => {
-  const {snapshot, plan} = mysteryFixture(2, false);
-  const mock = service([moderation(), completion(JSON.stringify(plan)), moderation()]);
+test("new mysteries reject an outdated non-player culprit request", async () => {
+  const {snapshot} = mysteryFixture();
+  const mock = service([]);
   enableMystery(mock, snapshot);
   const result = await mock.handler()(mysteryRequest(false));
-  assert.equal(result.status, 200);
-  const prompt = JSON.parse(mock.calls[1][1].body).messages[1].content;
-  assert.match(prompt, /No player character is the culprit/);
-  assert.equal(mock.context.mysteryCalls[0].args.p_player_villain, false);
-  assert.equal(mock.context.mysteryCalls[1].args.p_plan.roles.some(role => role.is_villain), false);
+  assert.equal(result.status, 400);
+  assert.match((await result.json()).error, /secretly responsible player/i);
+  assert.equal(mock.context.mysteryCalls.length, 0);
+});
+
+test("a case must assign exactly one responsible player", async () => {
+  for (const flags of [[false, false], [true, true]]) {
+    const {snapshot, plan} = mysteryFixture();
+    plan.roles.forEach((role, index) => { role.is_villain = flags[index]; });
+    const mock = service([moderation(), completion(JSON.stringify(plan)), completion(JSON.stringify(plan))]);
+    enableMystery(mock, snapshot);
+    const result = await mock.handler()(mysteryRequest());
+    assert.equal(result.status, 502);
+    assert.match((await result.json()).error, /exactly one player/i);
+    assert.equal(mock.context.mysteryCalls.some(call => call.name === "stage_story_mystery_case"), false);
+  }
+});
+
+test("new mysteries require at least two players and release the generation lease", async () => {
+  const {snapshot} = mysteryFixture(1);
+  const mock = service([]);
+  enableMystery(mock, snapshot);
+  const result = await mock.handler()(mysteryRequest());
+  assert.equal(result.status, 409);
+  assert.match((await result.json()).error, /at least two players/i);
+  assert.equal(mock.context.mysteryCalls.at(-1).name, "release_story_mystery_generation");
+  assert.equal(mock.calls.length, 0);
+});
+
+test("a non-player victim is preserved and safety-screened with the case", async () => {
+  const {snapshot, plan} = mysteryFixture();
+  plan.victim = {name: "Morgan", description: "The museum curator"};
+  const mock = service([moderation(), completion(JSON.stringify(plan)), moderation()]);
+  enableMystery(mock, snapshot);
+  assert.equal((await mock.handler()(mysteryRequest())).status, 200);
+  const staged = mock.context.mysteryCalls.find(call => call.name === "stage_story_mystery_case").args.p_plan;
+  assert.equal(staged.victim.name, "Morgan");
+  const screened = mock.calls.filter(([url]) => String(url).endsWith("/moderations"))
+    .map(([, options]) => JSON.parse(options.body).input);
+  assert.ok(screened.some(text => text.includes("Morgan") && text.includes("The museum curator")));
+});
+
+test("a victim cannot be assigned a player's name", async () => {
+  const {snapshot, plan} = mysteryFixture();
+  plan.victim = {name: snapshot.participants[0].name.toUpperCase(), description: "A witness"};
+  const mock = service([moderation(), completion(JSON.stringify(plan)), completion(JSON.stringify(plan))]);
+  enableMystery(mock, snapshot);
+  const result = await mock.handler()(mysteryRequest());
+  assert.equal(result.status, 502);
+  assert.match((await result.json()).error, /separate non-player character/i);
+  assert.equal(mock.context.mysteryCalls.some(call => call.name === "stage_story_mystery_case"), false);
+  assert.equal(mock.context.mysteryCalls.at(-1).name, "release_story_mystery_generation");
 });
 
 test("mystery generation rejects invalid player assignments without saving", async () => {
@@ -216,6 +267,9 @@ test("mystery case review checks private details and a corrected case can be sta
   const reviewPrompt = JSON.parse(calls[1][1].body).messages[1].content;
   assert.match(reviewPrompt, /Secret 1 personnel/);
   assert.match(reviewPrompt, /what|how and why/i);
+  assert.match(reviewPrompt, /roles are in that same slot order/i);
+  assert.match(reviewPrompt, /invented name or alias/i);
+  assert.match(reviewPrompt, /victim.*non-player victim/i);
   assert.match(JSON.parse(calls[2][1].body).messages[1].content, /culprit/);
   assert.equal(mock.context.mysteryCalls.find(call => call.name === "stage_story_mystery_case")
     .args.p_plan.roles[1].secret, corrected.roles[0].secret);
@@ -319,6 +373,7 @@ test("Story ideas accept 4,000 characters and send the entire idea to moderation
   mock.context.chapterValue = {title: "Forest", scene: "A path", activity: "", choices: ["Left", "Right"]};
   vm.runInNewContext(`requireParent = async () => "parent-id";
     generateNextChapter = async () => chapterValue;
+    reviewQualityContent = async () => [];
     generateChapterImages = async story => story;`, mock.context);
   const request = value => new Request("https://storybridge.test/story-ai", {
     method: "POST", body: JSON.stringify({...body, concept: value}),
@@ -383,6 +438,7 @@ test("Story creation stops before generating or returning unchecked content", as
     mock.context.images = 0;
     vm.runInNewContext(`requireParent = async () => "parent-id";
       generateNextChapter = async () => { generated++; return {title: "Forest", scene: "A path", activity: "", choices: ["Left", "Right"]}; };
+      reviewQualityContent = async () => [];
       generateChapterImages = async story => { images++; return story; };`, mock.context);
     const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
       method: "POST", body: JSON.stringify(body),
@@ -392,6 +448,27 @@ test("Story creation stops before generating or returning unchecked content", as
     assert.equal(mock.context.generated, failedStage === "concept" ? 0 : 1);
     assert.equal(mock.context.images, 0);
   }
+});
+
+test("a rejected opening is not illustrated or returned to the host", async () => {
+  const mock = service([]);
+  mock.context.generated = 0;
+  mock.context.images = 0;
+  vm.runInNewContext(`requireParent = async () => "parent-id";
+    serviceRpc = async name => name === "story_requires_plan" ? false : true;
+    screenContent = async () => {};
+    generateNextChapter = async () => { generated++; return {title:"Start",scene:"River explores.",activity:"Why?",choices:["Go","Wait"]}; };
+    reviewQualityContent = async () => ["relevance"];
+    generateChapterImages = async story => { images++; return story; };`, mock.context);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify({action:"create", hero:"River", hero_gender:"girl",
+      concept:"A forest", audience:"children", tone:"wonder", chapter_count:6,
+      session_id:"11111111-1111-4111-8111-111111111111"}),
+  }));
+  assert.equal(result.status, 502);
+  assert.match((await result.json()).error, /needs improvement: relevance/i);
+  assert.equal(mock.context.generated, 2);
+  assert.equal(mock.context.images, 0);
 });
 
 test("Story moderation keeps the existing adult category policy", async () => {
@@ -424,12 +501,112 @@ test("Story create checks authoritative eligibility before any moderation or gen
   vm.runInNewContext(`requireParent = async () => "parent-id";
     screenContent = async () => {};
     generateNextChapter = async () => chapterValue;
+    reviewQualityContent = async () => [];
     generateChapterImages = async story => story;`, mock.context);
   const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
     method: "POST", body: JSON.stringify(body),
   }));
   assert.equal(result.status, 200);
   assert.equal((await result.json()).generated_story.chapters[0].title, "Forest");
+});
+
+test("legacy adventures above 20 chapters can regenerate their opening", async () => {
+  const mock = service([Response.json(true)]);
+  vm.runInNewContext(`requireParent = async () => "parent-id";
+    screenContent = async () => {};
+    generateNextChapter = async prompt => {
+      globalThis.legacyPrompt = prompt;
+      return {title:"Forest",scene:"A path",activity:"Why?",choices:["Left","Right"]};
+    };
+    reviewQualityContent = async () => [];
+    generateChapterImages = async story => story;`, mock.context);
+  const result = await mock.handler()(new Request("https://storybridge.test/story-ai", {
+    method: "POST", body: JSON.stringify({action:"create", hero:"River", hero_gender:"girl",
+      concept:"A forest", audience:"children", tone:"wonder", chapter_count:21,
+      session_id:"11111111-1111-4111-8111-111111111111"}),
+  }));
+  assert.equal(result.status, 200);
+  assert.match(mock.context.legacyPrompt, /21.chapter adventure/);
+});
+
+test("story plan generation screens inputs and stages the private plan with its claim", async () => {
+  const mock = service([]);
+  const prepare = vm.runInNewContext("prepareStoryPlan", mock.context);
+  mock.context.operations = [];
+  mock.context.snapshot = {concept:"Find the moonstone", audience:"children", difficulty:"medium",
+    story_language:"en", tone:"wonder", chapter_count:3, personalized_ending:false,
+    participants:[{name:"Mia",gender:"girl",strength:"kindness",item:"compass"}]};
+  vm.runInNewContext(`
+    serviceRpc = async (name, args) => {
+      operations.push({name, args});
+      if (name === "claim_story_plan") return snapshot;
+      if (name === "stage_story_plan") return "22222222-2222-4222-8222-222222222222";
+      throw new Error("Unexpected RPC " + name);
+    };
+    screenContent = async options => operations.push({name:"screen", options});
+    generateJson = async prompt => { operations.push({name:"generate", prompt}); return {plan:"A flexible private plan"}; };
+  `, mock.context);
+  const revision = await prepare("owner", "session", null, null);
+  assert.equal(revision, "22222222-2222-4222-8222-222222222222");
+  assert.deepEqual(Array.from(mock.context.operations, op => op.name),
+    ["claim_story_plan","screen","generate","screen","stage_story_plan"]);
+  assert.match(mock.context.operations[2].prompt, /Find the moonstone/);
+  assert.match(mock.context.operations[2].prompt, /compass/);
+  assert.equal(mock.context.operations[4].args.p_plan, "A flexible private plan");
+  assert.equal(mock.context.operations[4].args.p_generation_id, mock.context.operations[0].args.p_generation_id);
+});
+
+test("planned openings require matching approved inputs and include the plan in the prompt", async () => {
+  const mock = service([]);
+  mock.context.snapshot = {concept:"Find the moonstone", audience:"children", difficulty:"medium",
+    story_language:"en", tone:"wonder", chapter_count:3, personalized_ending:false,
+    participants:[{name:"Mia",gender:"girl"}]};
+  mock.context.captured = "";
+  vm.runInNewContext(`
+    requireParent = async () => "owner";
+    serviceRpc = async name => name === "story_can_generate" || name === "story_requires_plan" ? true :
+      name === "get_approved_story_plan" ? {plan:"A friendly dragon needs help",snapshot} : null;
+    screenContent = async () => {};
+    generateReviewedStoryOpening = async prompt => {
+      captured = prompt;
+      return {title:"Start",scene:"Mia meets a dragon.",activity:"Why?",choices:["Go","Wait"]};
+    };
+    generateChapterImages = async story => story;
+  `, mock.context);
+  const body = {action:"create", session_id:"11111111-1111-4111-8111-111111111111",
+    hero:"Mia", hero_gender:"girl", concept:"Find the moonstone", audience:"children",
+    difficulty:"medium", story_language:"en", tone:"wonder", chapter_count:3};
+  const request = values => new Request("https://storybridge.test/story-ai", {
+    method:"POST", body:JSON.stringify({...body,...values})
+  });
+  assert.equal((await mock.handler()(request({}))).status, 200);
+  assert.match(mock.context.captured, /A friendly dragon needs help/);
+  mock.context.captured = "";
+  const changed = await mock.handler()(request({concept:"A different adventure"}));
+  assert.equal(changed.status, 409);
+  assert.match((await changed.json()).error, /changed after its plan was approved/i);
+  assert.equal(mock.context.captured, "");
+});
+
+test("edited plans are screened and the claim is released if screening fails", async () => {
+  const mock = service([]);
+  const prepare = vm.runInNewContext("prepareStoryPlan", mock.context);
+  mock.context.operations = [];
+  mock.context.snapshot = {concept:"A forest", audience:"children", difficulty:"medium",
+    story_language:"en", tone:"wonder", chapter_count:3, personalized_ending:false,
+    participants:[{name:"Mia",gender:"girl"}]};
+  vm.runInNewContext(`
+    serviceRpc = async (name, args) => {
+      operations.push({name,args});
+      return name === "claim_story_plan" ? snapshot : true;
+    };
+    screenContent = async options => {
+      if (options.stage === "story plan edit") throw new Error("Edit rejected");
+    };
+  `, mock.context);
+  await assert.rejects(prepare("owner", "session", "Edited plan", "revision"), /Edit rejected/);
+  assert.deepEqual(Array.from(mock.context.operations, op => op.name), ["claim_story_plan","release_story_plan"]);
+  assert.equal(mock.context.operations[0].args.p_expected_revision, "revision");
 });
 
 test("service-role Story lookups apply the inactivity deadline before retrieving private artwork", async () => {
@@ -1253,6 +1430,88 @@ test("a successful original image does not start fallback checks", async () => {
   assert.match(mock.calls[1][0], /storage\/v1\/object\/story-art/);
 });
 
+test("a later illustration uses the saved story picture as an image-edit reference", async () => {
+  const sessionId = "22222222-2222-4222-8222-222222222222";
+  const generation = "11111111-1111-4111-8111-111111111111";
+  const referencePath = "a".repeat(64) + "/" + sessionId + "/" + generation + "/chapter-1.jpg";
+  const mock = service([
+    new Response("fictional jpeg", {headers: {"content-type": "image/jpeg"}}),
+    Response.json({data: [{b64_json: "aW1hZ2U="}]}),
+    new Response("", {status: 200}),
+  ]);
+  vm.runInNewContext('sha256 = async () => "a".repeat(64);', mock.context);
+  const chapter = {title: "The river", scene: "Alice crosses.", activity: "Why?", choices: ["Go", "Stay"]};
+  const path = await mock.image(chapter, [{name: "Alice", gender: "girl"}], "A quest",
+    "owner", sessionId, 1, generation, "children", {path: referencePath, chapterIndex: 0});
+  assert.equal(path, "a".repeat(64) + "/" + sessionId + "/" + generation + "/chapter-2.jpg");
+  assert.equal(chapter.image_reference_eligible, true);
+  assert.match(String(mock.calls[0][0]), /storage\/v1\/object\/authenticated\/story-art/);
+  assert.match(String(mock.calls[1][0]), /\/images\/edits$/);
+  const form = mock.calls[1][1].body;
+  assert.equal(form.get("model"), "gpt-image-2.5-flare");
+  assert.equal(form.get("safety_identifier"), "a".repeat(64));
+  assert.match(form.get("prompt"), /only as a visual reference.*new illustration of the current scene/i);
+  assert.equal(form.get("image[]").type, "image/jpeg");
+  assert.equal(await form.get("image[]").text(), "fictional jpeg");
+  assert.equal(mock.calls[1][1].headers["Content-Type"], undefined);
+});
+
+test("invalid or unavailable reference images stop before an AI image request", async () => {
+  const sessionId = "22222222-2222-4222-8222-222222222222";
+  const generation = "11111111-1111-4111-8111-111111111111";
+  const path = "a".repeat(64) + "/" + sessionId + "/" + generation + "/chapter-1.jpg";
+  const chapter = {title: "River", scene: "Alice crosses.", activity: "Why?", choices: ["Go", "Stay"]};
+  for (const [reference, responses] of [
+    [{path: "b".repeat(64) + path.slice(64), chapterIndex: 0}, []],
+    [{path, chapterIndex: 1}, []],
+    [{path, chapterIndex: 0}, [new TypeError("network")]],
+    [{path, chapterIndex: 0}, [new Response("", {status: 404})]],
+    [{path, chapterIndex: 0}, [new Response("bad", {headers: {"content-type": "text/plain"}})]],
+    [{path, chapterIndex: 0}, [new Response("", {headers: {"content-type": "image/jpeg"}})]],
+    [{path, chapterIndex: 0}, [new Response("oversized", {headers: {"content-type": "image/jpeg", "content-length": "5242881"}})]],
+  ]) {
+    const mock = service(responses);
+    vm.runInNewContext('sha256 = async () => "a".repeat(64);', mock.context);
+    await assert.rejects(mock.image({...chapter}, [{name: "Alice", gender: "girl"}], "A quest",
+      "owner", sessionId, 1, generation, "children", reference), /illustration.*(reference|loaded|invalid)/i);
+    assert.ok(mock.calls.every(call => !String(call[0]).includes("api.openai.com")));
+  }
+});
+
+test("a rejected reference edit uses the existing checked fallback without the reference image", async () => {
+  const sessionId = "22222222-2222-4222-8222-222222222222";
+  const generation = "11111111-1111-4111-8111-111111111111";
+  const path = "a".repeat(64) + "/" + sessionId + "/" + generation + "/chapter-1.jpg";
+  const mock = service([
+    new Response("fictional jpeg", {headers: {"content-type": "image/jpeg"}}),
+    failure(400, "moderation_blocked"), moderation(), description("A peaceful riverside"), moderation(),
+    Response.json({data: [{b64_json: "aW1hZ2U="}]}), new Response("", {status: 200}),
+  ]);
+  vm.runInNewContext('sha256 = async () => "a".repeat(64);', mock.context);
+  const chapter = {title: "River", scene: "Alice crosses.", activity: "Why?", choices: ["Go", "Stay"]};
+  await mock.image(chapter, [{name: "Alice", gender: "girl"}], "A quest",
+    "owner", sessionId, 1, generation, "children", {path, chapterIndex: 0});
+  assert.equal(chapter.image_reference_eligible, false);
+  assert.match(String(mock.calls[1][0]), /\/images\/edits$/);
+  assert.match(String(mock.calls[5][0]), /\/images\/generations$/);
+  assert.doesNotMatch(mock.calls[5][1].body, /fictional jpeg|story-reference/);
+});
+
+test("saved illustration reference metadata survives validation and old chapters remain valid", () => {
+  const mock = service([]);
+  const validate = vm.runInNewContext("validateStory", mock.context);
+  const path = "a".repeat(64) + "/22222222-2222-4222-8222-222222222222/" +
+    "11111111-1111-4111-8111-111111111111/chapter-1.jpg";
+  const chapter = {title: "Start", scene: "Alice begins.", activity: "Why?", choices: ["Go", "Stay"], image_path: path};
+  assert.equal(validate({chapters: [{...chapter, image_reference_eligible: true}]}, 3, 1)
+    .chapters[0].image_reference_eligible, true);
+  assert.equal(validate({chapters: [chapter]}, 3, 1).chapters[0].image_reference_eligible, undefined);
+  assert.throws(() => validate({chapters: [{...chapter, image_reference_eligible: "true"}]}, 3, 1),
+    /invalid illustration reference details/i);
+  assert.throws(() => validate({chapters: [{...chapter, image_path: undefined, image_reference_eligible: true}]}, 3, 1),
+    /invalid illustration reference details/i);
+});
+
 test("a failed story-related fallback preserves the safety rejection and failure reason", async () => {
   for (const [fallback, message] of [
     [failure(400, "invalid_model"), /story-related replacement also failed.*couldn't create/i],
@@ -1302,14 +1561,466 @@ function prepareImageAdvance(mock) {
   vm.runInNewContext(`
     getSession = async () => ({session: testSession, participantSlot: 0});
     getStoryTwist = async () => null;
+    generateStoryRecap = async () => ({text: "Alice began her quest and chose to go."});
     generateNextChapter = async () => ({title: "Next", scene: "Alice continues.", activity: "How?", choices: ["Go", "Stay"]});
+    reviewQualityContent = async () => [];
     assertNotBanned = async () => {};
     screenContent = async () => {};
     reviewMysteryContent = async () => [];
+    reviewQualityContent = async () => [];
     sha256 = async () => "a".repeat(64);
     getSupabaseConfig = () => ({url: "https://example.test", serviceKey: "test"});
   `, mock.context);
 }
+
+test("legacy adventures above 20 chapters can generate the next chapter", async () => {
+  const mock = service([Response.json({chapter: 1})]);
+  prepareImageAdvance(mock);
+  mock.context.testSession.chapter_count = 21;
+  vm.runInNewContext(`generateChapterImage = async () => "image";`, mock.context);
+  const result = await mock.advance("a".repeat(64), 0, null, "owner", 0);
+  assert.equal(result.chapter, 1);
+  const saved = JSON.parse(mock.calls[0][1].body).p_generated_story;
+  assert.equal(saved.chapters.length, 2);
+});
+
+test("AI recaps use only published scenes and confirmed choices, including translations", async () => {
+  const mock = service([]);
+  const recap = vm.runInNewContext("generateStoryRecap", mock.context);
+  const validate = vm.runInNewContext("validateChapter", mock.context);
+  vm.runInNewContext(`
+    generateJson = async prompt => {
+      globalThis.recapPrompt = prompt;
+      return {recap: "Mia a choisi le pont.", english: "Mia chose the bridge."};
+    };
+  `, mock.context);
+  const story = {
+    chapters: [
+      {title: "Start", scene: "Mia found a bridge.", choices: ["Cross", "Wait"]},
+      {title: "River", scene: "Mia crossed the bridge.", choices: ["Follow the river", "Rest"]},
+      {title: "Future secret", scene: "Unpublished spoiler.", choices: ["A", "B"]}
+    ],
+    choice_history: [{chapter: 0, choice_index: 0, choice_text: "Cross", solved_challenge: "Private marker"},
+      {chapter: 2, choice_index: 0, choice_text: "A"}],
+    private_plan: "Hidden solution"
+  };
+  const result = await recap(story, 1, "Follow the river", "children", "fr");
+  assert.equal(result.text, "Mia a choisi le pont.");
+  assert.equal(result.english, "Mia chose the bridge.");
+  assert.match(mock.context.recapPrompt, /Mia found a bridge/);
+  assert.match(mock.context.recapPrompt, /"choice":"Cross"/);
+  assert.match(mock.context.recapPrompt, /"choice":"Follow the river"/);
+  assert.doesNotMatch(mock.context.recapPrompt, /Unpublished spoiler|Hidden solution|Private marker|Future secret/);
+  assert.match(mock.context.recapPrompt, /do not claim its outcome/i);
+  const chapter = {title: "Suite", scene: "Mia avance.", activity: "Pourquoi?", choices: ["A", "B"],
+    recap: result.text, english: {title: "Next", sentences: [{source: "Mia avance.", translation: "Mia moves."}],
+      activity: "Why?", choices: ["A", "B"], recap: result.english}};
+  assert.equal(validate(chapter).english.recap, result.english);
+  delete chapter.english.recap;
+  assert.throws(() => validate(chapter), /translated recap/i);
+  story.choice_history[0].choice_text = "A different choice";
+  await assert.rejects(recap(story, 1, "Rest", "children", "en"), /history is inconsistent/i);
+});
+
+test("a recap generation error releases the hold without creating or publishing a chapter", async () => {
+  const mock = service([]);
+  prepareImageAdvance(mock);
+  vm.runInNewContext(`
+    generateStoryRecap = async () => { throw new Error("Recap unavailable"); };
+    generateNextChapter = async () => { throw new Error("Unexpected chapter generation"); };
+  `, mock.context);
+  await assert.rejects(mock.advance("a".repeat(64), 0, null, "owner", 0), /Recap unavailable/);
+  assert.equal(mock.calls.length, 0);
+  assert.match(String(mock.generationCalls.at(-1)[0]), /release_standard_story_generation$/);
+});
+
+test("saved host guidance is screened and sent as context with the chosen action", async () => {
+  const mock = service([Response.json({chapter: 1})]);
+  prepareImageAdvance(mock);
+  mock.context.events = [];
+  vm.runInNewContext(`
+    getStoryTwist = async () => ({revision:"55555555-5555-4555-8555-555555555555",
+      suggestion:"A friendly dragon needs help"});
+    screenContent = async value => { events.push({stage:value.stage,text:value.text}); };
+    generateNextChapter = async prompt => {
+      events.push({stage:"chapter",prompt});
+      return {title:"Next",scene:"Alice continues.",activity:"How?",choices:["Go","Stay"]};
+    };
+    generateChapterImage = async () => "image";
+  `, mock.context);
+  await mock.advance("a".repeat(64), 0, null, "owner", 0);
+  assert.equal(mock.context.events[0].stage, "story twist");
+  assert.match(mock.context.events[0].text, /A friendly dragon needs help/);
+  assert.match(mock.context.events[1].prompt, /Story Master-approved idea.*A friendly dragon needs help/);
+  assert.match(mock.context.events[1].prompt, /player just chose/);
+  assert.match(mock.context.events[1].prompt, /without overriding the choice, audience safety or mystery constraints/);
+  const saved = JSON.parse(mock.calls[0][1].body).p_generated_story;
+  assert.equal(saved._story_twist_revision, "55555555-5555-4555-8555-555555555555");
+});
+
+test("rejected host guidance stops chapter generation and releases the hold", async () => {
+  const mock = service([]);
+  prepareImageAdvance(mock);
+  vm.runInNewContext(`
+    getStoryTwist = async () => ({revision:"55555555-5555-4555-8555-555555555555",suggestion:"Rejected idea"});
+    screenContent = async value => { if (value.stage === "story twist") throw new Error("Guidance failed safety check"); };
+    generateNextChapter = async () => { throw new Error("Unexpected chapter generation"); };
+  `, mock.context);
+  await assert.rejects(mock.advance("a".repeat(64), 0, null, "owner", 0), /Guidance failed safety check/);
+  assert.equal(mock.calls.length, 0);
+  assert.match(String(mock.generationCalls.at(-1)[0]), /release_standard_story_generation$/);
+});
+
+test("chapter generation references only eligible published pictures from this adventure", async () => {
+  const sessionId = "22222222-2222-4222-8222-222222222222";
+  const generation = "11111111-1111-4111-8111-111111111111";
+  const path = index => "a".repeat(64) + "/" + sessionId + "/" + generation + `/chapter-${index}.jpg`;
+  for (const eligible of [true, false, undefined]) {
+    const mock = service([Response.json({chapter: 1})]);
+    prepareImageAdvance(mock);
+    mock.context.testSession.chapter_count = 3;
+    mock.context.testSession.generated_story.chapters[0].image_path = path(1);
+    if (eligible !== undefined) mock.context.testSession.generated_story.chapters[0].image_reference_eligible = eligible;
+    mock.context.testSession.generated_story.chapters.push({
+      title: "Future", scene: "Unpublished scene", activity: "Why?", choices: ["A", "B"],
+      image_path: path(2), image_reference_eligible: true
+    });
+    vm.runInNewContext(`
+      generateChapterImage = async (...args) => { globalThis.imageReference = args[8]; return "new-image"; };
+      removeStoredImages = async () => {};
+    `, mock.context);
+    await mock.advance("a".repeat(64), 0, null, "owner", 0);
+    if (eligible) {
+      assert.equal(mock.context.imageReference.path, path(1));
+      assert.equal(mock.context.imageReference.chapterIndex, 0);
+    } else assert.equal(mock.context.imageReference, undefined);
+  }
+});
+
+test("advancing a story sends its published reference and saves the next image metadata", async () => {
+  const sessionId = "22222222-2222-4222-8222-222222222222";
+  const generation = "11111111-1111-4111-8111-111111111111";
+  const referencePath = "a".repeat(64) + "/" + sessionId + "/" + generation + "/chapter-1.jpg";
+  const mock = service([
+    new Response("fictional jpeg", {headers: {"content-type": "image/jpeg"}}),
+    Response.json({data: [{b64_json: "aW1hZ2U="}]}),
+    new Response("", {status: 200}),
+    Response.json({chapter: 1}),
+  ]);
+  prepareImageAdvance(mock);
+  Object.assign(mock.context.testSession.generated_story.chapters[0], {
+    image_path: referencePath, image_reference_eligible: true
+  });
+  await mock.advance("a".repeat(64), 0, null, "owner", 0);
+  assert.match(String(mock.calls[0][0]), /storage\/v1\/object\/authenticated\/story-art/);
+  assert.match(String(mock.calls[1][0]), /\/images\/edits$/);
+  assert.equal(await mock.calls[1][1].body.get("image[]").text(), "fictional jpeg");
+  const saved = JSON.parse(mock.calls[3][1].body).p_generated_story;
+  assert.equal(saved.chapters[0].image_path, referencePath);
+  assert.equal(saved.chapters[0].image_reference_eligible, true);
+  assert.equal(saved.chapters[1].image_reference_eligible, true);
+});
+
+test("the earliest eligible published illustration stays the reference across chapters", async () => {
+  const sessionId = "22222222-2222-4222-8222-222222222222";
+  const generation = "11111111-1111-4111-8111-111111111111";
+  const path = index => "a".repeat(64) + "/" + sessionId + "/" + generation + `/chapter-${index}.jpg`;
+  for (const [firstEligible, expectedIndex] of [[true, 0], [false, 1]]) {
+    const mock = service([Response.json({chapter: 2})]);
+    prepareImageAdvance(mock);
+    mock.context.testSession.chapter = 1;
+    mock.context.testSession.chapter_count = 4;
+    mock.context.testSession.generated_story.chapters[0].image_path = path(1);
+    mock.context.testSession.generated_story.chapters[0].image_reference_eligible = firstEligible;
+    mock.context.testSession.generated_story.chapters.push({
+      title: "Next", scene: "Alice continues.", activity: "How?", choices: ["Go", "Stay"],
+      image_path: path(2), image_reference_eligible: true
+    });
+    vm.runInNewContext(`
+      generateChapterImage = async (...args) => { globalThis.imageReference = args[8]; return "new-image"; };
+    `, mock.context);
+    await mock.advance("a".repeat(64), 0, null, "owner", 1);
+    assert.equal(mock.context.imageReference.path, path(expectedIndex + 1));
+    assert.equal(mock.context.imageReference.chapterIndex, expectedIndex);
+  }
+});
+
+test("a generated recap is reviewed, safety-checked and saved with the next chapter", async () => {
+  const mock = service([
+    completion(JSON.stringify({recap: "Alice began her quest and chose to go."})),
+    Response.json({chapter: 1})
+  ]);
+  const realRecap = vm.runInNewContext("generateStoryRecap", mock.context);
+  prepareImageAdvance(mock);
+  mock.context.generateStoryRecap = realRecap;
+  vm.runInNewContext(`
+    generateChapterImage = async () => "image";
+    screenContent = async value => { globalThis.screenedText = value.text; };
+    reviewQualityContent = async prompt => { globalThis.reviewPrompt = prompt; return []; };
+  `, mock.context);
+  await mock.advance("a".repeat(64), 0, null, "owner", 0);
+  const recapPrompt = JSON.parse(mock.calls[0][1].body).messages[1].content;
+  const saved = JSON.parse(mock.calls[1][1].body).p_generated_story;
+  assert.match(recapPrompt, /"choice":"Go"/);
+  assert.equal(saved.chapters[1].recap, "Alice began her quest and chose to go.");
+  assert.match(mock.context.reviewPrompt, /Alice began her quest and chose to go/);
+  assert.match(mock.context.screenedText, /Alice began her quest and chose to go/);
+});
+
+test("long bilingual chapters and recaps are safety-checked without exceeding the request limit", async () => {
+  const mock = service([Response.json({chapter: 1})]);
+  prepareImageAdvance(mock);
+  mock.context.testSession.story_language = "fr";
+  mock.context.screened = [];
+  vm.runInNewContext(`
+    generateStoryRecap = async () => ({text: "R".repeat(1000), english: "E".repeat(1000)});
+    generateNextChapter = async () => {
+      const source = ["A".repeat(365), "B".repeat(365), "C".repeat(365)];
+      return {title:"Suite",scene:source.join(" "),activity:"Pourquoi?",choices:["A","B"],
+        english:{title:"Next",sentences:source.map(text => ({source:text,translation:"T".repeat(1400)})),
+          activity:"Why?",choices:["A","B"]}};
+    };
+    generateChapterImage = async () => "image";
+    screenContent = async value => { screened.push(value.text); };
+  `, mock.context);
+  await mock.advance("a".repeat(64), 0, null, "owner", 0);
+  assert.equal(mock.context.screened.length, 2);
+  assert.ok(mock.context.screened.every(text => text.length <= 8000));
+  assert.equal(mock.context.screened[1], "R".repeat(1000) + "\n" + "E".repeat(1000));
+  const saved = JSON.parse(mock.calls[0][1].body).p_generated_story;
+  assert.equal(saved.chapters[1].english.recap, "E".repeat(1000));
+});
+
+test("mystery moderation checks a long translated recap in its own safe-sized chunk", async () => {
+  const blocked = Response.json({results: [{flagged: true, categories: {violence: true}}]});
+  const mock = service([moderation(), moderation(), blocked]);
+  const source = Array.from({length: 5}, (_, i) => String(i).repeat(199));
+  const chapter = {title: "Case", scene: source.join(" "), activity: "What now?", choices: ["A", "B"],
+    recap: "R".repeat(1000), english: {title: "Case", activity: "What now?", choices: ["A", "B"],
+      sentences: source.map(text => ({source: text, translation: "T".repeat(1300)})), recap: "E".repeat(1000)}};
+  const fields = vm.runInNewContext("mysteryChapterFields", mock.context)(chapter);
+  const screen = vm.runInNewContext("screenMysteryFields", mock.context);
+  await assert.rejects(screen(fields, "children"), /didn't pass the safety check/i);
+  const inputs = mock.calls.map(call => JSON.parse(call[1].body).input);
+  assert.equal(inputs.length, 3);
+  assert.ok(inputs.every(input => input.length <= 8000));
+  assert.equal(inputs[2], "E".repeat(1000));
+  assert.ok(inputs[0].includes(chapter.recap));
+});
+
+test("planned adventures include their approved plan and selected choice in the next chapter", async () => {
+  const mock = service([Response.json({chapter:1})]);
+  prepareImageAdvance(mock);
+  mock.context.testSession.story_plan_required = true;
+  vm.runInNewContext(`
+    loadApprovedStoryPlan = async () => ({plan:"A dragon needs the moonstone"});
+    generateNextChapter = async prompt => {
+      globalThis.nextPrompt = prompt;
+      return {title:"Next",scene:"Alice continues.",activity:"How?",choices:["Go","Stay"]};
+    };
+    generateChapterImage = async () => "private-image";
+  `, mock.context);
+  await mock.advance("a".repeat(64), 0, null, "owner", 0);
+  assert.match(mock.context.nextPrompt, /A dragon needs the moonstone/);
+  assert.match(mock.context.nextPrompt, /"Go"/);
+  assert.match(mock.context.nextPrompt, /do not force a predetermined outcome/i);
+});
+
+test("only a solved, unskipped challenge reaches the next standard chapter and review", async () => {
+  const question = "Which key opens the lantern gate?";
+  for (const status of ["ready", "skipped", "absent"]) {
+    const mock = service([Response.json({chapter:1})]);
+    prepareImageAdvance(mock);
+    mock.context.testSession.chapter_count = 3;
+    if (status !== "absent") {
+      mock.context.testSession.challenge = {
+        id:"33333333-3333-4333-8333-333333333333", status, question,
+      };
+      mock.context.testSession.challenge_solved = true;
+    }
+    vm.runInNewContext(`
+      generateNextChapter = async prompt => {
+        globalThis.writerPrompt = prompt;
+        return {title:"Next",scene:"Alice and the group continue.",activity:"Why?",choices:["Go","Wait"]};
+      };
+      reviewQualityContent = async prompt => { globalThis.reviewPrompt = prompt; return []; };
+      generateChapterImage = async () => "image";
+    `, mock.context);
+    await mock.advance("a".repeat(64), 0, null, "owner", 0);
+    const saved = JSON.parse(mock.calls[0][1].body).p_generated_story.choice_history[0];
+    if (status === "ready") {
+      assert.match(mock.context.writerPrompt, /The group solved this challenge/);
+      assert.ok(mock.context.writerPrompt.includes(question));
+      assert.ok(mock.context.reviewPrompt.includes(question));
+      assert.equal(saved.solved_challenge, question);
+    } else {
+      assert.doesNotMatch(mock.context.writerPrompt, /The group solved this challenge/);
+      assert.equal(mock.context.reviewPrompt.includes(question), false);
+      assert.equal(saved.solved_challenge, undefined);
+    }
+  }
+});
+
+test("continuation review checks the selected choice and established context, then retries once", async () => {
+  const mock = service([]);
+  const generate = vm.runInNewContext("generateReviewedStoryContinuation", mock.context);
+  mock.context.prompts = [];
+  mock.context.writes = [];
+  vm.runInNewContext(`
+    generateNextChapter = async prompt => {
+      writes.push(prompt);
+      return {title:"Next",scene:"Mia follows the bridge.",activity:"Why?",choices:["Go","Wait"]};
+    };
+    reviewQualityContent = async prompt => { prompts.push(prompt); return prompts.length === 1 ? ["continuity"] : []; };
+  `, mock.context);
+  await generate("Write a story", [{name:"Mia",gender:"girl"}], "children", "en", 2,
+    {concept:"Find the moonstone", selected_choice:"Cross the bridge", published:[{scene:"Mia found a bridge."}]}, false, "Mia");
+  assert.equal(mock.context.writes.length, 2);
+  assert.match(mock.context.writes[1], /continuity/);
+  assert.match(mock.context.prompts[0], /Cross the bridge/);
+  assert.match(mock.context.prompts[0], /Mia found a bridge/);
+});
+
+test("large standard groups require only the chosen spotlight name; small groups still require everyone", async () => {
+  const players = ["Mia","Kai","Remi","Sol"].map(name => ({name,gender:"girl"}));
+  const draft = {title:"Bridge",scene:"Kai tests the bridge as the group watches.",activity:"What might happen?",choices:["Cross","Wait"]};
+  const accepted = service([completion(JSON.stringify(draft))]);
+  vm.runInNewContext("reviewQualityContent = async () => [];", accepted.context);
+  const generate = vm.runInNewContext("generateReviewedStoryContinuation", accepted.context);
+  assert.equal((await generate("Write a story", players, "children", "en", 2, {}, false, "Kai")).title, "Bridge");
+  const missing = service([completion(JSON.stringify(draft)),completion(JSON.stringify(draft))]);
+  vm.runInNewContext("reviewQualityContent = async () => [];", missing.context);
+  const small = vm.runInNewContext("generateReviewedStoryContinuation", missing.context);
+  await assert.rejects(small("Write a story", players.slice(0,3), "children", "en", 2, {}, false, "Kai"),
+    /required player names/i);
+  const wrongSpotlight = service([completion(JSON.stringify(draft)),completion(JSON.stringify(draft))]);
+  vm.runInNewContext("reviewQualityContent = async () => [];", wrongSpotlight.context);
+  const large = vm.runInNewContext("generateReviewedStoryContinuation", wrongSpotlight.context);
+  await assert.rejects(large("Write a story", players, "children", "en", 2, {}, false, "Sol"), /required player names/i);
+  assert.match(JSON.parse(wrongSpotlight.calls[1][1].body).messages[1].content, /player names exactly as provided: \["Sol"\]/);
+});
+
+test("mystery chapters still require every player's name for groups of four", async () => {
+  const players = ["Mia","Kai","Remi","Sol"].map(name => ({name,gender:"girl"}));
+  const draft = {title:"Case",scene:"Kai sees the clue.",activity:"What might happen?",choices:["Look","Wait"]};
+  const mock = service([completion(JSON.stringify(draft)),completion(JSON.stringify(draft))]);
+  const generate = vm.runInNewContext("generateReviewedMysteryChapter", mock.context);
+  await assert.rejects(generate("Write a mystery", {}, players, "children", 2, "en", {}, false, false),
+    /required player names/i);
+});
+
+test("the opening and later quality reviews receive the relevant large-group spotlight", async () => {
+  const mock = service([]);
+  const players = ["Mia","Kai","Remi","Sol"].map(name => ({name,gender:"girl"}));
+  mock.context.reviewPrompts = [];
+  mock.context.required = [];
+  vm.runInNewContext(`
+    generateNextChapter = async (_prompt, names) => {
+      required.push(names);
+      return {title:"Start",scene:"The group begins.",activity:"Why?",choices:["Go","Wait"]};
+    };
+    reviewQualityContent = async prompt => { reviewPrompts.push(prompt); return []; };
+  `, mock.context);
+  const opening = vm.runInNewContext("generateReviewedStoryOpening", mock.context);
+  const next = vm.runInNewContext("generateReviewedStoryContinuation", mock.context);
+  await opening("Open", players, "children", "en", "A quest", false);
+  await next("Continue", players, "children", "en", 2, {}, false, "Remi");
+  assert.deepEqual(Array.from(mock.context.required[0]), ["Mia"]);
+  assert.deepEqual(Array.from(mock.context.required[1]), ["Remi"]);
+  assert.match(mock.context.reviewPrompts[0], /"Mia" a meaningful action/);
+  assert.match(mock.context.reviewPrompts[1], /"Remi".*meaningful action/);
+});
+
+test("the active player's choice determines the next large-group spotlight", async () => {
+  const mock = service([Response.json({chapter:1})]);
+  prepareImageAdvance(mock);
+  mock.context.testSession.participants = ["Alice","Ben","Cara","Dev"].map(name => ({name,gender:"girl"}));
+  mock.context.testSession.participant_count = 4;
+  mock.context.testSession.turn_order = [2,0,1,3];
+  vm.runInNewContext(`
+    getSession = async () => ({session:testSession, participantSlot:2});
+    generateNextChapter = async (prompt,names) => {
+      globalThis.writerPrompt = prompt; globalThis.requiredNames = names;
+      return {title:"Next",scene:"Cara helps the group.",activity:"Why?",choices:["Go","Wait"]};
+    };
+    generateChapterImage = async () => "image";
+  `, mock.context);
+  await mock.advance("a".repeat(64), 0, null, "owner", 0);
+  assert.deepEqual(Array.from(mock.context.requiredNames), ["Cara"]);
+  assert.match(mock.context.writerPrompt, /"Cara", whose choice led to this chapter/);
+});
+
+test("repeatedly rejected continuations are not illustrated or saved", async () => {
+  const mock = service([]);
+  prepareImageAdvance(mock);
+  mock.context.images = 0;
+  vm.runInNewContext(`
+    reviewQualityContent = async () => ["context"];
+    generateChapterImage = async () => { images++; return "image"; };
+  `, mock.context);
+  await assert.rejects(mock.advance("a".repeat(64), 0, null, "owner", 0), /needs improvement: context/);
+  assert.equal(mock.context.images, 0);
+  assert.equal(mock.calls.length, 0);
+  assert.match(String(mock.generationCalls.at(-1)[0]), /release_standard_story_generation$/);
+});
+
+test("standard opening review checks the concept and character details and retries once", async () => {
+  const mock = service([]);
+  const generate = vm.runInNewContext("generateReviewedStoryOpening", mock.context);
+  mock.context.reviewPrompts = [];
+  mock.context.writerPrompts = [];
+  vm.runInNewContext(`
+    generateNextChapter = async prompt => {
+      writerPrompts.push(prompt);
+      return {title:"Chapter",scene:"Mia follows the bridge.",activity:"Why?",choices:["Go","Wait"]};
+    };
+    reviewQualityContent = async prompt => {
+      reviewPrompts.push(prompt);
+      return reviewPrompts.length === 1 ? ["continuity"] : [];
+    };
+  `, mock.context);
+  const result = await generate("Write a chapter", [{name:"Mia",gender:"girl",item:"compass"}],
+    "children", "en", "Find the moonstone", false);
+  assert.equal(result.title, "Chapter");
+  assert.equal(mock.context.writerPrompts.length, 2);
+  assert.match(mock.context.writerPrompts[1], /continuity/);
+  for (const text of ["Find the moonstone", "compass", "Final chapter: false"]) {
+    assert.ok(mock.context.reviewPrompts[0].includes(text));
+  }
+});
+
+test("standard openings fail rather than publish after a repeated failed or invalid quality review", async () => {
+  for (const invalid of [false, true]) {
+    const mock = service(invalid ? [completion(JSON.stringify({approved:true, issues:["continuity"]}))] : []);
+    const generate = vm.runInNewContext("generateReviewedStoryOpening", mock.context);
+    mock.context.attempts = 0;
+    vm.runInNewContext(`
+      generateNextChapter = async () => {
+        attempts++;
+        return {title:"Chapter",scene:"Mia explores.",activity:"Why?",choices:["Go","Wait"]};
+      };
+    `, mock.context);
+    if (!invalid) vm.runInNewContext('reviewQualityContent = async () => ["relevance"];', mock.context);
+    await assert.rejects(generate("Write a chapter", [{name:"Mia",gender:"girl"}],
+      "children", "en", "A quest", false), invalid ? /quality check returned an invalid result/i : /needs improvement: relevance/i);
+    assert.equal(mock.context.attempts, invalid ? 1 : 2);
+  }
+});
+
+test("standard opening uses the real review response contract before accepting a corrected draft", async () => {
+  const mock = service([
+    completion(JSON.stringify({approved:false, issues:["context"]})),
+    completion(JSON.stringify({approved:true, issues:[]})),
+  ]);
+  const generate = vm.runInNewContext("generateReviewedStoryOpening", mock.context);
+  vm.runInNewContext(`generateNextChapter = async () =>
+    ({title:"End",scene:"Mia returns the moonstone.",activity:"How?",choices:["Reflect","Remember"]});`, mock.context);
+  await generate("Write a story", [{name:"Mia",gender:"girl"}], "children", "en", "Find the moonstone", true);
+  assert.equal(mock.calls.length, 2);
+  const review = JSON.parse(mock.calls[0][1].body).messages[1].content;
+  assert.match(review, /Final chapter: true/);
+  assert.match(review, /Find the moonstone/);
+});
 
 test("mystery continuation stages the chapter privately rather than publishing it", async () => {
   const mock = service([Response.json("33333333-3333-4333-8333-333333333333")]);
@@ -1337,6 +2048,8 @@ test("mystery continuation stages the chapter privately rather than publishing i
   assert.doesNotMatch(mock.context.mysteryPrompt, /Alice's private secret|Alice's private clue|"is_villain"/);
   assert.match(mock.context.qualityPrompt, /Alice's private clue/);
   assert.match(mock.context.qualityPrompt, /"selected_choice":"Go"/);
+  assert.match(mock.context.qualityPrompt, /Opening chapter: false/);
+  assert.match(mock.context.qualityPrompt, /Player names in the same order.*\["Alice"\]/);
   assert.doesNotMatch(mock.context.qualityPrompt, /image_path|chapter-0\.jpg/);
   assert.ok(mock.context.screenedFields.includes("Alice continues."));
   assert.match(String(mock.generationCalls[0][0]), /claim_story_mystery_chapter$/);
@@ -1345,6 +2058,9 @@ test("mystery continuation stages the chapter privately rather than publishing i
   const args = JSON.parse(mock.calls[0][1].body);
   assert.equal(args.p_case_revision, mock.context.privateCase.revision);
   assert.equal(args.p_generated_story.chapters[1].scene, "Alice continues.");
+  assert.equal(args.p_generated_story.chapters[1].recap, "Alice began her quest and chose to go.");
+  assert.ok(mock.context.screenedFields.includes("Alice began her quest and chose to go."));
+  assert.match(mock.context.qualityPrompt, /Alice began her quest and chose to go/);
 });
 
 test("mystery chapters retry private leaks without sending private fields to the writer", async () => {
@@ -1364,7 +2080,7 @@ test("mystery chapters retry private leaks without sending private fields to the
   `, mock.context);
   const plan = {solution: "Private solution", roles: [{secret: "Hidden secret", clue: "Hidden clue"}]};
   const chapter = await generate("Public guidance", plan, [{name: "Alice", gender: "girl"}],
-    "children", 2, "en", {published: [], selected_choice: "Go"}, false);
+    "children", 2, "en", {published: [], selected_choice: "Go"}, false, false);
   assert.equal(chapter.title, "Chapter");
   assert.equal(mock.context.prompts.length, 2);
   assert.ok(mock.context.prompts.every(prompt => !/Hidden secret|Hidden clue/.test(prompt)));
@@ -1381,7 +2097,32 @@ test("mystery chapters fail closed after two rejected drafts", async () => {
     reviewMysteryContent = async () => ["privacy"];
   `, mock.context);
   await assert.rejects(generate("Prompt", {}, [{name: "Alice", gender: "girl"}],
-    "children", 2, "en", {}, false), /chapter needs improvement: privacy/i);
+    "children", 2, "en", {}, false, false), /chapter needs improvement: privacy/i);
+});
+
+test("mystery opening retries missing public context without revealing private details", async () => {
+  const mock = service([]);
+  const generate = vm.runInNewContext("generateReviewedMysteryChapter", mock.context);
+  mock.context.prompts = [];
+  mock.context.reviews = [];
+  vm.runInNewContext(`
+    generateNextChapter = async prompt => {
+      prompts.push(prompt);
+      return {title:"Opening",scene:"A scene.",activity:"What next?",choices:["Go","Stay"]};
+    };
+    reviewMysteryContent = async (prompt, issues) => {
+      reviews.push({prompt, issues});
+      return reviews.length === 1 ? ["context"] : [];
+    };
+  `, mock.context);
+  const plan = {solution: "Private solution", roles: [{secret: "Hidden secret", clue: "Hidden clue"}]};
+  await generate("Public guidance", plan, [{name: "Test 3", gender: "girl"}],
+    "children", 2, "en", {published: []}, false, true);
+  assert.match(mock.context.reviews[0].prompt, /Opening chapter: true/);
+  assert.match(mock.context.reviews[0].prompt, /Player names in the same order.*\["Test 3"\]/);
+  assert.ok(mock.context.reviews[0].issues.includes("context"));
+  assert.match(mock.context.prompts[1], /publicly known event, setting and relevant people/i);
+  assert.doesNotMatch(mock.context.prompts[1], /Private solution|Hidden secret|Hidden clue/);
 });
 
 test("rejected mystery continuations release the hold without creating artwork or staging a draft", async () => {
@@ -1436,6 +2177,9 @@ test("mystery opening is generated only for an approved case and staged for revi
   assert.equal(result.status, 200);
   assert.match(mock.context.openingPrompt, /Private solution/);
   assert.match(mock.context.openingPrompt, /Investigator/);
+  assert.match(mock.context.openingPrompt, /what has happened, who is affected/i);
+  assert.match(mock.context.openingPrompt, /exact listed name and public role/i);
+  assert.match(mock.context.openingPrompt, /100 to 150 words, within 1400 characters/i);
   assert.doesNotMatch(mock.context.openingPrompt, /Hidden secret|Hidden clue|"is_villain"/);
   assert.ok(mock.context.openingScreenedFields.some(field => field.includes("Translated opening")));
   const staged = mock.context.openingCalls.find(call => call.name === "stage_story_mystery_chapter").args;
@@ -1449,6 +2193,13 @@ test("mystery chapter context rejects missing roles rather than omitting case de
   const context = vm.runInNewContext("mysteryChapterContext", mock.context);
   assert.throws(() => context({title: "Case", premise: "Premise", solution: "Solution", roles: []},
     [{name: "Alice", gender: "girl"}]), /case is incomplete/i);
+  const legacy = {title: "Case", premise: "Premise", solution: "Solution", roles: [{role: "Investigator"}]};
+  assert.equal("victim" in context(legacy, [{name: "Alice", gender: "girl"}]), false);
+  const withVictim = {...legacy, victim: {name: "Morgan", description: "Curator", secret: "not public"}};
+  assert.deepEqual(JSON.parse(JSON.stringify(context(withVictim, [{name: "Alice", gender: "girl"}]).victim)),
+    {name: "Morgan", description: "Curator"});
+  assert.throws(() => context({...legacy, victim: {name: "Morgan"}}, [{name: "Alice", gender: "girl"}]),
+    /victim is incomplete/i);
 });
 
 test("mystery draft artwork is available only through an owner-scoped revision lookup", async () => {
@@ -1494,11 +2245,11 @@ test("authenticated hosts advance for the active slot without a player token", a
   }));
   assert.equal(result.status, 200);
   assert.deepEqual(JSON.parse(JSON.stringify(mock.context.hostLookup)), {id: sessionId, slot: 1, parent: "owner"});
-  assert.match(String(mock.calls[0][0]), /advance_ai_host_option$/);
+  assert.match(String(mock.calls[0][0]), /advance_standard_story_generation$/);
   const args = JSON.parse(mock.calls[0][1].body);
   assert.equal(args.p_slot, 1);
   assert.equal(args.p_parent_id, "owner");
-  assert.equal(args.p_token, undefined);
+  assert.equal(args.p_token, null);
   assert.equal(args.p_generated_story.choice_history[0].turn_player, "Pip");
 });
 
@@ -1560,12 +2311,12 @@ test("a successful fallback saves and advances the story without pausing", async
   const result = await mock.advance("a".repeat(64), 0, null, "owner", 0);
   assert.equal(result.chapter, 1);
   assert.equal(mock.generationCalls.length, 2);
-  assert.match(mock.generationCalls[0][0], /claim_story_generation$/);
-  assert.match(mock.generationCalls[1][0], /release_story_generation$/);
+  assert.match(mock.generationCalls[0][0], /claim_standard_story_generation$/);
+  assert.match(mock.generationCalls[1][0], /release_standard_story_generation$/);
   assert.equal(JSON.parse(mock.generationCalls[0][1].body).p_generation_id,
     JSON.parse(mock.generationCalls[1][1].body).p_generation_id);
   assert.equal(mock.calls.length, 7);
-  assert.match(mock.calls[6][0], /advance_ai_child_option$/);
+  assert.match(mock.calls[6][0], /advance_standard_story_generation$/);
   const saved = JSON.parse(mock.calls[6][1].body);
   assert.equal(saved.p_generated_story.chapters[1].title, "Next");
   assert.match(saved.p_generated_story.chapters[1].image_path, /chapter-2\.jpg$/);
@@ -1590,7 +2341,7 @@ test("a rejected fallback pauses rather than advancing the chapter", async () =>
     /story-related replacement was also rejected.*timer is paused/i);
   assert.equal(mock.calls.length, 6);
   assert.match(mock.calls[5][0], /pause_timer_after_image_rejection$/);
-  assert.match(mock.generationCalls[1][0], /release_story_generation$/);
+  assert.match(mock.generationCalls[1][0], /release_standard_story_generation$/);
 });
 
 test("an existing generation prevents another chapter request", async () => {
@@ -1610,7 +2361,7 @@ test("an unconfirmed generation claim is cleared and does not start AI", async (
     await assert.rejects(mock.advance("a".repeat(64), 0, null, "owner", 0));
     assert.equal(mock.calls.length, 0);
     assert.equal(mock.generationCalls.length, 2);
-    assert.match(mock.generationCalls[1][0], /release_story_generation$/);
+    assert.match(mock.generationCalls[1][0], /release_standard_story_generation$/);
   }
 });
 
@@ -1645,7 +2396,9 @@ test("a rejected next illustration pauses the same story and explains the result
     vm.runInNewContext(`
       getSession = async () => ({session: testSession, participantSlot: 0});
       getStoryTwist = async () => null;
+      generateStoryRecap = async () => ({text: "Alice chose to go."});
       generateNextChapter = async () => ({title: "Next", scene: "Alice continues.", activity: "How?", choices: ["Go", "Stay"]});
+      reviewQualityContent = async () => [];
     assertNotBanned = async () => {};
     screenContent = async () => {};
       generateChapterImage = async () => { throw new ImageModerationError(); };
@@ -1695,7 +2448,9 @@ test("chapter illustrations are retained when a save outcome is uncertain", asyn
     vm.runInNewContext(`
       getSession = async () => ({session: testSession, participantSlot: 0});
       getStoryTwist = async () => null;
+      generateStoryRecap = async () => ({text: "Alice chose to go."});
       generateNextChapter = async () => ({title: "Next", scene: "Alice continues.", activity: "How?", choices: ["Go", "Stay"]});
+      reviewQualityContent = async () => [];
     assertNotBanned = async () => {};
     screenContent = async () => {};
       generateChapterImage = async () => "generated-image";

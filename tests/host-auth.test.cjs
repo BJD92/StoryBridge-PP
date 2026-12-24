@@ -82,6 +82,7 @@ function harness(auth, rpc, options = {}) {
   element("first-name").value = " Ada ";
   element("last-name").value = " Lovelace ";
   element("date-of-birth").value = "1985-04-12";
+  element("mobile-number").value = "+44 7700 900123";
   return {api: context.window.testAuth, element, window: context.window, fetches};
 }
 
@@ -247,7 +248,7 @@ test("sign-up supports immediate sessions and reports provider errors", async ()
   mock.element("password").value = "example-password";
   await submit(mock.api);
   assert.equal(mock.window.authenticated, true);
-  assert.equal(Object.hasOwn(request.options.data, "phone"), false);
+  assert.equal(request.options.data.phone, "+44 7700 900123");
 
   const failure = harness({signUp: async () => ({
     data: null, error: {message: "Signups not allowed"}
@@ -272,14 +273,15 @@ test("sign-up does not perform a public phone-availability lookup", async () => 
   assert.match(mock.element("auth-message").textContent, /check your email/i);
 });
 
-test("registration database failures explain optional phone retry without exposing account details", async () => {
+test("registration database failures explain phone retry without exposing account details", async () => {
   const mock = harness({signUp: async () => ({
     data: null, error: {message: "Database error saving new user"}
   })});
   mock.api.switchMode();
   mock.element("mobile-number").value = "+44 7700 900123";
   await submit(mock.api);
-  assert.match(mock.element("auth-message").textContent, /different number or leave it blank/i);
+  assert.match(mock.element("auth-message").textContent, /valid mobile number.*different number/i);
+  assert.doesNotMatch(mock.element("auth-message").textContent, /leave it blank/i);
   assert.match(mock.element("auth-message").textContent, /18 or older.*accepted the terms/i);
   assert.doesNotMatch(mock.element("auth-message").textContent, /already registered|900123/i);
   assert.equal(mock.element("mobile-number").value, "+44 7700 900123");
@@ -287,6 +289,7 @@ test("registration database failures explain optional phone retry without exposi
 });
 
 const phoneSql = fs.readFileSync(path.join(__dirname, "..", "supabase", "signup-phone.sql"), "utf8");
+const requiredPhoneSql = fs.readFileSync(path.join(__dirname, "..", "supabase", "require-signup-phone.sql"), "utf8");
 const phoneSqlOptions = {skip: !process.env.PGLITE_DIR && "Set PGLITE_DIR to a PGlite package directory"};
 
 async function phoneDatabase(t) {
@@ -362,8 +365,54 @@ test("conflicting or invalid backfills roll back the entire phone upgrade", phon
   }
 });
 
-test("sign-up validates optional mobile numbers and does not disclose existing email accounts", async () => {
+test("required-phone migration enforces new accounts without changing existing accounts or verification", phoneSqlOptions, async t => {
+  const db = await phoneDatabase(t);
+  await db.query("insert into auth.users(email,raw_user_meta_data) values($1,$2::jsonb)",
+    ["existing@example.test", "{}"]);
+  await db.exec(phoneSql);
+  await db.exec(requiredPhoneSql);
+  await db.exec(requiredPhoneSql);
+  const existing = (await db.query("select phone,phone_confirmed_at from auth.users where email=$1",
+    ["existing@example.test"])).rows[0];
+  assert.deepEqual(existing, {phone: null, phone_confirmed_at: null});
+  for (const metadata of [{}, {phone: null}, {phone: ""}, {phone: "   "}, {phone: "123"}, {phone: {number: "1234567"}}]) {
+    await assert.rejects(db.query("insert into auth.users(raw_user_meta_data) values($1::jsonb)",
+      [JSON.stringify(metadata)]), {code: "22023"});
+  }
+  for (const phone of ["", "123"]) {
+    await assert.rejects(db.query("insert into auth.users(phone,raw_user_meta_data) values($1,'{}')",
+      [phone]), {code: "22023"});
+  }
+  await db.query("insert into auth.users(email,raw_user_meta_data) values($1,$2::jsonb)",
+    ["new@example.test", JSON.stringify({phone: "+44 7700 900123"})]);
+  const created = (await db.query("select phone,phone_confirmed_at from auth.users where email=$1",
+    ["new@example.test"])).rows[0];
+  assert.deepEqual(created, {phone: "447700900123", phone_confirmed_at: null});
+  await assert.rejects(db.query("insert into auth.users(raw_user_meta_data) values($1::jsonb)",
+    [JSON.stringify({phone: "0044 7700 900123"})]), {code: "23505"});
+  await db.query("insert into auth.users(email,phone,raw_user_meta_data) values($1,$2,$3::jsonb)",
+    ["native@example.test", "+64 21 333 4444", "{}"]);
+  const native = (await db.query("select phone,phone_confirmed_at from auth.users where email=$1",
+    ["native@example.test"])).rows[0];
+  assert.deepEqual(native, {phone: "64213334444", phone_confirmed_at: null});
+});
+
+test("required-phone migration refuses to run without the existing phone trigger", phoneSqlOptions, async t => {
+  const db = await phoneDatabase(t);
+  await assert.rejects(db.exec(requiredPhoneSql), /Apply signup-phone.sql/i);
+  await db.exec("rollback");
+  assert.equal((await db.query("select count(*)::int as count from auth.users")).rows[0].count, 0);
+});
+
+test("sign-up requires a valid mobile number and does not disclose existing email accounts", async () => {
   let signUps = 0;
+  for (const value of ["", "   "]) {
+    const missing = harness({signUp: async () => { signUps++; }});
+    missing.api.switchMode();
+    missing.element("mobile-number").value = value;
+    await submit(missing.api);
+    assert.match(missing.element("auth-message").textContent, /enter your mobile number/i);
+  }
   const invalid = harness({signUp: async () => { signUps++; }});
   invalid.api.switchMode();
   invalid.element("mobile-number").value = "12345";
@@ -489,6 +538,7 @@ test("a stale Terms response cannot unlock a reopened signup dialog", async () =
   mock.element("first-name").value = "Preview";
   mock.element("last-name").value = "Host";
   mock.element("date-of-birth").value = "1985-04-12";
+  mock.element("mobile-number").value = "+44 7700 900123";
   const second = mock.api.submit({preventDefault() {}});
   stale({ok: true, text: async () => fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8")});
   for (let index = 0; index < 20; index++) await Promise.resolve();
@@ -520,6 +570,10 @@ test("sign-in remains available and duplicate submissions are blocked", async ()
     await pending;
     return {data: {session: {user: {id: "user"}}}, error: null};
   }});
+  mock.api.switchMode();
+  mock.element("mobile-number").value = "";
+  mock.api.switchMode();
+  assert.equal(mock.element("mobile-number").disabled, true);
   const first = submit(mock.api);
   await submit(mock.api);
   assert.equal(calls, 1);

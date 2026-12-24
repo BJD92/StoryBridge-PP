@@ -37,6 +37,7 @@
   var lastConnectionToast = 0;
   var speechPlayback = null;
   var speechAudioCache = new Map();
+  var recapSpokenText = "";
   var mysteryPlayerSession = "";
   var mysteryProfile = null;
   var mysteryProfileLoading = false;
@@ -182,7 +183,8 @@
     $("player-character-form").classList.toggle("hidden", locked);
     $("player-character-title").textContent = locked ? "Your story is being created" : "Create your character";
     $("player-character-intro").textContent = locked ? "Your characters are ready. Please wait for the opening chapter." :
-      "Complete each field to create your hero. Your story will be created once everyone has saved their character.";
+      story.story_plan_required ? "Complete each field to create your hero. The Story Master will prepare the adventure once everyone is ready." :
+        "Complete each field to create your hero. Your story will be created once everyone has saved their character.";
     $("player-character-save").disabled = !characterLoaded || characterSaving || locked;
     $("player-character-status").textContent = characterError || characterNotice ||
       (characterLoading ? "Loading your character..." : "");
@@ -516,13 +518,16 @@
     document.body.classList.toggle("adult-audience", adultAudience);
     var characterPending = Boolean(story.character_setup && !story.started && !story.ended && !story.generated_story);
     var mysteryOpening = Boolean(story.mystery_mode && !story.started && !story.ended && !story.generated_story);
+    var planOpening = Boolean(story.story_plan_required && !story.character_setup && !story.started &&
+      !story.ended && !story.generated_story);
     document.body.classList.toggle("character-setup", characterPending);
-    $("adventure-start").classList.toggle("hidden", Boolean(story.started || story.ended || characterPending || mysteryOpening));
+    $("adventure-start").classList.toggle("hidden", Boolean(story.started || story.ended || characterPending || mysteryOpening || planOpening));
     renderCharacterSetup();
     renderMysteryProfile();
-    $("mystery-player-waiting").classList.toggle("hidden", !(mysteryOpening || story.mystery_review_pending));
+    $("mystery-player-waiting").classList.toggle("hidden", !(mysteryOpening || planOpening || story.mystery_review_pending));
     $("mystery-player-waiting").textContent = mysteryOpening ?
-      "Your Story Master is preparing the mystery." : "Your Story Master is reviewing the next chapter.";
+      "Your Story Master is preparing the mystery." : planOpening ?
+        "Your Story Master is preparing your adventure." : "Your Story Master is reviewing the next chapter.";
     $("active-story-content").classList.toggle("hidden", Boolean(!story.started && !story.ended));
     var waitingForGroup = Number(story.participant_count) > 1 && !story.started && !story.ended;
     if (waitingForGroup) {
@@ -562,7 +567,7 @@
     });
     $("child-scene-label").textContent = (adultAudience ? "◆  " : "🌙  ") + scene.place;
     $("child-emoji").textContent = scene.emoji;
-    $("child-chapter-label").textContent = characterPending || mysteryOpening ? "GET READY" : window.StoryBridge.chapterName(story, chapter).toUpperCase();
+    $("child-chapter-label").textContent = characterPending || mysteryOpening || planOpening ? "GET READY" : window.StoryBridge.chapterName(story, chapter).toUpperCase();
     $("child-title").textContent = characterPending || mysteryOpening ? "Your adventure begins here" : window.StoryBridge.chapterTitle(story, chapter);
     $("child-narrative").textContent = window.StoryBridge.sceneText(story);
     renderDiceResult();
@@ -590,10 +595,13 @@
       story.paused ? (story.started ? "▶  Resume" : "▶  Start") :
       "Ⅱ  Pause";
     $("child-pause").disabled = Boolean(story.ended || story.remaining_seconds <= 0 || busy || timerAtZeroSync ||
-      story.mystery_review_pending || (story.mystery_mode && story.chapter_generation_id));
+      story.mystery_review_pending || (story.mystery_mode && story.chapter_generation_id) ||
+      window.StoryBridge.chapterGenerating(story) ||
+      window.StoryBridge.standardGenerationInterrupted(story));
     $("break-overlay").classList.toggle("hidden",
       !(story.started && story.paused && !story.ended && !story.image_safety_paused && !story.mystery_review_pending &&
-        !(story.mystery_mode && story.chapter_generation_id)));
+        !(story.mystery_mode && story.chapter_generation_id) && !window.StoryBridge.chapterGenerating(story) &&
+        !window.StoryBridge.standardGenerationInterrupted(story)));
     $("child-choice-area").replaceChildren();
     $("ending-area").replaceChildren();
     if (canFinishAdventure()) {
@@ -758,6 +766,7 @@
         incoming.discussion_complete !== story.discussion_complete ||
         incoming.characters_locked !== story.characters_locked ||
         incoming.image_safety_paused !== story.image_safety_paused ||
+        incoming.story_generation_failed !== story.story_generation_failed ||
         incoming.chapter_count !== story.chapter_count ||
         incoming.audience !== story.audience ||
         incoming.is_my_turn !== story.is_my_turn || incoming.host_away !== story.host_away ||
@@ -772,7 +781,8 @@
         JSON.stringify(incoming.challenge) !== JSON.stringify(story.challenge) ||
         JSON.stringify(incoming.discussion_notes) !== JSON.stringify(story.discussion_notes) ||
         JSON.stringify(incoming.generated_story) !== JSON.stringify(story.generated_story);
-      if (timerModeChanged || storyChanged || !$("child-message").classList.contains("hidden") ||
+      if (timerModeChanged || storyChanged || (incoming.paused && incoming.chapter_generation_id) ||
+          !$("child-message").classList.contains("hidden") ||
           (incoming.paused && incoming.remaining_seconds !== story.remaining_seconds)) {
         var localRemaining = story.remaining_seconds;
         var movedOn = incoming.chapter === story.chapter + 1;
@@ -1061,25 +1071,65 @@
   function renderRecap(chapter) {
     var list = $("recap-list");
     var items = [];
-    for (var i = 0; i < chapter; i += 1) {
+    var speech = [];
+    var current = window.StoryBridge.generatedChapter(story, chapter);
+    var bilingual = window.StoryBridge.isBilingualLanguage(story.story_language);
+    var aiRecap = chapter > 0 && current && typeof current.recap === "string" && current.recap.trim();
+    $("recap-note").textContent = aiRecap ?
+      "AI recap based on the shared story and choices. It may contain mistakes." :
+      "AI recap unavailable for this chapter. Showing earlier scenes and any recorded choices.";
+    if (aiRecap) {
+      var recapItem = document.createElement("li");
+      if (bilingual) {
+        window.StoryBridge.renderBilingual(recapItem, aiRecap, current.english && current.english.recap, story.story_language);
+      } else {
+        recapItem.textContent = aiRecap;
+      }
+      items.push(recapItem);
+      speech.push(aiRecap);
+    }
+    var history = story.generated_story && Array.isArray(story.generated_story.choice_history) ?
+      story.generated_story.choice_history : [];
+    for (var i = 0; !aiRecap && i < chapter; i += 1) {
       var generated = window.StoryBridge.generatedChapter(story, i);
       var text = generated && typeof generated.scene === "string" ? recapSentence(generated.scene) : "";
       if (!text) continue;
       var item = document.createElement("li");
       var title = document.createElement("strong");
       title.textContent = window.StoryBridge.chapterTitle(story, i);
-      if (window.StoryBridge.isBilingualLanguage(story.story_language)) {
+      var spokenScene = text;
+      if (bilingual) {
         var translated = generated.english || {};
         var first = translated.sentences && translated.sentences[0];
         window.StoryBridge.renderBilingual(title, generated.title, translated.title, story.story_language);
         var summary = document.createElement("span");
         window.StoryBridge.renderBilingual(summary, first ? first.source : text, first && first.translation, story.story_language);
         item.append(title, summary);
+        if (first && typeof first.source === "string") spokenScene = first.source;
       } else {
-        item.append(title, document.createTextNode(" " + text));
+        var scene = document.createElement("span");
+        scene.textContent = " " + text;
+        item.append(title, scene);
       }
+      var matches = history.filter(function (choice) { return choice && choice.chapter === i; });
+      var record = matches.length === 1 ? matches[0] : null;
+      var index = record && Number.isInteger(record.choice_index) ? record.choice_index : null;
+      var chosen = index !== null && Array.isArray(generated.choices) ? generated.choices[index] : null;
+      if (typeof chosen === "string" && record.choice_text === chosen) {
+        var decision = document.createElement("span");
+        if (bilingual) {
+          var englishChoice = generated.english && generated.english.choices && generated.english.choices[index];
+          window.StoryBridge.renderBilingual(decision, chosen, englishChoice, story.story_language);
+        } else {
+          decision.textContent = " Choice: " + chosen;
+        }
+        item.appendChild(decision);
+      } else chosen = "";
+      speech.push((generated.title || window.StoryBridge.chapterTitle(story, i)) + ". " +
+        spokenScene + (chosen ? ". " + chosen : ""));
       items.push(item);
     }
+    recapSpokenText = (bilingual ? "" : "The story so far. ") + speech.join(". ");
     list.replaceChildren.apply(list, items);
     $("recap-toggle").classList.toggle("hidden", !items.length);
     if (!items.length) setRecapOpen(false);
@@ -1741,23 +1791,17 @@
     if (labels.length) speak("Your choices. " + labels.join(". Or. ") + ".", $("read-choices"));
   }
 
+  function readRecapAloud() {
+    speak(recapSpokenText, $("read-recap"));
+  }
+
   $("read-aloud").addEventListener("click", readAloud);
   $("restart-aloud").addEventListener("click", restartReadAloud);
   $("text-size").addEventListener("click", cycleTextSize);
   $("recap-toggle").addEventListener("click", function () {
     setRecapOpen($("recap-panel").classList.contains("hidden"));
   });
-  $("read-recap").addEventListener("click", function () {
-    if (story && window.StoryBridge.isBilingualLanguage(story.story_language)) {
-      var previous = story.generated_story && story.generated_story.chapters || [];
-      speak(previous.slice(0, Number(story.chapter)).map(function (chapter) {
-        return chapter.title + ". " + recapSentence(chapter.scene);
-      }).join(" "), $("read-recap"));
-    } else {
-      speak("The story so far. " + Array.from($("recap-list").children, function (item) { return item.textContent; }).join(" "),
-        $("read-recap"));
-    }
-  });
+  $("read-recap").addEventListener("click", readRecapAloud);
   applyTextSize();
   $("read-activity").addEventListener("click", readActivityAloud);
   $("read-choices").addEventListener("click", readChoicesAloud);

@@ -14,12 +14,12 @@
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=mystery-release1"></script>
-  <script src="js/common.js?v=mystery-release1" defer></script>
+  <script src="js/common.js?v=story-continuity1" defer></script>
   <script src="js/game-board.js?v=grouped-players1" defer></script>
   <script src="js/game-character-catalogue.js?v=game-feedback1" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
-  <script src="js/personal-chat.js?v=preview10" defer></script>
-  <script src="js/story.js?v=standard-challenges2" defer></script>
+  <script src="js/personal-chat.js?v=story-artref1" defer></script>
+  <script src="js/story.js?v=story-recap1" defer></script>
 </head>
 <body class="child-body dark-theme">
   <header class="topbar child-topbar">
@@ -33,7 +33,7 @@
     <div class="topbar-tools">
       <button type="button" class="text-size-button" id="text-size" aria-label="Change text size" title="Change text size">Aa</button>
       <div class="timer hidden" id="timer-pill" aria-label="Adventure timer"><span class="timer-dot" id="timer-dot"></span><strong id="timer-display">30:00</strong><span id="timer-caption">to play</span></div>
-      <a class="button button-outline" href="how-to-play.html?from=player&amp;v=personal-help1" data-reference-title="How to Play">How to play</a>
+      <a class="button button-outline" href="how-to-play.html?from=player&amp;v=story-limit1" data-reference-title="How to Play">How to play</a>
       <a class="button button-outline" href="language-device-help.html?from=player" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
       <section class="service-status" aria-label="Service status">
         <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>
@@ -79,7 +79,7 @@
         <button class="button button-outline button-wide" id="game-character-catalogue-open" type="button">View Children and Adult characters</button>
         <button class="button button-outline button-wide hidden" id="resume-adventure" type="button">Continue last adventure</button>
         <a class="button button-outline button-wide" href="personal.html">Back to main screen</a>
-        <p class="tiny-note">Players don't need an account. <a href="terms.html?v=2026-12-21.4&amp;from=player" data-reference-title="Terms and Privacy">What information is used</a></p>
+        <p class="tiny-note">Players don't need an account. <a href="terms.html?v=2026-12-24.2&amp;from=player" data-reference-title="Terms and Privacy">What information is used</a></p>
       </form>
     </section>
     <section id="child-story" class="hidden">
@@ -165,6 +165,7 @@
                 <h2>Story so far</h2>
                 <button type="button" class="audio-button" id="read-recap" aria-label="Read the story so far aloud" title="Read the story so far aloud">🔊</button>
               </div>
+              <p class="tiny-note" id="recap-note"></p>
               <ol id="recap-list"></ol>
             </section>
             <section class="activity-card" id="child-activity-card" aria-labelledby="activity-title">

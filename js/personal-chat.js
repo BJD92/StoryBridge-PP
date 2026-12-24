@@ -31,7 +31,7 @@
     var enableButton = element("button", "personal-chat-button personal-chat-primary", "I understand and enable chat");
     enableButton.type = "button";
     var privacy = element("a", "personal-chat-review", "Read the chat privacy notice");
-    privacy.href = "terms.html?v=2026-12-21.4#session-chat";
+    privacy.href = "terms.html?v=2026-12-24.2#session-chat";
     privacy.target = "_blank";
     privacy.rel = "noopener noreferrer";
     enable.append(explanation, privacy, enableButton);

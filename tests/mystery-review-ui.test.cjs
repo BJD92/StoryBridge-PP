@@ -35,7 +35,8 @@ function elements() {
 
 function hostHarness({realRefresh = false} = {}) {
   const dom = elements();
-  const context = {window: {StoryBridge: {edgeErrorMessage: async error => error.message}}, document: dom.document, Blob,
+  const context = {window: {StoryBridge: {edgeErrorMessage: async error => error.message},
+    STORYBRIDGE_CONFIG: {mysteryPreview: true}}, document: dom.document, Blob,
     URL: {createObjectURL: () => "blob:local", revokeObjectURL() {}}};
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const marker = '  $("auth-form").addEventListener("submit", authenticate);';
@@ -43,13 +44,19 @@ function hostHarness({realRefresh = false} = {}) {
   vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
     pollSession = async function () { return true; };
     ${realRefresh ? "" : "refreshMysteryReview = async function () {};"}
-    setMessage = function () {};
+    setMessage = function (id, message) { $(id).textContent = message; };
     window.reviewTest = {
       setup: function (db, session, plan, draft) {
         client = db; currentSession = session; mysteryCase = plan; mysteryDraft = draft;
       },
       render: renderMysteryReview, image: loadMysteryImage, decide: decideMysteryDraft, refresh: refreshMysteryReview,
       generate: generateMysteryCase,
+      create: createSession,
+      setupCreation: function (values) {
+        playersConfirmed = true;
+        storyValues = function () { return values; };
+        flushDiscussionNotes = async function () { return true; };
+      },
       setError: function (error) { mysteryError = error; }
     };
   }());`, context);
@@ -90,11 +97,13 @@ test("case generation errors survive refreshes and clear on retry", async () => 
   const {node, host} = hostHarness({realRefresh: true});
   let attempt = 0, caseData = null;
   const plan = {revision: "case-1", approved: false, plan: {
-    title: "Case", premise: "Premise", solution: "Answer", roles: []
+    title: "Case", premise: "Premise", solution: "Answer", roles: [],
+    victim: {name: "Morgan", description: "The curator"}
   }};
   const db = {
     rpc: async name => ({data: name === "host_get_story_mystery_case" ? caseData : null}),
-    functions: {invoke: async () => {
+    functions: {invoke: async (_name, options) => {
+      assert.equal(options.body.player_villain, true);
       attempt++;
       if (attempt < 3) return {error: {message: "Generation error " + attempt}};
       caseData = plan;
@@ -114,6 +123,17 @@ test("case generation errors survive refreshes and clear on retry", async () => 
   await host.generate();
   assert.equal(node("mystery-review-status").textContent, "");
   assert.equal(node("mystery-case-title").textContent, "Case");
+  assert.equal(node("mystery-case-victim").textContent, "Non-player victim: Morgan — The curator");
+  assert.equal(node("mystery-case-victim").classList.contains("hidden"), false);
+});
+
+test("the Story Master cannot create a single-player mystery", async () => {
+  const {node, host} = hostHarness();
+  node("mystery-mode").value = "yes";
+  host.setupCreation({character_setup: false, participant_count: 1});
+  await host.create({preventDefault() {}});
+  assert.match(node("studio-message").textContent, /at least two players/i);
+  assert.equal(node("create-session").disabled, false);
 });
 
 test("generation stays unavailable until the private review loads", async () => {
@@ -229,6 +249,20 @@ test("a failure is visible during refresh and cannot reappear after retry", asyn
   assert.doesNotMatch(node("mystery-review-status").textContent, /First failure/);
 });
 
+test("the mystery host can review the recap and its English translation before publication", () => {
+  const {node, host} = hostHarness();
+  const draft = {revision: "revision", chapter_number: 2, chapter: {
+    title: "Suite", scene: "La scène.", recap: "Le groupe a choisi le pont.", activity: "Pourquoi?",
+    choices: ["A", "B"], english: {title: "Next", recap: "The group chose the bridge.",
+      sentences: [{translation: "The scene."}], activity: "Why?", choices: ["A", "B"]}
+  }};
+  host.setup({}, {id: "session", mystery_mode: true}, null, draft);
+  host.render();
+  assert.equal(node("mystery-draft-recap").textContent, "Recap players will see: Le groupe a choisi le pont.");
+  assert.equal(node("mystery-draft-recap").classList.contains("hidden"), false);
+  assert.match(node("mystery-draft-english").children[0].textContent, /Recap: The group chose the bridge\./);
+});
+
 test("host review requires loaded artwork to publish but allows rejecting a stale draft", async () => {
   const {node, host} = hostHarness();
   const calls = [];
@@ -262,7 +296,7 @@ test("host review requires loaded artwork to publish but allows rejecting a stal
 
 test("player profile shows only returned private details and clears them on end", async () => {
   const dom = elements();
-  const context = {window: {}, document: dom.document};
+  const context = {window: {StoryBridge:{chapterGenerating: s => Boolean(s.chapter_generation_id)}}, document: dom.document};
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "story.js"), "utf8");
   const marker = '  $("read-aloud").addEventListener("click", readAloud);';
   assert.ok(source.includes(marker));
@@ -327,7 +361,7 @@ test("host choice leaves the current chapter in place while the mystery draft aw
 
 test("group timer controls remain disabled until mystery opening and review are complete", () => {
   const dom = elements();
-  const context = {window: {}, document: dom.document};
+  const context = {window: {StoryBridge:{chapterGenerating: s => Boolean(s.chapter_generation_id)}}, document: dom.document};
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const marker = '  $("auth-form").addEventListener("submit", authenticate);';
   vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `

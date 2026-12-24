@@ -23,6 +23,350 @@ test("new Story adventures use standard challenges while preserving the chosen p
   assert.equal(values.challenge_source, "ai");
 });
 
+function pacingHarness() {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "host.html"), "utf8");
+  const marker = '  $("auth-form").addEventListener("submit", authenticate);';
+  const start = source.indexOf('  $("duration-target").addEventListener');
+  const end = source.indexOf('  $("character-player").addEventListener', start);
+  assert.ok(source.includes(marker) && start >= 0 && end > start);
+  const elements = new Map();
+  function element(id) {
+    if (!elements.has(id)) {
+      const tag = html.match(new RegExp(`<input id="${id}"[^>]*>`));
+      const value = tag && tag[0].match(/value="([^"]*)"/);
+      const options = id === "challenge-source" ?
+        [{value: "builtin", textContent: "Built-in puzzles"}, {value: "ai", textContent: "AI-generated puzzles"}, {value: "mixed", textContent: "A mix of both"}] :
+        id === "personalized-ending" ?
+          [{value: "no", textContent: "Standard ending"}, {value: "yes", textContent: "Personalised ending"}] : [];
+      const node = {value: value ? value[1] : options.length ? options[0].value : "", textContent: "", disabled: false, options,
+        events: {}, classList: {toggle() {}},
+        addEventListener(name, callback) { this.events[name] = callback; }};
+      Object.defineProperty(node, "selectedIndex", {get() { return this.options.findIndex(option => option.value === this.value); }});
+      elements.set(id, node);
+    }
+    return elements.get(id);
+  }
+  const context = {
+    window: {confirm: () => true},
+    document: {getElementById: element}
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), context);
+  vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
+    previewDraft = function () {};
+    ${source.slice(start, end)}
+    window.pacing = {
+      update: updateDuration,
+      recommend: pacingRecommendation,
+      values: storyValues,
+      restart: updateAdventure,
+      prepareRestart: function () {
+        currentSession = {id: "session", chapter_count: 21, participant_count: 1};
+        childParticipants = [{slot: 0, label: "River", gender: "girl"}];
+        participantStatuses = [];
+        imagePaths = function () { return []; };
+        renderDiscussionNotes = function () {};
+        flushDiscussionNotes = async function () { return true; };
+        setMessage = function (_id, message) { window.restartMessage = message; };
+        storyValues = function (count) { window.restartCount = count; throw new Error("Stopped before network access"); };
+      }
+    };
+  }());`, context);
+  const input = (id, value) => {
+    element(id).value = String(value);
+    element(id).events.input();
+  };
+  context.window.pacing.update();
+  return {element, input, pacing: context.window.pacing, window: context.window};
+}
+
+test("advanced options remain effective when closed and reopen for invalid dice settings", () => {
+  const {element, input, pacing} = pacingHarness();
+  input("dice-count-input", 3);
+  element("challenge-source").value = "ai";
+  element("challenge-source").events.change();
+  element("personalized-ending").value = "yes";
+  element("personalized-ending").events.change();
+  element("advanced-story-options").open = false;
+  assert.equal(element("advanced-story-summary").textContent, "Dice: 3 · AI-generated puzzles · Personalised ending");
+  const values = pacing.values(7, 1, [{name: "River", gender: "girl"}]);
+  assert.equal(values.dice_chapters.length, 3);
+  assert.equal(values.challenge_source, "ai");
+  assert.equal(values.personalized_ending, true);
+  assert.equal(element("advanced-story-options").open, false);
+
+  assert.throws(() => pacing.values(3, 1, [{name: "River", gender: "girl"}]), /dice chapters/);
+  assert.equal(element("advanced-story-options").open, true);
+  element("advanced-story-options").open = false;
+  element("dice-count-input").events.invalid();
+  assert.equal(element("advanced-story-options").open, true);
+});
+
+test("duration planner suggests a close target without changing the existing timer budget or manual settings", () => {
+  const {element, input, pacing} = pacingHarness();
+  assert.equal(element("chapter-count-input").value, "7");
+  assert.equal(element("duration-total").textContent, "~28 min");
+  assert.match(element("duration-detail").textContent, /Timed budget: 14 min.*planning allowance: 14 min/);
+  assert.equal(element("duration-apply").disabled, true);
+
+  input("duration-target", 32);
+  assert.equal(element("chapter-count-input").value, "7");
+  assert.equal(element("duration-apply").disabled, false);
+  assert.equal(pacing.recommend().chapters, 8);
+  element("duration-apply").events.click();
+  assert.equal(element("chapter-count-input").value, "8");
+  assert.equal(element("duration-total").textContent, "~32 min");
+  assert.equal(element("duration-apply").disabled, true);
+
+  input("duration-target", 30);
+  input("challenge-count-input", 1);
+  input("scramble-count-input", 1);
+  input("dice-count-input", 5);
+  assert.equal(pacing.recommend().chapters, 7);
+  assert.equal(pacing.recommend().seconds, 1800);
+  assert.equal(element("chapter-count-input").value, "8");
+  element("duration-apply").events.click();
+  assert.equal(element("duration-total").textContent, "~30 min");
+  assert.match(element("duration-detail").textContent, /Timed budget: 16 min.*planning allowance: 14 min/);
+});
+
+test("duration planner respects boundaries, selected counts and invalid input", () => {
+  const {element, input, pacing} = pacingHarness();
+  input("duration-target", 1);
+  input("duration-allowance", 30);
+  input("challenge-count-input", 2);
+  input("dice-count-input", 5);
+  assert.equal(pacing.recommend().chapters, 7);
+  assert.equal(pacing.recommend().seconds, 226 * 60);
+  input("challenge-count-input", 0);
+  input("dice-count-input", 0);
+  input("duration-allowance", 0);
+  assert.equal(pacing.recommend().chapters, 1);
+  input("duration-target", 240);
+  assert.equal(pacing.recommend().chapters, 20);
+  assert.equal(pacing.recommend().seconds, 40 * 60);
+  assert.match(element("duration-suggestion").textContent, /20-chapter maximum/);
+
+  for (const [id, invalid, message] of [
+    ["duration-target", "", /target/], ["duration-target", "241", /target/],
+    ["duration-target", "1.5", /target/], ["duration-allowance", "", /allowance/],
+    ["duration-allowance", "0.25", /allowance/], ["duration-allowance", "31", /allowance/],
+    ["challenge-count-input", "-1", /multiple-choice/], ["scramble-count-input", "1.5", /scramble/],
+    ["dice-count-input", "-1", /dice/]
+  ]) {
+    const previous = element(id).value;
+    input(id, invalid);
+    assert.equal(element("duration-apply").disabled, true, `${id}: ${invalid}`);
+    assert.match(element("duration-detail").textContent, message);
+    input(id, previous);
+  }
+  input("chapter-count-input", 2);
+  input("dice-count-input", 3);
+  assert.match(element("duration-detail").textContent, /dice/);
+  assert.equal(element("duration-apply").disabled, false);
+  element("duration-apply").events.click();
+  assert.equal(Number(element("chapter-count-input").value) >= 5, true);
+});
+
+test("new adventure chapter and challenge limits are enforced without silently changing inputs", () => {
+  const {element, input, pacing} = pacingHarness();
+  const html = fs.readFileSync(path.join(__dirname, "..", "host.html"), "utf8");
+  assert.match(html, /<input id="chapter-count-input"[^>]*max="20"/);
+  input("chapter-count-input", 20);
+  assert.equal(element("challenge-count-input").max, "19");
+  assert.equal(element("dice-count-input").max, "18");
+  input("challenge-count-input", 19);
+  input("dice-count-input", 18);
+  assert.equal(pacing.recommend().chapters, 20);
+  assert.equal(element("challenge-count-input").value, "19");
+  assert.equal(element("dice-count-input").value, "18");
+  input("challenge-count-input", 20);
+  assert.equal(element("duration-apply").disabled, true);
+  assert.match(element("duration-detail").textContent, /between 0 and 19/);
+  input("challenge-count-input", 19);
+  input("dice-count-input", 19);
+  assert.equal(element("duration-apply").disabled, true);
+  assert.match(element("duration-detail").textContent, /dice chapters from 0 to 18/);
+  input("dice-count-input", 18);
+  input("chapter-count-input", 21);
+  assert.match(element("duration-detail").textContent, /1 to 20 chapters/);
+  assert.equal(element("chapter-count-input").value, "21");
+});
+
+test("using a new-adventure suggestion does not change the count when restarting an existing adventure", async () => {
+  const {element, input, pacing, window} = pacingHarness();
+  input("duration-target", 40);
+  element("duration-apply").events.click();
+  assert.equal(element("chapter-count-input").value, "10");
+  input("duration-target", 32);
+  element("duration-apply").events.click();
+  assert.equal(element("chapter-count-input").value, "8");
+  pacing.prepareRestart();
+  await pacing.restart();
+  assert.equal(window.restartCount, 21);
+  assert.match(window.restartMessage, /Stopped before network access/);
+});
+
+function guidanceHarness(initial = null) {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
+  const start = source.indexOf("  function renderStoryTwist()");
+  const end = source.indexOf("  function discussionKey(", start);
+  assert.ok(start >= 0 && end > start);
+  const nodes = new Map(), calls = [];
+  let saved = initial, failSave = false, acceptReplace = true;
+  const node = id => {
+    if (!nodes.has(id)) nodes.set(id, {value: "", textContent: "", disabled: false,
+      classList: {toggle() {}}, focus() {}});
+    return nodes.get(id);
+  };
+  const context = {
+    $: node,
+    currentSession: {id: "adventure", chapter: 0, started: true, ended: false, chapter_count: 3},
+    twistChapter: null, twistCandidate: "", twistApplied: "", twistStatus: "", twistBusy: false,
+    twistLoaded: false, twistLoadFailed: false, twistDirty: false, twistVersion: 0, twistSaveUncertain: false,
+    choiceBusy: false, childToken: "test-token",
+    window: {confirm: () => acceptReplace, StoryBridge: {chapterCount: story => story.chapter_count,
+      chapterGenerating: story => Boolean(story.generating), edgeErrorMessage: async () => "Offline"}},
+    client: {
+      async rpc(name, args) {
+        calls.push({name, args});
+        if (name === "parent_get_story_twist") return {data: {chapter: args.p_chapter, suggestion: saved}};
+        if (name !== "parent_set_story_twist") throw new Error("Unexpected RPC: " + name);
+        saved = args.p_suggestion;
+        if (failSave) return {error: {message: "Offline"}};
+        return {data: {chapter: args.p_chapter, applied: Boolean(saved), suggestion: saved}};
+      },
+      functions: {async invoke(name, args) {
+        calls.push({name, args});
+        return {data: {chapter: context.currentSession.chapter, suggestion: "A friendly fox appears"}};
+      }}
+    }
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  return {context, node, calls, saved: () => saved,
+    failSave: value => { failSave = value; }, acceptReplace: value => { acceptReplace = value; }};
+}
+
+test("custom next-chapter guidance saves, reloads and clears without requesting AI", async () => {
+  const mock = guidanceHarness("An earlier twist");
+  const {context, node, calls} = mock;
+  context.renderStoryTwist();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(node("story-instruction").value, "An earlier twist");
+  node("story-instruction").value = "  A friendly dragon helps  ";
+  context.editStoryInstruction();
+  assert.match(node("story-twist-status").textContent, /not been saved/i);
+  await context.setStoryTwist(node("story-instruction").value);
+  assert.equal(mock.saved(), "A friendly dragon helps");
+  assert.equal(node("story-instruction").value, "A friendly dragon helps");
+  assert.equal(calls.filter(call => call.name === "story-ai").length, 0);
+  context.twistChapter = null;
+  context.renderStoryTwist();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(node("story-instruction").value, "A friendly dragon helps");
+  node("story-instruction").value = "A new unsaved idea";
+  context.editStoryInstruction();
+  await context.setStoryTwist(null);
+  assert.equal(mock.saved(), null);
+  assert.equal(node("story-instruction").value, "A new unsaved idea");
+  assert.match(node("story-twist-status").textContent, /draft has not been saved/i);
+});
+
+test("AI suggestions are editable drafts and do not silently replace unsaved work", async () => {
+  const mock = guidanceHarness();
+  const {context, node} = mock;
+  context.renderStoryTwist();
+  await new Promise(resolve => setImmediate(resolve));
+  node("story-instruction").value = "My own idea";
+  context.editStoryInstruction();
+  await context.suggestStoryTwist();
+  assert.equal(node("story-instruction").value, "My own idea");
+  assert.equal(mock.saved(), null);
+  mock.acceptReplace(false);
+  context.editStorySuggestion();
+  assert.equal(node("story-instruction").value, "My own idea");
+  mock.acceptReplace(true);
+  context.editStorySuggestion();
+  assert.equal(node("story-instruction").value, "A friendly fox appears");
+  node("story-instruction").value += " beside the bridge";
+  context.editStoryInstruction();
+  await context.setStoryTwist(node("story-instruction").value);
+  assert.equal(mock.saved(), "A friendly fox appears beside the bridge");
+});
+
+test("an uncertain save must be checked and keeps the unsaved draft", async () => {
+  const mock = guidanceHarness("Previously saved");
+  const {context, node} = mock;
+  context.renderStoryTwist();
+  await new Promise(resolve => setImmediate(resolve));
+  node("story-instruction").value = "New idea";
+  context.editStoryInstruction();
+  mock.failSave(true);
+  await context.setStoryTwist(node("story-instruction").value);
+  assert.equal(context.twistSaveUncertain, true);
+  assert.equal(node("save-story-instruction").disabled, true);
+  assert.match(node("story-twist-status").textContent, /may have succeeded/i);
+  mock.failSave(false);
+  await context.loadStoryTwist();
+  assert.equal(context.twistSaveUncertain, false);
+  assert.equal(node("story-instruction").value, "New idea");
+  assert.equal(context.twistApplied, "New idea");
+});
+
+test("next-chapter guidance cannot be edited during generation or Mystery review", async () => {
+  const mock = guidanceHarness("Saved");
+  const {context, node, calls} = mock;
+  context.renderStoryTwist();
+  await new Promise(resolve => setImmediate(resolve));
+  const count = calls.length;
+  for (const field of ["generating", "mystery_review_pending"]) {
+    context.currentSession[field] = true;
+    context.twistStatus = "";
+    context.renderStoryTwist();
+    assert.equal(node("story-instruction").disabled, true);
+    await context.setStoryTwist("Changed");
+    assert.equal(calls.length, count);
+    context.currentSession[field] = false;
+  }
+});
+
+test("a late guidance lookup cannot overwrite the next chapter's editor", async () => {
+  const {context, node} = guidanceHarness();
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  context.client.rpc = async (_name, args) => args.p_chapter === 0 ?
+    pending : {data: {chapter: 1, suggestion: "New chapter idea"}};
+  context.renderStoryTwist();
+  context.currentSession.chapter = 1;
+  context.renderStoryTwist();
+  release({data: {chapter: 0, suggestion: "Old chapter idea"}});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(node("story-instruction").value, "New chapter idea");
+  assert.equal(context.twistApplied, "New chapter idea");
+});
+
+test("host choices wait for an unsaved or uncertain guidance change", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
+  const start = source.indexOf("  async function selectPreviewChoice(");
+  const end = source.indexOf("  async function ", start + 20);
+  assert.ok(start >= 0 && end > start);
+  const messages = [];
+  const context = {
+    currentSession: {}, choiceBusy: false, endingSession: false, timerAtZeroSync: false,
+    twistDirty: false, twistBusy: false, twistSaveUncertain: false,
+    setMessage: (_id, value) => messages.push(value),
+    window: {StoryBridge: {activeTurnSlot: () => 0, canChooseForSlot: () => true}}
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  for (const field of ["twistDirty", "twistBusy", "twistSaveUncertain"]) {
+    context[field] = true;
+    await context.selectPreviewChoice(0);
+    context[field] = false;
+  }
+  assert.equal(messages.length, 3);
+  assert.ok(messages.every(message => /before choosing/i.test(message)));
+});
+
 function harness(options = {}) {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const marker = '  $("auth-form").addEventListener("submit", authenticate);';
@@ -227,7 +571,7 @@ test("restarting an adventure requires confirmation before saving notes or chang
   };
   const calls = [];
   const context = {
-    window: {confirm: message => { calls.push(message); return false; }},
+    window: {StoryBridge:{chapterGenerating:() => false}, confirm: message => { calls.push(message); return false; }},
     document: {getElementById: element}
   };
   vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
@@ -267,7 +611,7 @@ function playerHarness() {
       getAttribute(name) { return Object.prototype.hasOwnProperty.call(attributes, name) ? attributes[name] : null; },
       removeAttribute(name) { delete attributes[name]; },
       addEventListener(name, callback) { this.events[name] = callback; },
-      replaceChildren() { this.children = []; },
+      replaceChildren(...children) { this.children = children; },
       reset() { this.wasReset = true; },
       appendChild(child) { this.children.push(child); },
       append(...children) { this.children.push(...children); },
@@ -317,11 +661,67 @@ function playerHarness() {
       speak: speak,
       stopSpeechPlayback: stopSpeechPlayback,
       readAloud: readAloud,
-      restartReadAloud: restartReadAloud
+      restartReadAloud: restartReadAloud,
+      recap: renderRecap,
+      readRecap: readRecapAloud,
+      captureSpeech: function () { speak = function (text) { window.recapSpeech = text; }; }
     };
   }());`, context);
   return {player: context.window.testPlayer, element, window: context.window, context};
 }
+
+test("the player sees and hears the current AI recap without later chapters", () => {
+  const {player, element, window} = playerHarness();
+  player.setStory({chapter: 1, story_language: "en", generated_story: {chapters: [
+    {title: "Start", scene: "The story began.", choices: ["Cross", "Wait"]},
+    {title: "Bridge", scene: "The bridge opened.", recap: "The group found the bridge and chose to cross."},
+    {title: "Future", scene: "A secret appears.", recap: "Future spoiler."}
+  ]}});
+  player.recap(1);
+  assert.equal(element("recap-list").children.length, 1);
+  assert.equal(element("recap-list").children[0].textContent, "The group found the bridge and chose to cross.");
+  assert.match(element("recap-note").textContent, /may contain mistakes/i);
+  player.captureSpeech();
+  player.readRecap();
+  assert.equal(window.recapSpeech, "The story so far. The group found the bridge and chose to cross.");
+});
+
+test("bilingual recaps display both languages but narrate only the story language", () => {
+  const {player, element, window} = playerHarness();
+  player.setStory({chapter: 1, story_language: "fr", generated_story: {chapters: [
+    {title: "Début", scene: "Mia voit un pont.", choices: ["Traverser", "Attendre"]},
+    {title: "Suite", scene: "Mia avance.", recap: "Mia a choisi le pont.",
+      english: {recap: "Mia chose the bridge."}}
+  ]}});
+  player.recap(1);
+  const recap = element("recap-list").children[0];
+  assert.equal(recap.children[0].textContent, "Mia a choisi le pont.");
+  assert.equal(recap.children[1].textContent, "Mia chose the bridge.");
+  player.captureSpeech();
+  player.readRecap();
+  assert.equal(window.recapSpeech, "Mia a choisi le pont.");
+});
+
+test("older adventures show published scene excerpts and confirmed choices when no AI recap exists", () => {
+  const {player, element, window} = playerHarness();
+  player.setStory({chapter: 2, story_language: "en", generated_story: {
+    chapters: [{title: "Start", scene: "Mia found a bridge. She looked closer.", choices: ["Cross", "Wait"]},
+      {title: "River", scene: "Mia crossed safely.", choices: ["Rest", "Go"]},
+      {title: "Current", scene: "Mia listens."}],
+    choice_history: [{chapter: 0, choice_index: 0, choice_text: "Cross"},
+      {chapter: 1, choice_index: 1, choice_text: "Different text"}]
+  }});
+  player.recap(2);
+  const items = element("recap-list").children;
+  assert.equal(items.length, 2);
+  assert.match(element("recap-note").textContent, /AI recap unavailable/i);
+  assert.equal(items[0].children[2].textContent, " Choice: Cross");
+  assert.equal(items[1].children.length, 2);
+  player.captureSpeech();
+  player.readRecap();
+  assert.match(window.recapSpeech, /Cross/);
+  assert.doesNotMatch(window.recapSpeech, /Different text|Mia listens/);
+});
 
 test("challenge updates retain answer buttons and refresh their content and availability", () => {
   const {player, element} = playerHarness();

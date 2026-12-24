@@ -6,19 +6,19 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge - Host Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=mystery-release1">
+  <link rel="stylesheet" href="styles.css?v=story-setup1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=mystery-release1"></script>
-  <script src="js/common.js?v=mystery-release1" defer></script>
+  <script src="js/common.js?v=story-continuity1" defer></script>
   <script src="js/site-reviews.js?v=5" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
-  <script src="js/personal-chat.js?v=preview10" defer></script>
+  <script src="js/personal-chat.js?v=story-artref1" defer></script>
   <script src="js/invitation-share.js?v=1" defer></script>
-  <script src="js/host.js?v=mystery-review3" defer></script>
+  <script src="js/host.js?v=story-limit1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -31,7 +31,7 @@
     </div>
     <div class="top-actions">
       <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
-      <a class="button button-outline" id="host-how-to-play" href="how-to-play.html?from=studio&amp;v=personal-help1" data-reference-title="How to Play">How to play</a>
+      <a class="button button-outline" id="host-how-to-play" href="how-to-play.html?from=studio&amp;v=story-limit1" data-reference-title="How to Play">How to play</a>
       <button class="button button-outline hidden" id="reset-fields" type="button" aria-label="Clear story text fields" title="Clear the Story Concept and player names">Reset</button>
       <button class="button button-outline hidden" id="sign-out" type="button" title="Sign out and end all unsaved sessions across all modes">Sign out</button>
       <button class="button button-outline hidden" id="return-modes" type="button" aria-label="Return to mode selection">Mode selection</button>
@@ -82,8 +82,8 @@
           <input id="last-name" name="last-name" type="text" autocomplete="family-name" maxlength="100" required disabled>
           <label class="field-label" for="date-of-birth">Date of birth <small>Hosts must be 18 or older</small></label>
           <input id="date-of-birth" name="date-of-birth" type="date" min="1900-01-01" autocomplete="bday" required disabled>
-          <label class="field-label" for="mobile-number">Mobile number <small>Optional · one account per number · include country code, e.g. +64 21 123 4567</small></label>
-          <input id="mobile-number" name="mobile-number" type="tel" autocomplete="tel" maxlength="32" disabled>
+          <label class="field-label" for="mobile-number">Mobile number <small>Required for contact · one account per number · include country code, e.g. +64 21 123 4567. No phone verification is required.</small></label>
+          <input id="mobile-number" name="mobile-number" type="tel" autocomplete="tel" maxlength="32" required disabled>
           <p class="tiny-note">After you choose Create account, you must review and agree to the full Terms of Use and Privacy Notice before your account can be created.</p>
         </div>
         <label class="field-label" for="email">Email address</label>
@@ -95,7 +95,7 @@
         <p class="tiny-note" id="auth-script-status">Secure account access is loading. If this message stays visible, refresh later or contact the site owner.</p>
       </form>
       <button class="button button-outline button-wide auth-switch" id="auth-switch" type="button" disabled>Create a Host account</button>
-      <p class="tiny-note">Players join with private codes or links—no player accounts needed. <a href="terms.html?v=2026-12-21.4&amp;from=studio" data-reference-title="Terms and Privacy">Terms &amp; Privacy</a></p>
+      <p class="tiny-note">Players join with private codes or links—no player accounts needed. <a href="terms.html?v=2026-12-24.2&amp;from=studio" data-reference-title="Terms and Privacy">Terms &amp; Privacy</a></p>
       <a class="button button-outline button-wide auth-switch" href="personal.html">Back to main screen</a>
     </section>
 
@@ -160,7 +160,7 @@
             <h2 class="setup-step-heading">2. Add your players</h2>
             <p class="setup-step-note">Choose who creates the characters, then confirm who is playing.</p>
             <div class="field">
-              <label class="field-label" for="character-setup">Character creation<small>Use names and appearances entered by the Story Master, or let players create characters. If players create them, the opening is generated after everyone saves.</small></label>
+              <label class="field-label" for="character-setup">Character creation<small>Use names and appearances entered by the Story Master, or let players create characters. The story plan is prepared after everyone saves.</small></label>
               <select id="character-setup">
                 <option value="no">Use player details</option>
                 <option value="yes">Players create characters</option>
@@ -203,6 +203,8 @@
               <textarea id="concept" maxlength="4000" aria-describedby="concept-count" required>A tiny dragon has lost the moonstone that lights up the forest.</textarea>
               <p class="character-count" id="concept-count">63 / 4,000 characters</p>
               <p class="tiny-note">Player and character names, character details, story ideas, discussion notes and scenes are sent to OpenAI to create the adventure. Use first names or nicknames; don't include surnames, schools, addresses, contact details, passwords or health information. Sensitive details are not automatically removed. AI usage and image-generation charges apply.</p>
+              <p class="tiny-note">Standard adventure chapters receive an extra AI quality check and may be regenerated once. Each later chapter also creates an AI recap from shared scenes and choices. These requests add time and AI charges. AI can miss mistakes; please review the story.</p>
+              <p class="tiny-note">To help characters look consistent, an earlier published AI story picture may be sent back to OpenAI as a reference for later pictures. This adds image-input charges; appearances may still change. No player photos are used.</p>
               <p class="tiny-note">⚠️ Story ideas and generated stories are checked for inappropriate content. Anything flagged is saved, reported to our support team for review, and repeated reports may lead to your Story Master account being suspended.</p>
             </div>
             <p class="tiny-note" id="story-copyright-disclaimer"><strong>Copyright Disclaimer:</strong> Use original characters and unbranded scenes; famous characters, logos, copied artwork and named-artist imitation may be blocked. AI safety checks and generated content can make mistakes and do not guarantee legal clearance.</p>
@@ -216,13 +218,23 @@
             </div>
             <h2 class="setup-step-heading">4. Choose length and options</h2>
             <p class="setup-step-note">Use the suggested settings or adjust them for your group.</p>
+            <div class="field-grid">
+              <div class="field">
+                <label class="field-label" for="duration-target">Target play time (minutes)<small>Planning target, not a time limit. Choose 1–240 minutes.</small></label>
+                <input id="duration-target" type="number" min="1" max="240" step="1" value="30">
+              </div>
+              <div class="field">
+                <label class="field-label" for="duration-allowance">Extra minutes per chapter<small>Allowance for reading, discussion and AI waits. Adjust from 0 to 30 in half-minute steps.</small></label>
+                <input id="duration-allowance" type="number" min="0" max="30" step="0.5" value="2">
+              </div>
+            </div>
             <div class="field">
-              <label class="field-label" for="chapter-count-input">Number of chapters<small>Timer per chapter: 3 min with a challenge, 2 min without. Updating keeps the original count.</small></label>
-              <input id="chapter-count-input" type="number" min="1" step="1" value="10" required>
+              <label class="field-label" for="chapter-count-input">Number of chapters<small>Choose 1–20 for a new adventure. Timer per chapter: 3 min with a challenge, 2 min without. Updating keeps the original count.</small></label>
+              <input id="chapter-count-input" type="number" min="1" max="20" step="1" value="7" required>
             </div>
             <section aria-labelledby="challenge-setup-title">
               <h3 class="setup-step-heading" id="challenge-setup-title">Challenge setup</h3>
-              <p class="setup-step-note">Choose how many challenges and dice-roll chapters to include. Set all three counts to 0 for none.</p>
+              <p class="setup-step-note">Choose how many challenges to include. Set both counts to 0 for none.</p>
               <div class="field-grid">
                 <div class="field">
                   <label class="field-label" for="challenge-count-input">Multiple-choice challenges<small>Riddles and puzzles, placed in random chapters before the ending; 0 means none.</small></label>
@@ -233,6 +245,19 @@
                   <input id="scramble-count-input" type="number" min="0" step="1" value="0">
                 </div>
               </div>
+              <div class="field hidden" id="mystery-mode-field">
+                <label class="field-label" for="mystery-mode">Collaborative mystery<small>Needs at least two players. AI assigns their roles and secretly chooses one as responsible. The Story Master privately reviews the case, every chapter and its picture before players see them.</small></label>
+                <select id="mystery-mode"><option value="no">Standard adventure</option><option value="yes">Collaborative mystery (development preview)</option></select>
+                <p class="tiny-note">Use player details rather than player-created characters. Each player receives a private clue and secret; roles are public. AI may disclose information accidentally, so review every draft carefully.</p>
+              </div>
+            </section>
+            <div class="duration-card"><div><strong id="duration-title">Estimated play time</strong><small id="duration-detail">Includes the timed budget and your planning allowance.</small></div><b id="duration-total">~28 min</b></div>
+            <p class="setup-step-note" id="duration-suggestion" aria-live="polite"></p>
+            <button class="button button-outline" id="duration-apply" type="button">Use suggested chapter count</button>
+            <p class="setup-step-note">For new adventures only. Estimates are not guarantees: early choices, finishing, discussion, pauses and AI waits vary. Restarting an existing adventure keeps its original chapter count.</p>
+            <details class="advanced-story-options" id="advanced-story-options">
+              <summary>Advanced options <small id="advanced-story-summary">Dice: 0 · Built-in puzzles · Standard ending</small></summary>
+              <p class="setup-step-note">Changes remain active when this section is closed.</p>
               <div class="field">
                 <label class="field-label" for="dice-count-input">Dice-roll chapters<small>Random middle chapters where a dice roll (1–6) picks what happens, instead of a choice. You can override any roll. 0 means none.</small></label>
                 <input id="dice-count-input" type="number" min="0" step="1" value="0">
@@ -245,11 +270,6 @@
                   <option value="mixed">A mix of both</option>
                 </select>
               </div>
-              <div class="field hidden" id="mystery-mode-field">
-                <label class="field-label" for="mystery-mode">Collaborative mystery<small>The Story Master privately reviews the case, every chapter and its picture before players see them.</small></label>
-                <select id="mystery-mode"><option value="no">Standard adventure</option><option value="yes">Collaborative mystery (development preview)</option></select>
-                <p class="tiny-note">Use player details rather than player-created characters. Each player receives a private clue and secret; roles are public. AI may disclose information accidentally, so review every draft carefully.</p>
-              </div>
               <div class="field">
                 <label class="field-label" for="personalized-ending">Personalised final chapter<small>Celebrate the players and their recorded choices. Updating this setting restarts the story.</small></label>
                 <select id="personalized-ending">
@@ -257,11 +277,9 @@
                   <option value="yes">Personalised ending</option>
                 </select>
               </div>
-            </section>
-            <div class="duration-card"><div><strong id="duration-title">About 30 minutes</strong><small id="duration-detail">Estimated from your chapters and challenges.</small></div><b id="duration-total">~30 min</b></div>
-            <p class="setup-step-note">This is an estimate. Reading, discussion and pauses can make the adventure longer.</p>
+            </details>
             <h2 class="setup-step-heading">5. Create your adventure</h2>
-            <p class="setup-step-note">Next, share each player’s private code. You can start once everyone is ready.</p>
+            <p class="setup-step-note">Next, prepare and approve a private story plan. If players create characters, share their codes first.</p>
             <div class="form-actions">
               <button class="button button-primary" id="create-session" type="submit">✦ &nbsp;Create adventure</button>
               <button class="button button-outline" id="update-session" type="button" aria-describedby="update-warning" disabled>Apply changes &amp; restart story</button>
@@ -288,7 +306,7 @@
             </section>
             <section class="share-card hidden" id="character-review">
               <strong>Player characters</strong>
-              <p>Characters appear here as players save them. The opening is created automatically once everyone has saved.</p>
+              <p id="character-review-help">Characters appear here as players save them.</p>
               <div id="character-review-list"></div>
               <details id="character-host-entry">
               <summary>Fill in a character for a player</summary>
@@ -310,13 +328,28 @@
               <p class="form-message" id="character-review-status" role="status" aria-live="polite"></p>
               <button class="button button-primary hidden" id="retry-character-generation" type="button">Retry creating the opening</button>
             </section>
+            <section class="share-card hidden" id="story-plan-review" aria-labelledby="story-plan-title">
+              <strong id="story-plan-title">Private story plan</strong>
+              <p>Review and edit the plan before approving it. It may contain surprises for later chapters. Player choices can still change the adventure.</p>
+              <p>Generating a plan and checking it uses AI and may incur charges. Do not enter personal or sensitive information.</p>
+              <p class="form-message" id="story-plan-status" role="status" aria-live="polite"></p>
+              <label class="field-label hidden" id="story-plan-label" for="story-plan-text">Proposed plan</label>
+              <textarea class="hidden" id="story-plan-text" rows="10" maxlength="5000"></textarea>
+              <div class="form-actions">
+                <button class="button button-outline" id="story-plan-refresh" type="button">Refresh plan</button>
+                <button class="button button-outline" id="story-plan-generate" type="button">Generate story plan</button>
+                <button class="button button-outline hidden" id="story-plan-unlock-characters" type="button">Edit characters</button>
+                <button class="button button-outline hidden" id="story-plan-save" type="button">Save edits</button>
+                <button class="button button-primary hidden" id="story-plan-approve" type="button">Approve plan</button>
+                <button class="button button-primary hidden" id="story-plan-opening" type="button">Create opening story</button>
+              </div>
+            </section>
             <section class="share-card hidden" id="mystery-review" aria-labelledby="mystery-review-title">
               <strong id="mystery-review-title">Private mystery review</strong>
               <p>Only the Story Master can see the full case and unpublished chapters. Check each chapter and picture for accidental reveals before approving.</p>
               <p id="mystery-review-status" class="form-message" role="status" aria-live="polite"></p>
               <div id="mystery-case-controls">
-                <label class="field-label" for="mystery-player-villain">Secretly responsible player character</label>
-                <select id="mystery-player-villain"><option value="no">No player character</option><option value="yes">AI chooses one player character</option></select>
+                <p>AI assigns each player a role and secretly chooses one player as responsible.</p>
                 <button class="button button-outline" id="mystery-generate-case" type="button">Generate mystery case</button>
               </div>
               <details id="mystery-case-details" class="hidden">
@@ -324,6 +357,7 @@
                 <p>Before approving, check that each clue is specific and useful, the clues support the solution, and a responsible player knows what they did and why. Check that public details don't give away private information.</p>
                 <h3 id="mystery-case-title"></h3>
                 <p id="mystery-case-premise"></p>
+                <p id="mystery-case-victim" class="hidden"></p>
                 <p><strong>Solution: </strong><span id="mystery-case-solution"></span></p>
                 <div id="mystery-case-roles"></div>
               </details>
@@ -337,6 +371,7 @@
                 <p id="mystery-image-status" class="form-message" role="status"></p>
                 <button class="button button-outline hidden" id="mystery-retry-image" type="button">Retry picture</button>
                 <p id="mystery-draft-scene"></p>
+                <p id="mystery-draft-recap" class="hidden"></p>
                 <p><strong>Discussion: </strong><span id="mystery-draft-activity"></span></p>
                 <ol id="mystery-draft-choices"></ol>
                 <div id="mystery-draft-english" class="hidden"></div>
@@ -370,16 +405,21 @@
               <div id="participant-links"></div>
             </div>
             <section class="share-card hidden" id="story-twist" aria-labelledby="story-twist-title">
-              <strong id="story-twist-title">Private Story Master surprise</strong>
-              <p>Ask AI for an optional twist. Only an approved twist is sent into the next chapter; players cannot see it beforehand. AI requests incur usage charges.</p>
+              <strong id="story-twist-title">Private next-chapter guidance</strong>
+              <p>Write one optional idea for the next chapter, or ask AI for a suggestion and edit it. Save it before a player chooses. Players cannot see it beforehand, but it may appear in the story. AI may not follow it exactly.</p>
+              <label for="story-instruction">Your idea for the next chapter</label>
+              <textarea id="story-instruction" rows="3" maxlength="500" placeholder="For example: Include a friendly dragon who needs help." aria-describedby="story-instruction-help"></textarea>
+              <p id="story-instruction-help">Up to 500 characters. Your saved idea is checked for safety when the next chapter is created. Avoid sensitive information. AI suggestions incur usage charges.</p>
               <p id="story-twist-candidate"></p>
               <p id="story-twist-applied"></p>
               <p class="form-message" id="story-twist-status" role="status" aria-live="polite"></p>
               <div class="form-actions">
+                <button class="button button-primary" id="save-story-instruction" type="button">Save idea</button>
                 <button class="button button-outline" id="suggest-twist" type="button">Suggest a twist</button>
-                <button class="button button-primary hidden" id="apply-twist" type="button">Use this twist</button>
+                <button class="button button-outline hidden" id="apply-twist" type="button">Edit this suggestion</button>
                 <button class="button button-outline hidden" id="dismiss-twist" type="button">Dismiss suggestion</button>
-                <button class="button button-outline" id="remove-twist" type="button">Clear approved twist</button>
+                <button class="button button-outline" id="remove-twist" type="button">Clear saved idea</button>
+                <button class="button button-outline hidden" id="retry-story-instruction" type="button">Check saved idea</button>
               </div>
             </section>
           </div>

@@ -5,6 +5,7 @@
   var codes = {}, draftKey = "storybridge.draw-draft", activityKey = "storybridge.host-last-active", lastWrite = 0, signingOut = false, lastIdleCheck = 0;
   var drawOptions;
   var customColours = [], paletteDraft = [], selectedColour = 0;
+  var ideaReview = null, previewing = false, preparationStatus = null;
   var embedded = window.parent !== window && new URLSearchParams(window.location.search).get("embedded") === "1";
   function navigate(page) { (embedded ? window.parent : window).location.assign(page); }
   function message(text) {
@@ -171,12 +172,49 @@
     var state = current.state, setup = state.phase === "setup", finished = state.phase === "finished";
     $("draw-management").classList.remove("hidden"); $("draw-title").textContent = state.title;
     $("draw-stage").textContent = setup && !state.artVersion ? "Prepare the picture, then start drawing." : state.lastEvent;
-    $("draw-prepare").disabled = busy || !setup;
-    $("draw-start").disabled = busy || !setup || !state.artVersion;
+    var pending = setup && (!preparationStatus || preparationStatus.stage !== "none");
+    $("draw-prepare").disabled = busy || !setup || pending;
+    $("draw-start").disabled = busy || !setup || !state.artVersion || pending;
     $("draw-skip").disabled = busy || setup || finished;
-    $("draw-save").disabled = busy || finished;
+    $("draw-save").disabled = busy || finished || pending;
+    var stage = preparationStatus && preparationStatus.stage, activePreparation = setup && stage && stage !== "none";
+    $("draw-resume-preparation").classList.toggle("hidden", !setup || stage !== "ready");
+    $("draw-resume-preparation").disabled = busy || !setup || stage !== "ready";
+    $("draw-discard-preparation").classList.toggle("hidden", !activePreparation);
+    $("draw-discard-preparation").disabled = busy || !activePreparation;
+    var preparationNote = !setup ? "" : !preparationStatus ? "Checking picture preparation..." :
+      stage === "ready" ? "A generated image is available until " + new Date(preparationStatus.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) +
+        ". Resume it without generating another image, or discard it." :
+      stage === "generating" ? "Picture generation is in progress. Discard only if you no longer want to wait." :
+      stage === "reviewing" ? "The picture is being reviewed. Wait for it to finish before retrying." : "";
+    if ($("draw-preparation-status").textContent !== preparationNote) $("draw-preparation-status").textContent = preparationNote;
     $("draw-turn-limit").disabled = busy || finished;
     $("draw-turn-limit").value = state.areasPerTurn == null ? "all" : String(state.areasPerTurn);
+    var review = $("draw-idea-review");
+    review.replaceChildren();
+    if (state.artVersion) {
+      var reviewMessage = document.createElement("p");
+      reviewMessage.textContent = !ideaReview ? "Idea check unavailable for this picture. Review it yourself before starting." :
+        ideaReview.decision === "matched" ? "AI idea check: the important visible details appear to be present." :
+        ideaReview.decision === "missing" ? "AI idea check: these requested details may be missing:" :
+        "AI idea check: the picture could not be confidently compared with the idea.";
+      review.appendChild(reviewMessage);
+      if (ideaReview && ideaReview.decision === "missing" && Array.isArray(ideaReview.missing)) {
+        var details = document.createElement("ul");
+        ideaReview.missing.forEach(function (detail) {
+          var item = document.createElement("li"); item.textContent = detail; details.appendChild(item);
+        });
+        review.appendChild(details);
+      }
+      var reminder = document.createElement("p");
+      reminder.textContent = "AI can make mistakes. Check the picture yourself; you can still start.";
+      review.appendChild(reminder);
+    }
+    var previewButton = $("draw-colour-preview");
+    previewButton.classList.toggle("hidden", !state.artVersion);
+    previewButton.disabled = busy || artVersion !== state.artVersion;
+    previewButton.setAttribute("aria-pressed", String(previewing));
+    previewButton.textContent = previewing ? "Show actual progress" : "Show full-colour preview";
     $("draw-palette-note").textContent = !state.artVersion ? "Your prepared palette appears here after preparation." :
       setup ? "Your chosen palette is saved automatically; AI maps colours to objects. Neighbouring areas have different numbers." : "Palette fixed for this drawing. Completed numbers are no longer rolled.";
     $("draw-download").classList.toggle("hidden", !finished);
@@ -244,8 +282,13 @@
     }
     var changed = !current || current.id !== id;
     if (changed) $("draw-action-message").textContent = "";
-    if (changed || artVersion !== (result.data.state.artVersion || "")) { board.clear(); artVersion = ""; }
+    if (changed || artVersion !== (result.data.state.artVersion || "")) {
+      board.clear(); artVersion = ""; ideaReview = null; previewing = false;
+    }
+    if (changed) preparationStatus = null;
     current = result.data; render();
+    if (current.state.phase === "setup") await refreshPreparationStatus(id);
+    else { preparationStatus = { stage: "none" }; render(); }
     if (changed) {
       $("draw-concept").value = current.concept; $("draw-colour-count").value = current.colour_count;
       restoreSceneSettings(current.state.drawSettings, current.concept);
@@ -255,12 +298,27 @@
     if (current.state.artVersion && artVersion !== current.state.artVersion) {
       var artwork = await client.from("draw_sessions").select("art").eq("id", id).single();
       if (artwork.error) throw artwork.error;
-      await board.load(artwork.data.art); artVersion = current.state.artVersion; render();
+      await board.load(artwork.data.art); ideaReview = artwork.data.art.ideaReview || null;
+      artVersion = current.state.artVersion; render();
     }
     var checkin = await rpc("draw_checkin", { p_session_id: id });
     $("draw-checkin").textContent = checkin.map(function (player) {
       return current.state.players[player.slot].name + ": " + (player.connected ? "connected" : "not connected");
     }).join(" | ");
+  }
+  async function refreshPreparationStatus(id) {
+    try {
+      var status = await rpc("draw_preparation_status", { p_session_id: id });
+      if (!status || !["none", "generating", "ready", "reviewing"].includes(status.stage) ||
+          (status.stage !== "none" && (typeof status.generation !== "string" ||
+            !/^[a-f0-9-]{36}$/i.test(status.generation) || !Number.isFinite(Date.parse(status.expiresAt))))) {
+        throw new Error("The picture preparation status was invalid.");
+      }
+      if (current && current.id === id) { preparationStatus = status; render(); }
+    } catch (value) {
+      if (current && current.id === id) { preparationStatus = null; render(); }
+      throw value;
+    }
   }
   async function list() {
     var result = await client.from("draw_sessions").select("id,state,ended,saved_until,expires_at").eq("ended", false).order("created_at", { ascending: false });
@@ -347,15 +405,21 @@
     window.sessionStorage.setItem("storybridge.host-join-code", codes[0]);
     navigate("story.html?join=1");
   }
-  async function prepare() {
+  async function prepare(resume) {
     if (!current || current.state.phase !== "setup") return;
     $("draw-prepare").textContent = "Preparing picture...";
     $("draw-prepare").setAttribute("aria-busy", "true");
-    var result, stored = false;
+    var result, id = current.id, previousArt = current.state.artVersion, storeAttempted = false;
     try {
-      message("AI is preparing a detailed drawing and palette. This can take a couple of minutes...");
-      result = await edge({ action: "generate", sessionId: current.id, concept: $("draw-concept").value,
-        settings: readSceneSettings() });
+      if (resume === true) {
+        if (!preparationStatus || preparationStatus.stage !== "ready") throw new Error("No recoverable picture is available.");
+        message("Resuming the generated picture without making another image...");
+        result = await rpc("draw_recover_preparation", { p_session_id: id, p_generation: preparationStatus.generation });
+      } else {
+        message("AI is preparing a detailed drawing and palette. This can take a couple of minutes...");
+        result = await edge({ action: "generate", sessionId: id, concept: $("draw-concept").value,
+          settings: readSceneSettings() });
+      }
       var image = new Image();
       await new Promise(function (resolve, reject) {
         image.onload = resolve; image.onerror = function () { reject(new Error("The generated image could not be opened.")); };
@@ -371,18 +435,28 @@
       colouring.assignColours(art, count);
       art.image = result.image;
       message("AI is matching colours to the sky, plants and objects, then saving the picture...");
-      await edge({ action: "store", sessionId: current.id, generation: result.generation, title: result.title,
+      storeAttempted = true;
+      await edge({ action: "store", sessionId: id, generation: result.generation, title: result.title,
         palette: result.palette, art: art, reviewColours: true });
-      stored = true;
-      await open(current.id); await list(); message(art.regions.length + " numbered areas prepared. Review the palette, then start.");
+      await open(id); await list(); message(art.regions.length + " numbered areas prepared. Review the palette, then start.");
     } catch (value) {
-      if (result && !stored) {
-        try { await edge({ action: "cancel", sessionId: current.id, generation: result.generation }); }
-        catch (cleanupError) {
-          console.error("Could not clear failed drawing preparation", cleanupError);
-          throw new Error(value.message + " The failed preparation could not be cleared. Refresh before trying again.");
-        }
+      try {
+        if (storeAttempted) await open(id);
+        else await refreshPreparationStatus(id);
       }
+      catch (statusError) {
+        console.error("Could not check picture preparation", statusError);
+        throw new Error(value.message + " Could not check the preparation. Refresh before trying again.");
+      }
+      if (storeAttempted && current && current.id === id && current.state.artVersion &&
+          current.state.artVersion !== previousArt) {
+        message("The picture was saved despite the interruption. Review it before starting.");
+        return;
+      }
+      if (preparationStatus && preparationStatus.stage === "ready") throw new Error(value.message +
+        " The image is still available: resume it, try another host device, or discard it before preparing a new one.");
+      if (preparationStatus && preparationStatus.stage === "reviewing") throw new Error(value.message +
+        " The review may still be running. Wait and refresh before taking another action.");
       throw value;
     } finally {
       $("draw-prepare").textContent = "Prepare picture";
@@ -469,6 +543,15 @@
     } catch (value) { error(value); }
   });
   $("draw-prepare").addEventListener("click", function () { run(prepare); });
+  $("draw-resume-preparation").addEventListener("click", function () { run(function () { return prepare(true); }); });
+  $("draw-discard-preparation").addEventListener("click", function () { run(async function () {
+    if (!current || !preparationStatus || preparationStatus.stage === "none") return;
+    if (!window.confirm("Discard this preparation? If AI is still working, discarding cannot stop charges already incurred. A new picture may incur another charge.")) return;
+    var id = current.id;
+    await rpc("draw_discard_preparation", { p_session_id: id, p_generation: preparationStatus.generation });
+    await refreshPreparationStatus(id);
+    message("Preparation discarded. You can prepare a new picture.");
+  }); });
   $("draw-start").addEventListener("click", function () { run(async function () {
     await rpc("draw_host_action", { p_session_id: current.id, p_action: "start" }); await open(current.id);
     for (var slot = 0; slot < current.state.players.length; slot++) await createCode(slot);
@@ -489,6 +572,10 @@
     });
   });
   $("draw-overview").addEventListener("click", board.overview); $("draw-follow").addEventListener("click", board.follow);
+  $("draw-colour-preview").addEventListener("click", function () {
+    if (!current || !current.state.artVersion || artVersion !== current.state.artVersion) return;
+    previewing = !previewing; board.preview(previewing); render();
+  });
   $("draw-download").addEventListener("click", function () { try { board.download(); } catch (value) { error(value); } });
   $("draw-play").addEventListener("click", function () { run(playAsHost); });
   function touch() {

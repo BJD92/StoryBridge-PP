@@ -235,7 +235,7 @@ test("AI preparation verifies the host and safety-checks a palette and image wit
       if(url.endsWith("moderations"))return Response.json({results:[{flagged:false}]});
       if(url.endsWith("chat/completions"))return Response.json({choices:[{message:{content:JSON.stringify({title:"A garden",palette,originality})}}]});
       if(url.endsWith("images/generations"))return Response.json({data:[{b64_json:"/9j/2Q=="}]});
-      assert.ok(url.endsWith("draw_generation_image"));return new Response(null,{status:204});
+      assert.ok(url.endsWith("draw_record_recoverable_image"));return new Response(null,{status:204});
     }});
   const concept="A".repeat(3999)+"Z";
   const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
@@ -245,6 +245,10 @@ test("AI preparation verifies the host and safety-checks a palette and image wit
   assert.equal(calls.filter(c=>c.url.endsWith("moderations")).length,3);
   assert.equal(calls.find(c=>c.url.endsWith("moderations")).body.input,concept+". Main subject: Dragon");
   assert.equal(calls.find(c=>c.url.endsWith("draw_begin_generation")).body.p_concept,concept);
+  const recorded=calls.find(c=>c.url.endsWith("draw_record_recoverable_image")).body;
+  assert.equal(recorded.p_image,"/9j/2Q==");assert.equal(recorded.p_title,"A garden");
+  assert.deepEqual(recorded.p_palette,palette);
+  assert.ok(calls.findLastIndex(c=>c.url.endsWith("moderations"))<calls.findIndex(c=>c.url.endsWith("draw_record_recoverable_image")));
   assert.equal(JSON.stringify(calls).includes("PrivateName"),false);
   assert.ok(calls.find(c=>c.url.endsWith("images/generations")).body.prompt.includes("150 distinct enclosed areas"));
   assert.match(calls.find(c=>c.url.endsWith("chat/completions")).body.messages[0].content,/harmonious palette.*natural colours/);
@@ -253,6 +257,28 @@ test("AI preparation verifies the host and safety-checks a palette and image wit
   const oversized=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
     body:JSON.stringify({action:"generate",sessionId:id,concept:concept+"Z"})}));
   assert.equal(oversized.status,400);
+});
+
+test("a picture that fails image moderation is never retained for recovery",async()=>{
+  const {createDrawHandler}=await handler,id="11111111-1111-4111-8111-111111111111",
+    generation="22222222-2222-4222-8222-222222222222",palette=["#112233","#223344","#334455","#445566"],calls=[];
+  let moderation=0;
+  const handle=createDrawHandler({url:"https://example.test",serviceKey:"service",anonKey:"anon",openAIKey:"test",
+    fetchImpl:async(url)=>{
+      calls.push(url);
+      if(url.endsWith("/auth/v1/user"))return Response.json({id});
+      if(url.endsWith("draw_begin_generation"))return Response.json({generation,colour_count:4,audience:"children"});
+      if(url.endsWith("moderations"))return Response.json({results:[{flagged:++moderation===3}]});
+      if(url.endsWith("chat/completions"))return Response.json({choices:[{message:{content:JSON.stringify({title:"Garden",palette,originality})}}]});
+      if(url.endsWith("images/generations"))return Response.json({data:[{b64_json:"/9j/2Q=="}]});
+      assert.ok(["draw_configure_generation","draw_fail_generation"].some(name=>url.endsWith(name)));
+      return new Response(null,{status:204});
+    }});
+  const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
+    body:JSON.stringify({action:"generate",sessionId:id,concept:"A garden"})}));
+  assert.equal(response.status,422);
+  assert.equal(calls.some(url=>url.endsWith("draw_record_recoverable_image")),false);
+  assert.equal(calls.filter(url=>url.endsWith("draw_fail_generation")).length,1);
 });
 
 test("failed AI image requests clear their own job and report safe actionable errors",async t=>{
@@ -311,7 +337,7 @@ test("input screening covers custom scene details and rejects uncertain plans be
         if(url.endsWith("moderations"))return Response.json({results:[{flagged:false}]});
         if(url.endsWith("chat/completions"))return Response.json({choices:[{message:{content:JSON.stringify({title:"Garden",palette,originality:policy})}}]});
         if(url.endsWith("images/generations"))return Response.json({data:[{b64_json:"/9j/2Q=="}]});
-        assert.ok(["draw_configure_generation","draw_generation_image","draw_fail_generation"].some(name=>url.endsWith(name)));
+        assert.ok(["draw_configure_generation","draw_record_recoverable_image","draw_fail_generation"].some(name=>url.endsWith(name)));
         return new Response(null,{status:204});
       }});
     const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
@@ -331,7 +357,7 @@ test("object-aware colour review is bound to the generated image and stores the 
   const suggested=["#ffaacc","#aabbcc","#33aa55","#aa8844"],palette=["#73b6e3","#4e8b52","#ba925a","#f5a7c0"];
   const targets=original.regions.map((_,i)=>palette[i%4]);
   t.mock.method(console,"error",()=>{});
-  for(const outcome of ["success","wrong-image","invalid-plan","duplicate-id","already-claimed"]) {
+  for(const outcome of ["success","missing-details","uncertain","invalid-review","wrong-image","invalid-plan","duplicate-id","already-claimed"]) {
     const aiCalls=[],stores=[],clears=[];
     const art=structuredClone(original);if(outcome==="wrong-image")art.image="/9j/AA==";
     const handle=createDrawHandler({url:"https://example.test",serviceKey:"service",anonKey:"anon",openAIKey:"test",
@@ -345,7 +371,10 @@ test("object-aware colour review is bound to the generated image and stores the 
           aiCalls.push(JSON.parse(options.body));
           const regions=targets.map((target,i)=>({id:i+1,target})).reverse();
           if(outcome==="duplicate-id")regions[1].id=regions[0].id;
-          return Response.json({choices:[{message:{content:JSON.stringify({palette,originality,
+          const ideaReview=outcome==="missing-details"?{decision:"missing",missing:["A red kite"]}:
+            outcome==="uncertain"?{decision:"uncertain",missing:[]}:
+              outcome==="invalid-review"?{decision:"missing",missing:[]}:{decision:"matched",missing:[]};
+          return Response.json({choices:[{message:{content:JSON.stringify({palette,originality,ideaReview,
             regions:outcome==="invalid-plan"?regions.slice(1):regions})}}]});
         }
         if(url.endsWith("draw_store_art")){stores.push(JSON.parse(options.body));return new Response(null,{status:204});}
@@ -354,12 +383,13 @@ test("object-aware colour review is bound to the generated image and stores the 
       }});
     const response=await handle(new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},
       body:JSON.stringify({action:"store",sessionId:id,generation,title:"Garden",palette:suggested,art,reviewColours:true,players:["PrivateName"]})}));
-    assert.equal(response.status,outcome==="success"?200:["invalid-plan","duplicate-id"].includes(outcome)?502:409);
-    assert.equal(aiCalls.length,["success","invalid-plan","duplicate-id"].includes(outcome)?1:0);
+    const stored=["success","missing-details","uncertain","invalid-review"].includes(outcome);
+    assert.equal(response.status,stored?200:["invalid-plan","duplicate-id"].includes(outcome)?502:409);
+    assert.equal(aiCalls.length,[ "success","missing-details","uncertain","invalid-review","invalid-plan","duplicate-id"].includes(outcome)?1:0);
     assert.equal(clears.length,["wrong-image","invalid-plan","duplicate-id"].includes(outcome)?1:0);
-    assert.equal(stores.length,outcome==="success"?1:0);
-    if(outcome==="success"){
-      const prompt=aiCalls[0].messages[1].content;
+    assert.equal(stores.length,stored?1:0);
+    if(stored){
+      const prompt=aiCalls[0].messages.find(message=>message.role==="user").content;
       assert.equal(prompt[1].image_url.url,"data:image/jpeg;base64,"+image);
       assert.match(prompt[2].image_url.url,/^data:image\/png;base64,/);
       assert.deepEqual([...Buffer.from(prompt[2].image_url.url.split(",")[1],"base64").subarray(0,8)],[137,80,78,71,13,10,26,10]);
@@ -372,6 +402,9 @@ test("object-aware colour review is bound to the generated image and stores the 
       assert.equal(stores[0].p_art.image,image);
       assert.equal(stores[0].p_art.colourReview.version,2);
       assert.deepEqual(stores[0].p_art.colourReview.targets[0],{id:1,target:palette[0]});
+      assert.deepEqual(stores[0].p_art.ideaReview,outcome==="missing-details"?{decision:"missing",missing:["A red kite"]}:
+        outcome==="success"?{decision:"matched",missing:[]}:{decision:"uncertain",missing:[]});
+      assert.ok(aiCalls[0].response_format.json_schema.schema.required.includes("ideaReview"));
     }
   }
 });
@@ -447,13 +480,14 @@ test("generation and colour review preserve exact preset/custom palettes and rej
           if(url.endsWith("images/generations"))return Response.json({data:[{b64_json:image}]});
           if(url.endsWith("chat/completions")){
             const data=JSON.parse(options.body),review=data.response_format.json_schema.name==="draw_object_colours";
-            assert.deepEqual(JSON.parse(data.messages[1].content instanceof Array?data.messages[1].content[0].text:data.messages[1].content).fixedPalette,palette);
+            const userMessage=data.messages.find(message=>message.role==="user").content;
+            assert.deepEqual(JSON.parse(userMessage instanceof Array?userMessage[0].text:userMessage).fixedPalette,palette);
             return Response.json({choices:[{message:{content:JSON.stringify(review?{palette:different,originality,
               regions:art.regions.map(region=>({id:region.id,target:palette[(region.id-1)%palette.length]}))}:
               {title:"Garden",palette:different,originality})}}]});
           }
           if(url.endsWith("draw_store_art"))stores.push(JSON.parse(options.body));
-          assert.ok(["draw_configure_generation","draw_generation_image","draw_approve_art","draw_store_art","draw_fail_generation"].some(name=>url.endsWith(name)));
+          assert.ok(["draw_configure_generation","draw_record_recoverable_image","draw_approve_art","draw_store_art","draw_fail_generation"].some(name=>url.endsWith(name)));
           return new Response(null,{status:204});
         }});
       const request=body=>new Request("https://example.test",{method:"POST",headers:{authorization:"Bearer host"},body:JSON.stringify(body)});
@@ -539,12 +573,21 @@ test("the host palette is read-only and preparation stays locked until the reque
   const document={createElement(tag){return Object.assign(node(),{tag});},createTextNode(text){return {text};},
     querySelectorAll(){return [$("draw-prepare")];}};
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
-  const context={$,document,busy:true,embedded:false,paletteKey:"",invitationKey:"",codes:{},records:()=>[],board:{render(){}},
+  const context={$,document,busy:true,embedded:false,paletteKey:"",invitationKey:"",codes:{},ideaReview:null,previewing:false,preparationStatus:{stage:"none"},artVersion:"art",records:()=>[],board:{render(){}},
     current:{id:"drawing",state:{title:"Picture",phase:"setup",palette:["#ff0000","#00ff00"],players:[{name:"Pip",filled:0},{name:"Ada",filled:0}],artVersion:"art"}}};
   vm.runInNewContext(source.slice(source.indexOf("  function render()"),source.indexOf("  async function open(")),context);
   context.render();assert.equal($("draw-palette").querySelectorAll("input").length,0);
   assert.equal($("draw-palette").children.length,2);
   assert.equal($("draw-palette").children[0].children[0].style.backgroundColor,"#ff0000");
+  assert.match($("draw-idea-review").children[0].textContent,/unavailable/);
+  context.ideaReview={decision:"missing",missing:["A red kite"]};context.render();
+  assert.match($("draw-idea-review").children[0].textContent,/may be missing/);
+  assert.equal($("draw-idea-review").children[1].children[0].textContent,"A red kite");
+  assert.match($("draw-idea-review").children[2].textContent,/still start/);
+  assert.equal($("draw-colour-preview").attributes["aria-pressed"],"false");
+  context.previewing=true;context.render();
+  assert.equal($("draw-colour-preview").attributes["aria-pressed"],"true");
+  assert.equal($("draw-colour-preview").textContent,"Show actual progress");
   context.current.state.artVersion="";context.render();assert.equal($("draw-palette").children.length,0);
   context.current.state.artVersion="art";context.render();assert.equal($("draw-palette").children.length,2);
   context.busy=false;context.render();assert.equal($("draw-palette").querySelectorAll("input").length,0);
@@ -566,7 +609,7 @@ test("the host palette is read-only and preparation stays locked until the reque
   assert.equal($("draw-invitations").children[1].querySelectorAll("button")[1].disabled,true);
   let reject;
   Object.assign(context,{busy:false,loading:false,user:{},readSceneSettings:()=>({}),message(text){$("draw-action-message").textContent=text;},
-    error(value){context.message(value.message);},edge:()=>new Promise((_resolve,fail)=>{reject=fail;})});
+    error(value){context.message(value.message);},async refreshPreparationStatus(){},edge:()=>new Promise((_resolve,fail)=>{reject=fail;})});
   context.current.state.phase="setup";
   vm.runInNewContext(source.slice(source.indexOf("  function setBusy("),source.indexOf("  function playerFields("))+
     source.slice(source.indexOf("  async function run("),source.indexOf("  async function createCode("))+
@@ -582,42 +625,80 @@ test("the host palette is read-only and preparation stays locked until the reque
   assert.equal($("draw-action-message").textContent,"Preparation failed.");
 });
 
-test("browser preparation failures automatically clear the job before unlocking the single prepare button",async()=>{
+test("browser preparation failures retain the image and can resume without generating another",async()=>{
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
   const html=fs.readFileSync(path.join(__dirname,"..","draw-host.html"),"utf8");
   assert.equal(html.includes("draw-cancel-prepare"),false);
   assert.equal(source.includes("draw-cancel-prepare"),false);
-  for(const cleanupFails of [false,true]) {
+  for(const statusFails of [false,true]) {
     const nodes=new Map(),calls=[];
     const $=id=>{if(!nodes.has(id))nodes.set(id,{setAttribute(){}});return nodes.get(id);};
-    let finishCleanup;
     const context={$,
       document:{querySelectorAll:()=>[$("draw-prepare")]},console:{error(){}},
-      current:{id:"drawing",state:{phase:"setup"}},user:{},busy:false,loading:false,
+      current:{id:"drawing",state:{phase:"setup"}},user:{},busy:false,loading:false,preparationStatus:{stage:"ready",generation:"generation"},
       render(){},readSceneSettings:()=>({}),message(text){$("draw-action-message").textContent=text;},
       error(value){context.message(value.message);},
       Image:class {set src(_value){this.onerror();}},
       edge:async body=>{
         calls.push(body);
         if(body.action==="generate")return {generation:"generation",image:"/9j/2Q=="};
-        assert.equal(body.action,"cancel");
-        return new Promise((resolve,reject)=>{finishCleanup=()=>cleanupFails?reject(new Error("Database unavailable")):resolve({cleared:true});});
-      }};
+        throw new Error("Unexpected AI request");
+      },rpc:async(name,args)=>{calls.push({action:name,...args});return {generation:"generation",image:"/9j/2Q=="};},
+      async refreshPreparationStatus(){if(statusFails)throw new Error("Database unavailable");}};
     vm.runInNewContext(source.slice(source.indexOf("  function setBusy("),source.indexOf("  function playerFields("))+
       source.slice(source.indexOf("  async function run("),source.indexOf("  async function createCode("))+
       source.slice(source.indexOf("  async function prepare("),source.indexOf("  async function manage(")),context);
-    const work=context.run(context.prepare);
-    await new Promise(setImmediate);
-    assert.equal(context.busy,true);assert.equal($("draw-prepare").disabled,true);
-    assert.equal($("draw-prepare").textContent,"Preparing picture...");
-    assert.deepEqual(calls.map(body=>body.action),["generate","cancel"]);
-    assert.equal(calls[1].generation,"generation");assert.equal(calls[1].sessionId,"drawing");
-    finishCleanup();await work;
+    await context.run(context.prepare);
     assert.equal(context.busy,false);assert.equal($("draw-prepare").disabled,false);
     assert.equal($("draw-prepare").textContent,"Prepare picture");
     assert.match($("draw-action-message").textContent,/generated image could not be opened/);
-    assert.equal($("draw-action-message").textContent.includes("could not be cleared"),cleanupFails);
+    assert.equal($("draw-action-message").textContent.includes("Could not check"),statusFails);
+    if(!statusFails) {
+      assert.match($("draw-action-message").textContent,/still available/);
+      await context.run(()=>context.prepare(true));
+      assert.deepEqual(calls.map(body=>body.action),["generate","draw_recover_preparation"]);
+      assert.equal(calls[1].p_generation,"generation");
+    }
   }
+});
+
+test("resuming a generated picture completes preparation without requesting a new image",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),nodes=new Map(),calls=[];
+  const $=id=>{if(!nodes.has(id))nodes.set(id,{setAttribute(){}});return nodes.get(id);};
+  const input=grid(),palette=["#112233","#223344","#334455","#445566"];
+  const context={$,
+    current:{id:"drawing",state:{phase:"setup",artVersion:""}},preparationStatus:{stage:"ready",generation:"original"},
+    document:{createElement(){return {getContext(){return {drawImage(){},getImageData(){return {data:input.data};}};}};}},
+    window:{StoryBridgeDrawArt:{segment:()=>segment(input.data,input.width,input.height,4)}},
+    Image:class {set src(_value){this.onload();}},console,testColouring:await colouring,
+    message(){},async rpc(name,args){calls.push([name,args]);return {generation:"original",image:"/9j/2Q==",title:"Garden",palette};},
+    async edge(body){calls.push([body.action,body]);return {prepared:true};},async open(){},async list(){}};
+  const preparation=source.slice(source.indexOf("  async function prepare("),source.indexOf("  async function manage("))
+    .replace('import("./draw-colours.mjs?v=neighbours2")',"Promise.resolve(testColouring)");
+  vm.runInNewContext(preparation,context);
+  await context.prepare(true);
+  assert.deepEqual(calls.map(call=>call[0]),["draw_recover_preparation","store"]);
+  assert.equal(calls[1][1].generation,"original");assert.equal(calls[1][1].art.image,"/9j/2Q==");
+  calls.length=0;context.current.state.artVersion="old";
+  context.edge=async body=>{calls.push([body.action,body]);throw new Error("Connection interrupted");};
+  context.open=async()=>{context.current.state.artVersion="new";};
+  context.message=text=>{context.notice=text;};
+  await context.prepare(true);
+  assert.deepEqual(calls.map(call=>call[0]),["draw_recover_preparation","store"]);
+  assert.match(context.notice,/saved despite the interruption/);
+});
+
+test("preparation status fails closed when it cannot be verified",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
+  let fail=false,renders=0;
+  const context={current:{id:"drawing"},preparationStatus:{stage:"none"},render(){renders++;},
+    async rpc(){if(fail)throw new Error("Offline");return {stage:"ready",generation:"11111111-1111-4111-8111-111111111111",
+      expiresAt:"2999-01-01T00:00:00Z"};}};
+  vm.runInNewContext(source.slice(source.indexOf("  async function refreshPreparationStatus("),
+    source.indexOf("  async function list(")),context);
+  await context.refreshPreparationStatus("drawing");assert.equal(context.preparationStatus.stage,"ready");
+  fail=true;await assert.rejects(context.refreshPreparationStatus("drawing"),/Offline/);
+  assert.equal(context.preparationStatus,null);assert.equal(renders,2);
 });
 
 test("prepared drawings accept empty storage acknowledgements but reject missing contexts and database failures",async()=>{
@@ -702,7 +783,7 @@ test("opening a drawing collapses settings once, and closing it restores setup",
     state:{artVersion:"",players:[{name:"River"}],drawSettings:{themeId:"garden",complexity:"simple",subject:"A dragon",setting:"A waterfall",mood:"calm"}}};
   const query={select(){return this;},eq(){return this;},async single(){return {data:session};}};
   const calls=[],context={$,drawOptions:await import("../js/draw-settings.mjs"),current:null,artVersion:"",client:{from:()=>query},board:{clear(){}},render(){},
-    async rpc(name,args){calls.push([name,args]);return [];},async list(){},message(){},
+    async rpc(name,args){calls.push([name,args]);return name==="draw_preparation_status"?{stage:"none"}:[];},async list(){},message(){},
     window:{confirm:()=>true,addEventListener(){},localStorage:{removeItem(){}}}};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,"..","js","common.js"),"utf8"),context);
   context.updateConceptCount=context.window.StoryBridge.bindCharacterCounter($("draw-concept"),$("draw-concept-count"));
@@ -881,7 +962,7 @@ test("the glowing boundary is visible only to the active player and updates when
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-board.js"),"utf8");
   const region={id:1,colour:1,label:[10,10],runs:[[10,5,10]]},paths=[];
   const context={image:{},art:{regions:[region]},state:{turn:0,phase:"colour",rolled:1,palette:["#112233"],
-    regions:[{filledBy:null}]},slot:0,focused:null,outlinedId:null,
+    regions:[{filledBy:null}]},slot:0,focused:null,outlinedId:null,preview:false,
     context:{drawImage(){},fillRect(){},strokeText(){},fillText(){}},
     outline:{classList:{toggle(name,hidden){assert.equal(name,"hidden");context.hidden=hidden;}}},
     outer:{setAttribute(name,value){paths.push([name,value]);}},inner:{setAttribute(){}},
@@ -895,6 +976,37 @@ test("the glowing boundary is visible only to the active player and updates when
   context.slot=1;context.paint();assert.equal(context.hidden,false);
   assert.equal(paths.length,1);
   context.state.regions[0].filledBy=1;context.paint();assert.equal(context.hidden,true);
+});
+
+test("full-colour preview paints all areas without changing actual progress or labels",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-board.js"),"utf8");
+  const regions=[{id:1,colour:1,label:[2,2],runs:[[2,1,2]]},{id:2,colour:2,label:[4,4],runs:[[4,3,2]]}];
+  const state={phase:"colour",turn:0,rolled:2,palette:["#112233","#445566"],
+    regions:[{filledBy:0},{filledBy:null}]},original=structuredClone(state),fills=[],labels=[];
+  const context={image:{},art:{width:8,height:8,regions},state,slot:null,focused:null,outlinedId:null,preview:false,
+    context:{drawImage(){},fillRect(...args){fills.push([this.fillStyle,...args]);},strokeText(){},fillText(value){labels.push(value);}},
+    outline:{classList:{toggle(){}}},outer:{setAttribute(){}},inner:{setAttribute(){}},camera(){}};
+  vm.runInNewContext(source.slice(source.indexOf("    function paint()"),source.indexOf('    canvas.addEventListener("click"')),context);
+  context.paint();assert.equal(fills.length,1);assert.deepEqual(labels,["2"]);
+  fills.length=0;labels.length=0;context.preview=true;context.paint();
+  assert.deepEqual(fills.map(fill=>fill[0]),["#112233","#445566"]);assert.equal(labels.length,0);
+  assert.deepEqual(state,original);
+  fills.length=0;labels.length=0;context.preview=false;context.paint();
+  assert.equal(fills.length,1);assert.deepEqual(labels,["2"]);
+});
+
+test("the host preview toggle is local and only works for the loaded picture",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
+  const playerPage=fs.readFileSync(path.join(__dirname,"..","draw-player.html"),"utf8");
+  assert.equal(playerPage.includes('id="draw-colour-preview"'),false);
+  let click,rendered=0;
+  const calls=[],context={current:{state:{artVersion:"a"}},artVersion:"a",previewing:false,
+    board:{preview(value){calls.push(value);}},render(){rendered++;},
+    $:()=>({addEventListener(event,handler){assert.equal(event,"click");click=handler;}})};
+  vm.runInNewContext(source.slice(source.indexOf('  $("draw-colour-preview").addEventListener'),
+    source.indexOf('  $("draw-download").addEventListener')),context);
+  click();click();assert.deepEqual(calls,[true,false]);assert.equal(rendered,2);
+  context.artVersion="old";click();assert.deepEqual(calls,[true,false]);
 });
 
 test("the drawing camera uses layout dimensions rather than scaled screen coordinates",()=>{

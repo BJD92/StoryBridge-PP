@@ -16,18 +16,18 @@
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/draw-art.js?v=draw1" defer></script>
-  <script src="js/draw-board.js?v=compact-layout1" defer></script>
+  <script src="js/draw-board.js?v=picture-review1" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=game-review1" defer></script>
   <script src="js/invitation-share.js?v=1" defer></script>
-  <script src="js/draw-host.js?v=draw-protect1" defer></script>
+  <script src="js/draw-host.js?v=draw-recovery1" defer></script>
 </head>
 <body class="dark-theme draw-host-page">
   <header class="topbar">
     <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt=""><span>StoryBridge<small>Draw Master Studio</small></span></a>
     <div class="top-actions">
       <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
-      <a class="button button-outline" href="how-to-play.html?from=draw-studio&amp;mode=draw&amp;v=draw-protect1" data-reference-title="How to Play: Draw Master">How to play</a>
+      <a class="button button-outline" href="how-to-play.html?from=draw-studio&amp;mode=draw&amp;v=draw-recovery1" data-reference-title="How to Play: Draw Master">How to play</a>
       <button class="button button-outline" id="draw-return" type="button">Mode selection</button>
       <button class="button button-outline" id="draw-sign-out" type="button" title="Sign out and end all unsaved sessions across all modes">Sign out</button>
       <a class="button button-outline" href="language-device-help.html?from=draw-studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
@@ -141,6 +141,8 @@
         <p id="draw-stage" role="status"></p>
         <div class="draw-actions">
           <button class="button button-outline" id="draw-prepare" type="button">Prepare picture</button>
+          <button class="button button-outline hidden" id="draw-resume-preparation" type="button">Resume preparation</button>
+          <button class="button button-outline hidden" id="draw-discard-preparation" type="button">Discard preparation</button>
           <button class="button button-primary" id="draw-start" type="button">Start drawing</button>
           <button class="button button-outline" id="draw-skip" type="button">Skip turn</button>
           <button class="button button-outline" id="draw-save" type="button">Save and Close</button>
@@ -149,6 +151,8 @@
           <button class="button button-outline hidden" id="draw-download" type="button">Download picture</button>
         </div>
         <p id="draw-action-message" role="status" aria-live="polite"></p>
+        <p id="draw-preparation-status" role="status" aria-live="polite"></p>
+        <div id="draw-idea-review" class="tiny-note" aria-live="polite"></div>
         <div class="field">
           <label class="field-label" for="draw-turn-limit">Areas per turn</label>
           <select id="draw-turn-limit">
@@ -163,9 +167,11 @@
         <p class="tiny-note" id="draw-palette-note">AI chooses and saves harmonious colours automatically. Neighbouring areas have different numbers.</p>
         <div class="draw-palette" id="draw-palette"></div>
         <div class="draw-actions">
+          <button class="button button-outline hidden" id="draw-colour-preview" type="button" aria-pressed="false">Show full-colour preview</button>
           <button class="button button-outline" id="draw-overview" type="button">Show whole picture</button>
           <button class="button button-outline" id="draw-follow" type="button">Focus next area</button>
         </div>
+        <p class="tiny-note">The full-colour preview is shown only in this studio and does not change player progress.</p>
         <div class="draw-art-viewport" id="draw-viewport"><div class="draw-art-stage" id="draw-stage-art"><canvas id="draw-canvas" aria-label="Shared colouring picture"></canvas></div></div>
         <p id="draw-checkin"></p>
         <h3>Private player invitations</h3>

@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   window.StoryBridgeDrawBoard = function (viewport, canvas, stage, onFill, announce) {
-    var art = null, image = null, index = null, state = null, slot = null, focused = null, overview = false;
+    var art = null, image = null, index = null, state = null, slot = null, focused = null, overview = false, preview = false;
     var scale = 1, context = canvas.getContext("2d");
     if (!context) throw new Error("This browser cannot display the colouring canvas.");
     var outline = document.createElementNS("http://www.w3.org/2000/svg", "svg"), outlinedId = null;
@@ -35,7 +35,7 @@
     }
     function camera() {
       if (!art) return;
-      var bounds = { width: viewport.clientWidth, height: viewport.clientHeight }, region = overview ? null : target();
+      var bounds = { width: viewport.clientWidth, height: viewport.clientHeight }, region = overview || preview ? null : target();
       scale = Math.min(bounds.width / art.width, bounds.height / art.height);
       var x = art.width / 2, y = art.height / 2;
       if (region) {
@@ -53,13 +53,13 @@
       context.drawImage(image, 0, 0, art.width, art.height);
       art.regions.forEach(function (region) {
         var progress = state.regions[region.id - 1];
-        if (progress.filledBy !== null) {
+        if (preview || progress.filledBy !== null) {
           context.fillStyle = state.palette[region.colour - 1];
           region.runs.forEach(function (run) { context.fillRect(run[1], run[0], run[2], 1); });
         }
       });
       art.regions.forEach(function (region) {
-        if (state.regions[region.id - 1].filledBy !== null) return;
+        if (preview || state.regions[region.id - 1].filledBy !== null) return;
         context.font = "bold " + (region.labelSize || 14) + "px sans-serif";
         context.textAlign = "center"; context.textBaseline = "middle";
         context.lineWidth = 3; context.strokeStyle = "#ffffff"; context.fillStyle = "#26213e";
@@ -87,7 +87,7 @@
     });
     window.addEventListener("resize", camera);
     return {
-      clear: function () { art = null; image = null; index = null; state = null; focused = null; outlinedId = null; outline.classList.add("hidden"); context.clearRect(0, 0, canvas.width, canvas.height); },
+      clear: function () { art = null; image = null; index = null; state = null; focused = null; outlinedId = null; preview = false; outline.classList.add("hidden"); context.clearRect(0, 0, canvas.width, canvas.height); },
       load: async function (value) {
         if (!value || !Array.isArray(value.regions) || !value.regions.length ||
             !Number.isInteger(value.width) || !Number.isInteger(value.height) || value.width > 1024 || value.height > 1024 ||
@@ -106,6 +106,7 @@
       render: function (value, player) { state = value; slot = player; paint(); },
       overview: function () { overview = true; paint(); },
       follow: function () { overview = false; paint(); },
+      preview: function (value) { preview = value === true; paint(); },
       fillFocused: function () { if (focused && onFill) onFill(focused.id); },
       target: function () { return focused; },
       download: function () {

@@ -374,13 +374,14 @@ Story Master, Game Master and Draw Master sessions owned by that account. Saved 
 Master games and saved drawings are preserved. Cleanup runs atomically on the
 server before Supabase sign-out; a cleanup failure is shown and does not clear the login.
 Automatic sign-out is delayed while a started Story Master group, Game Master game or Draw Master drawing has a connected player
-who has interacted recently, and is not completed if that activity cannot be verified. The server checks
+who has interacted recently, or while a Draw preparation is active, and is not completed if that activity cannot be verified. The server checks
 again while locking player connections before closing sessions, so activity committed before cleanup is protected.
 Player connections and unused codes close with the sessions. Game assets are removed
 by the existing end operation; Story and Draw retention cleanup remains scheduled.
 Apply [`supabase/host-sign-out.sql`](supabase/host-sign-out.sql) to the same project
 after the existing session, Game and Draw upgrades, followed by
-[`supabase/draw-preservation-upgrade.sql`](supabase/draw-preservation-upgrade.sql), **before** publishing the updated
+[`supabase/draw-preservation-upgrade.sql`](supabase/draw-preservation-upgrade.sql), then the picture-review and
+preparation-recovery upgrades, **before** publishing the updated
 three studio pages and `js/common.js`, `js/host.js`, `js/game-host.js`, `js/draw-host.js`.
 The Draw preservation update also requires deployment of `draw-ai`. There is no fallback to sign-out without cleanup.
 
@@ -561,8 +562,17 @@ AI Engine.", "Personal, classroom and internal professional use. Not for resale.
 Session length depends on artwork complexity and the number of colours.
 
 The studio shows player check-in and a shared preview, and supports Skip turn, Save and Close, End, and playing as the named host.
+New preparations also compare the picture with the requested idea in the existing visual review. The studio shows
+possible missing details or uncertainty as an advisory; it never blocks starting, and older pictures may have no
+review. The host can toggle a local full-colour preview without changing saved progress or the player display.
+The idea review adds no AI request but may change response costs. AI assessments can be wrong.
+After moderation, an unfinished generated image is kept privately for 30 minutes. Before visual review starts, a host
+can resume numbering on any signed-in host device without requesting another image. The normal AI visual review
+still applies and can incur a charge; a deterministic area-detection failure may recur. Preparation can be discarded
+explicitly and must finish or be discarded before starting or saving. Discarding cannot reverse AI charges, and
+manual sign-out or ending removes the unfinished preparation. Active preparation delays idle sign-out.
 Save and Close preserves unfinished drawings for eight days, disconnects players and closes their codes. Reactivation
-rotates credentials and requires new codes, without regenerating artwork. Finish any picture preparation first.
+rotates credentials and requires new codes, without regenerating artwork. Finish or discard any picture preparation first.
 Download a finished PNG before ending. Save or end the current drawing before creating another or returning to mode selection.
 When the host ends a drawing, every player returns to the shared code-entry screen on the next
 three-second update, or when their backgrounded page becomes visible again. Closed-session player
@@ -594,24 +604,44 @@ drawings once the delay no longer applies. Only one active Draw session is allow
 
 ### Deploy Draw Master
 
+For preparation recovery, back up and pause play. After the Draw preservation and picture-review upgrades, apply
+[`supabase/draw-preparation-recovery-upgrade.sql`](supabase/draw-preparation-recovery-upgrade.sql), then deploy
+`draw-ai` and publish the updated Draw pages, scripts, guides and guide-entry pages. Apply the picture-review SQL
+first if not already applied, so private review details stay out of player responses. This upgrade stores a
+moderated generated image, title and palette in the restricted generation-job table until preparation finishes,
+is discarded or expires. Expired jobs become inaccessible immediately and are removed by `draw_cleanup()`; verify
+that the existing minute-by-minute `draw-mode-cleanup` pg_cron job is enabled, or arrange equivalent scheduled cleanup.
+Without scheduled cleanup, expired image data may remain stored until a new preparation or session cleanup.
+If older Draw, personal-idea-length or Draw preservation SQL is reapplied, reapply this recovery upgrade afterwards.
+
+For the picture-review update, back up and pause play. Apply
+[`supabase/draw-picture-review-upgrade.sql`](supabase/draw-picture-review-upgrade.sql) after Draw preservation
+and **before** deploying `draw-ai`: it removes the host's idea-review details from the player artwork RPC.
+Apply `draw-preparation-recovery-upgrade.sql` next, then deploy the updated `draw-ai` and publish `draw-host.html`, `draw-player.html`, `js/draw-host.js`,
+`js/draw-board.js`, `draw-player-help.html`, `how-to-play.html`, and the updated pages linking to the guide
+(`personal.html`, `host.html`, `story.html`, `game-host.html`, and `game-player.html`). Reload open pages.
+If `draw-mode.sql` is reapplied, reapply Draw preservation, picture review and preparation recovery before resuming play;
+the older script replaces the player artwork RPC and would otherwise expose review details to players.
+
 For the preservation and turn-limit update, back up the database and pause play. Apply
 [`supabase/draw-preservation-upgrade.sql`](supabase/draw-preservation-upgrade.sql) after the existing Draw,
-personal-idea-length, host-sign-out, Story presence and Game preservation upgrades; then deploy the updated `draw-ai`
+personal-idea-length, host-sign-out, Story presence and Game preservation upgrades; apply the picture-review and
+preparation-recovery upgrades next, then deploy the updated `draw-ai`
 function and publish the updated Host and Player pages, scripts and guides together. Reload open pages. Reapply this
 upgrade if an older Draw, personal-idea-length or Game preservation script is subsequently applied, as those scripts
 replace functions this update protects. Never reapply it during active preparation or play.
 
 1. Apply [`supabase/draw-mode.sql`](supabase/draw-mode.sql) **after** the existing Story/Game lifecycle upgrades.
    It adds isolated Draw storage and wraps the existing shared code-redemption RPC without changing its Story/Game
-   behaviour. If the lifecycle script is reapplied, follow Draw Master with `draw-preservation-upgrade.sql`. The migration is idempotent; when pg_cron
+   behaviour. If the lifecycle script is reapplied, follow Draw Master with the preservation, picture-review and recovery upgrades. The migration is idempotent; when pg_cron
    is installed it schedules cleanup every minute.
 2. Deploy `draw-ai` with JWT verification disabled (`supabase functions deploy draw-ai --no-verify-jwt`).
    The function verifies host JWTs itself; player actions require private tokens, active connections and an exact
    revision. Use existing `OPENAI_API_KEY`, `OPENAI_MODEL` and `OPENAI_IMAGE_MODEL` secrets. AI image/text generation
    and moderation can incur charges, including on failed preparations; six preparations are allowed per fixed hour.
-   Failed AI preparations clear their own generation job automatically. Browser image/numbering/storage failures
-   also clear only that preparation, never a newer job in another studio tab. The studio has one Prepare picture
-   button, with no manual clear step. Cleanup failures remain visible; no automatic paid retries are made.
+   Failed AI preparations clear their own generation job automatically. If browser image or numbering fails before
+   visual review starts, the host may resume the retained image or discard the preparation. Review failures may
+   clear it; no automatic paid retries are made. Discarding a running preparation does not cancel incurred charges.
    Image request failures log provider error codes, parameter names and request IDs without logging ideas or images.
    Organisation-verification and billing failures show actionable messages rather than asking for repeated retries.
    New frontend preparations request one additional AI visual colour review of the already safety-checked image
@@ -942,11 +972,11 @@ Portrait phone player boards stack a map at least 240px tall above large turn co
 - **Codes:** follow authoritative session activity rather than a fixed 30-minute deadline. Redemption remains one-use. The studio displays the inactivity policy once above the code list; displaying a code does not renew activity.
 - **Storage:** reactivation stores fresh player credentials in the reactivating browser before generating codes. If that write fails, the studio attempts to save and close the game again and reports the failure explicitly.
 
-After all existing Story and Game schema upgrades, including `cleanup-sessions.sql` and `game-card-reveal-upgrade.sql`, apply [`supabase/session-lifecycle-upgrade.sql`](supabase/session-lifecycle-upgrade.sql), then [`supabase/story-host-presence-upgrade.sql`](supabase/story-host-presence-upgrade.sql), followed by [`supabase/draw-preservation-upgrade.sql`](supabase/draw-preservation-upgrade.sql). They are transactional and can be reapplied. Existing non-ended sessions receive fresh inactivity windows on the first lifecycle application. Still-valid existing codes are converted to session-linked lifetime; already expired codes are not revived, so choose **New code** for those. Do not reapply older Story or lifecycle migrations afterwards: they would replace the new safeguards.
+After all existing Story and Game schema upgrades, including `cleanup-sessions.sql` and `game-card-reveal-upgrade.sql`, apply [`supabase/session-lifecycle-upgrade.sql`](supabase/session-lifecycle-upgrade.sql), then [`supabase/story-host-presence-upgrade.sql`](supabase/story-host-presence-upgrade.sql), followed by the Draw preservation, picture-review and preparation-recovery upgrades. They are transactional and can be reapplied. Existing non-ended sessions receive fresh inactivity windows on the first lifecycle application. Still-valid existing codes are converted to session-linked lifetime; already expired codes are not revived, so choose **New code** for those. Do not reapply older Story or lifecycle migrations afterwards: they would replace the new safeguards.
 
 **Story Host connection update:** the Host appears separately in player check-in and does not occupy a player slot. Presence is refreshed separately from actual interaction, so an open Studio alone cannot extend the two-hour Story lifetime. A disconnected Host still causes choices to lock after three minutes; player interaction does not impersonate Host presence. A started group with a connected player who has interacted in the last 15 minutes delays automatic Host sign-out and the older Host-away ending; idle or released connections do not. Browser suspension or network loss can interrupt presence, so reconnect and reopen the Studio if choices lock. Releasing the Host explicitly ends the adventure after confirmation.
 
-For an existing deployment, back up and verify the database and compare its `get_child_adventure`, `parent_heartbeat` and `story_player_activity` definitions with this local schema before replacing them. Pause play, apply `story-host-presence-upgrade.sql` after the current lifecycle and Story upgrades, then apply `draw-preservation-upgrade.sql`, deploy `draw-ai`, and publish `host.html`, `game-host.html`, `draw-host.html`, `how-to-play.html`, `draw-player-help.html`, `js/common.js`, `js/host.js`, `js/game-host.js` and `js/draw-host.js` together. Reload open Host pages. All Host studios use the shared idle check, so the SQL must be applied before publishing the scripts. Test with disposable players on separate devices; local tests do not verify production or real browser network suspension.
+For an existing deployment, back up and verify the database and compare its `get_child_adventure`, `parent_heartbeat` and `story_player_activity` definitions with this local schema before replacing them. Pause play, apply `story-host-presence-upgrade.sql` after the current lifecycle and Story upgrades, then apply the Draw preservation, picture-review and preparation-recovery upgrades, deploy `draw-ai`, and publish `host.html`, `game-host.html`, `draw-host.html`, `how-to-play.html`, `draw-player-help.html`, `js/common.js`, `js/host.js`, `js/game-host.js` and `js/draw-host.js` together. Reload open Host pages. All Host studios use the shared idle check, so the SQL must be applied before publishing the scripts. Test with disposable players on separate devices; local tests do not verify production or real browser network suspension.
 
 Back up production and pause play before applying the SQL. Deploy the updated **`story-ai`** function with its existing configuration so service-role story generation and private artwork reads enforce inactivity. This lifecycle release does not change `game-ai`; do not redeploy unrelated functions or prune them. Publish `index.html`, `host.html`, `story.html`, `game-host.html`, `game-player.html`, `how-to-play.html`, `game-player-help.html`, `terms.html`, `js/common.js`, `js/host.js`, `js/story.js`, `js/game-host.js` and `js/game-player.js` together, and reload already-open pages.
 

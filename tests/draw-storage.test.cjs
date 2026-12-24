@@ -29,6 +29,8 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
     if(name==="schema"||name==="draw-mode")sql=sql.replace(/between 1 and 4000/g,"between 1 and 400");
     await db.exec(sql);
   }
+  const pictureReviewUpgrade=fs.readFileSync(path.join(__dirname,"..","supabase","draw-picture-review-upgrade.sql"),"utf8");
+  await db.exec(pictureReviewUpgrade);await db.exec(pictureReviewUpgrade);
   const owner=crypto.randomUUID(),other=crypto.randomUUID(),limitOwner=crypto.randomUUID();
   await db.query("insert into auth.users(id) values($1),($2),($3)",[owner,other,limitOwner]);
   const token=()=>crypto.randomBytes(32).toString("hex"),hash=x=>crypto.createHash("sha256").update(x).digest("hex");
@@ -106,7 +108,7 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
   await assert.rejects(one("select public.draw_approve_art($1,$2,$3)",[game.id,owner,generation]),/permission denied/);
   await identity("service_role");
   const palette=Array.from({length:30},(_,i)=>`#${(i*70000).toString(16).padStart(6,"0")}`);
-  const art={width:600,height:30,image,regions:Array.from({length:30},(_,i)=>({id:i+1,colour:i+1,label:[i*20+5,5],
+  const art={width:600,height:30,image,ideaReview:{decision:"missing",missing:["A secret kite"]},regions:Array.from({length:30},(_,i)=>({id:i+1,colour:i+1,label:[i*20+5,5],
     bounds:[i*20,0,10,10],runs:Array.from({length:10},(_,y)=>[y,i*20,10])}))};
   await assert.rejects(one("select public.draw_store_art($1,$2,$3,'Garden',$4::jsonb,$5::jsonb)",
     [game.id,owner,generation,JSON.stringify(palette),JSON.stringify({...art,image:"/9j/AA=="})]),/does not match/);
@@ -118,6 +120,7 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
     [game.id,owner,generation,JSON.stringify(palette),JSON.stringify(art)]);
   await identity("authenticated",owner);
   assert.deepEqual((await one("select state->'drawSettings' as v from public.draw_sessions where id=$1",[game.id])).v,settings);
+  assert.deepEqual((await one("select art->'ideaReview' as v from public.draw_sessions where id=$1",[game.id])).v,art.ideaReview);
   const duplicate=[...palette];duplicate[1]=duplicate[0];
   await assert.rejects(one("select public.draw_set_palette($1,$2::jsonb)",[game.id,JSON.stringify(duplicate)]),/different/);
   await one("select public.draw_set_palette($1,$2::jsonb)",[game.id,JSON.stringify(palette)]);
@@ -158,6 +161,9 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
     snapshots.push((await one("select public.draw_player_snapshot($1,$2) as v",[game.tokens[slot],connections[slot]])).v);
   }
   assert.equal(snapshots[0].slot,0);
+  const playerArt=(await one("select public.draw_player_art($1,$2) as v",[game.tokens[0],connections[0]])).v;
+  assert.equal(playerArt.ideaReview,undefined);assert.equal(playerArt.image,image);assert.equal(playerArt.regions.length,30);
+  await assert.rejects(one("select public.draw_player_art($1,$2)",[token(),connections[0]]),/not found/);
   await assert.rejects(one("select public.draw_player_snapshot($1,$2)",[game.tokens[0],token()]),/already in use/);
   await assert.rejects(one("select public.draw_host_action($1,'skip')",[game.id]),/permission denied/);
   await identity("service_role");
@@ -408,5 +414,84 @@ test("Draw sessions preserve private codes, isolated hosts, authoritative turns 
     await one("select public.draw_save_close($1)",[drawing.id]);
     await one("select public.draw_create($1,'New idea','children',4,$2::jsonb)",[replacement,JSON.stringify(replacementPlayers)]);
     assert.ok((await one("select saved_until from public.draw_sessions where id=$1",[drawing.id])).saved_until);
+  });
+
+  await t.test("recoverable preparation is host-only, time-limited and cannot start a second review",async()=>{
+    await db.exec("reset role");
+    const sql=fs.readFileSync(path.join(__dirname,"..","supabase","draw-preparation-recovery-upgrade.sql"),"utf8");
+    await db.exec(sql);await db.exec(sql);
+    const host=crypto.randomUUID();await one("insert into auth.users(id) values($1)",[host]);
+    const drawing=await create(host);
+    await identity("service_role");
+    const generation=(await one("select public.draw_begin_generation($1,$2) as v",[drawing.id,host])).v.generation;
+    await one("select public.draw_configure_generation($1,$2,$3,$4::jsonb)",[drawing.id,host,generation,JSON.stringify(settings)]);
+    await identity("authenticated",host);
+    assert.equal((await one("select public.draw_preparation_status($1) as v",[drawing.id])).v.stage,"generating");
+    await assert.rejects(one("select public.draw_recover_preparation($1,$2)",[drawing.id,generation]),/unavailable/);
+    await identity("service_role");
+    await one("select public.draw_record_recoverable_image($1,$2,$3,$4,'Garden',$5::jsonb)",
+      [drawing.id,host,generation,image,JSON.stringify(palette)]);
+    await identity("authenticated",host);
+    const status=(await one("select public.draw_preparation_status($1) as v",[drawing.id])).v;
+    assert.equal(status.stage,"ready");assert.equal(status.generation,generation);
+    assert.ok(Date.parse(status.expiresAt)>Date.now()+29*60000);
+    assert.equal((await one("select public.parent_has_active_group_draw() as v")).v,true);
+    assert.equal((await one("select public.host_end_inactive_sessions() as v")).v,false);
+    const recovery=(await one("select public.draw_recover_preparation($1,$2) as v",[drawing.id,generation])).v;
+    assert.deepEqual(recovery,{generation,image,title:"Garden",palette});
+    assert.deepEqual((await one("select public.draw_recover_preparation($1,$2) as v",[drawing.id,generation])).v,recovery);
+    await assert.rejects(one("select public.draw_save_close($1)",[drawing.id]),/Wait for picture preparation/);
+    await identity("authenticated",other);
+    await assert.rejects(one("select public.draw_preparation_status($1)",[drawing.id]),/not found/);
+    await assert.rejects(one("select public.draw_recover_preparation($1,$2)",[drawing.id,generation]),/not found/);
+    await assert.rejects(one("select public.draw_discard_preparation($1,$2)",[drawing.id,generation]),/not found/);
+    await identity("anon");
+    await assert.rejects(one("select public.draw_recover_preparation($1,$2)",[drawing.id,generation]),/permission denied/);
+    await assert.rejects(one("select recovery_image from public.draw_generation_jobs where session_id=$1",[drawing.id]),/permission denied/);
+    await db.exec("reset role");
+    await one("update public.draw_sessions set art=$2::jsonb,state=state||$3::jsonb where id=$1",
+      [drawing.id,JSON.stringify({image}),JSON.stringify({palette})]);
+    await identity("authenticated",host);
+    await assert.rejects(one("select public.draw_host_action($1,'start')",[drawing.id]),/Finish or discard/);
+    await identity("service_role");
+    await one("select public.draw_begin_colour_review($1,$2,$3)",[drawing.id,host,generation]);
+    await assert.rejects(one("select public.draw_begin_colour_review($1,$2,$3)",[drawing.id,host,generation]),/already running/);
+    await identity("authenticated",host);
+    assert.equal((await one("select public.draw_preparation_status($1) as v",[drawing.id])).v.stage,"reviewing");
+    await assert.rejects(one("select public.draw_recover_preparation($1,$2)",[drawing.id,generation]),/review has started/);
+    await assert.rejects(one("select public.draw_discard_preparation($1,$2)",[drawing.id,crypto.randomUUID()]),/changed/);
+    await one("select public.draw_discard_preparation($1,$2)",[drawing.id,generation]);
+    await one("select public.draw_host_action($1,'start')",[drawing.id]);
+    await one("select public.draw_host_action($1,'end')",[drawing.id]);
+
+    const second=await create(host);
+    await identity("service_role");
+    const expired=(await one("select public.draw_begin_generation($1,$2) as v",[second.id,host])).v.generation;
+    await one("select public.draw_configure_generation($1,$2,$3,$4::jsonb)",[second.id,host,expired,JSON.stringify(settings)]);
+    await one("select public.draw_record_recoverable_image($1,$2,$3,$4,'Garden',$5::jsonb)",
+      [second.id,host,expired,image,JSON.stringify(palette)]);
+    await db.exec("reset role");
+    await one("update public.draw_generation_jobs set expires_at=clock_timestamp()-interval '1 second' where session_id=$1",[second.id]);
+    await identity("authenticated",host);
+    assert.equal((await one("select public.draw_preparation_status($1) as v",[second.id])).v.stage,"none");
+    assert.equal((await one("select public.parent_has_active_group_draw() as v")).v,false);
+    await assert.rejects(one("select public.draw_recover_preparation($1,$2)",[second.id,expired]),/unavailable/);
+    await identity("service_role");
+    const fresh=(await one("select public.draw_begin_generation($1,$2) as v",[second.id,host])).v.generation;
+    await db.exec("reset role");
+    assert.equal((await one("select recovery_image from public.draw_generation_jobs where session_id=$1",[second.id])).recovery_image,null);
+    await one("update public.draw_generation_jobs set expires_at=clock_timestamp()-interval '1 second' where session_id=$1",[second.id]);
+    await one("select public.draw_cleanup()");
+    assert.equal((await one("select count(*)::integer as n from public.draw_generation_jobs where session_id=$1",[second.id])).n,0);
+    assert.notEqual(fresh,expired);
+    await identity("service_role");
+    const ending=(await one("select public.draw_begin_generation($1,$2) as v",[second.id,host])).v.generation;
+    await one("select public.draw_configure_generation($1,$2,$3,$4::jsonb)",[second.id,host,ending,JSON.stringify(settings)]);
+    await one("select public.draw_record_recoverable_image($1,$2,$3,$4,'Garden',$5::jsonb)",
+      [second.id,host,ending,image,JSON.stringify(palette)]);
+    await identity("authenticated",host);
+    await one("select public.draw_host_action($1,'end')",[second.id]);
+    await db.exec("reset role");
+    assert.equal((await one("select count(*)::integer as n from public.draw_generation_jobs where session_id=$1",[second.id])).n,0);
   });
 });

@@ -69,6 +69,7 @@
 .draw-player-layout { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 12px; flex: 1 1 auto; min-height: 0; }
 .draw-player-controls { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 18px; background: #30245f; overflow-y: auto; }
 .draw-player-controls .button:not(.game-action-button) { min-height: 44px; padding: 8px; }
+.draw-player-controls #draw-fill[aria-disabled="true"] { opacity: .58; cursor: default; }
 .draw-player-controls .game-action-button { flex: 0 0 auto; min-height: 64px; }
 .draw-player-art { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .draw-player-art .draw-art-viewport { height: auto; min-height: 100px; }
@@ -115,7 +116,8 @@
   .draw-player-layout { flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .draw-player-art { grid-column: 1; grid-row: 1; }
   .draw-player-controls { grid-column: 1; grid-row: 2; flex-direction: row; overflow: visible; }
-  .draw-player-controls .game-action-button { flex: 1 1 auto; min-height: 72px; aspect-ratio: auto; flex-direction: row; gap: 12px; padding: 12px; font-size: 14px; }
+  .draw-player-controls .game-action-button { flex: 1 1 0; width: auto; min-width: 0; min-height: 72px; aspect-ratio: auto; flex-direction: row; gap: 12px; padding: 12px; font-size: 14px; }
+  .draw-player-controls #draw-fill { flex: 1 1 0; min-width: 44px; }
   .draw-player-controls .game-action-picture { width: 40px; height: 40px; }
   .draw-player-art .draw-art-viewport { flex: 0 0 auto; height: clamp(260px, calc(70vw / var(--site-scale, 1)), 380px); }
 }

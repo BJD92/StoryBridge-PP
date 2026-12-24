@@ -20,14 +20,14 @@
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=game-review1" defer></script>
   <script src="js/invitation-share.js?v=1" defer></script>
-  <script src="js/draw-host.js?v=draw-recovery1" defer></script>
+  <script src="js/draw-host.js?v=draw-duration1" defer></script>
 </head>
 <body class="dark-theme draw-host-page">
   <header class="topbar">
     <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt=""><span>StoryBridge<small>Draw Master Studio</small></span></a>
     <div class="top-actions">
       <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
-      <a class="button button-outline" href="how-to-play.html?from=draw-studio&amp;mode=draw&amp;v=draw-recovery1" data-reference-title="How to Play: Draw Master">How to play</a>
+      <a class="button button-outline" href="how-to-play.html?from=draw-studio&amp;mode=draw&amp;v=draw-fill2" data-reference-title="How to Play: Draw Master">How to play</a>
       <button class="button button-outline" id="draw-return" type="button">Mode selection</button>
       <button class="button button-outline" id="draw-sign-out" type="button" title="Sign out and end all unsaved sessions across all modes">Sign out</button>
       <a class="button button-outline" href="language-device-help.html?from=draw-studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
@@ -163,6 +163,16 @@
           </select>
           <p class="tiny-note">Changes take effect on the next area filled. Unfinished areas remain available for future rolls.</p>
         </div>
+        <section id="draw-duration-plan" class="hidden" aria-labelledby="draw-duration-title">
+          <h3 id="draw-duration-title">Plan your drawing time</h3>
+          <p id="draw-area-count"></p>
+          <div class="field">
+            <label class="field-label" for="draw-area-seconds">Estimated seconds per area</label>
+            <input id="draw-area-seconds" type="number" inputmode="numeric" min="1" max="300" step="1" value="12" aria-describedby="draw-duration-note">
+          </div>
+          <p class="tiny-note" id="draw-duration-note">Include your group's average time for rolls, turns and discussion. This assumption stays in this browser page and resets on reload. Preparation is not included. The estimate is not a timer or guarantee; actual time varies.</p>
+          <p id="draw-duration-estimate" aria-live="polite"></p>
+        </section>
         <h3>Numbered colour palette</h3>
         <p class="tiny-note" id="draw-palette-note">AI chooses and saves harmonious colours automatically. Neighbouring areas have different numbers.</p>
         <div class="draw-palette" id="draw-palette"></div>

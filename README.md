@@ -549,8 +549,8 @@ Starting shuffles the original player slots. The active player rolls a numbered 
 the Host's chosen limit of 1-10 areas, or all remaining areas of that colour. All is the default for new and existing
 drawings; changing the limit takes effect on the next area filled. Unfinished areas remain eligible for later rolls.
 Completed colours are excluded from subsequent rolls. The picture automatically
-focuses each matching area; players tap the actual space on touch devices or click it with a mouse, without a
-separate fill button or player view controls. A bright pink-and-white outline follows the target area's
+focuses each matching area; players can tap or click the space, or use the keyboard-accessible **Fill**
+button. There are no player view controls. A bright pink-and-white outline follows the target area's
 actual perimeter and gently pulses for the active player only (steady with reduced motion).
 Other players and the studio preview do not show the glowing boundary. Ending a turn returns to the full picture.
 These actions remain server-validated. All players see live progress. There is no individual winner or fixed timer.
@@ -592,7 +592,7 @@ the active drawing separately. Embedded studios hide the redundant page header a
 sign-out and mode selection navigate the whole page rather than creating nested player views.
 The panel disappears and unloads on sign-out or account changes. Host interaction in player mode maintains
 the existing 15-minute host inactivity window; passive polling does not.
-Turn, last-action and colour information sit below the player heading; the left column contains only the dice button.
+Turn, last-action and colour information sit below the player heading; the dice and fill buttons sit beside the picture.
 Exit session disconnects only that player. A finished drawing ends immediately when its last live player connection
 is released. Closing a tab without exiting lets its existing two-minute connection lease expire; minute-by-minute
 cleanup removes finished drawings once no live connections remain. Active unfinished drawings and legacy saves
@@ -603,6 +603,14 @@ within 15 minutes; if activity cannot be verified, sign-out does not complete. S
 drawings once the delay no longer applies. Only one active Draw session is allowed per host; different hosts remain isolated.
 
 ### Deploy Draw Master
+
+The studio shows total and remaining prepared areas and an estimated remaining play time. The host can adjust
+the assumed seconds per area (default 12), including rolls, turns and discussion. This page-only setting resets
+on reload; the estimate excludes preparation and is not a timer or guarantee. Publish `draw-host.html`,
+`js/draw-host.js`, the updated guides and their entry pages. No SQL or Edge Function deployment is needed.
+
+For the accessible fill control, publish `draw-player.html`, `js/draw-player.js`, `draw-mode.css`, the updated guides
+and their entry pages together. No SQL or Edge Function deployment is required. Reload open player pages.
 
 For preparation recovery, back up and pause play. After the Draw preservation and picture-review upgrades, apply
 [`supabase/draw-preparation-recovery-upgrade.sql`](supabase/draw-preparation-recovery-upgrade.sql), then deploy

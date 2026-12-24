@@ -88,6 +88,9 @@
     var state = current.state, own = current.slot === state.turn;
     var countdown = Math.max(0, Math.ceil(((state.turnReadyAt || 0) - Date.now()) / 1000));
     $("draw-roll").disabled = busy || !connected || !own || countdown > 0 || state.phase !== "roll";
+    $("draw-fill").disabled = !connected || !own || countdown > 0 || state.phase !== "colour" ||
+      artVersion !== state.artVersion || !board.target();
+    $("draw-fill").setAttribute("aria-disabled", String(busy || $("draw-fill").disabled));
     $("draw-turn").textContent = state.phase === "finished" ? "Finished together!" : countdown ? "Next turn in " + countdown + "..." :
       state.players[state.turn].name + "'s turn";
   }
@@ -228,6 +231,12 @@
     } finally { busy = false; render(); }
   }
   $("draw-roll").addEventListener("click", function () { act({ type: "roll" }); });
+  $("draw-fill").addEventListener("click", function () {
+    if ($("draw-fill").disabled) return;
+    if (busy) { status("Please wait for the previous action."); return; }
+    if (loading) { status("The picture is refreshing. Try again."); return; }
+    board.fillFocused();
+  });
   $("draw-dice-close").addEventListener("click", hideDice);
   $("draw-dice-overlay").addEventListener("cancel", function (event) { event.preventDefault(); hideDice(); });
   $("draw-download").addEventListener("click", downloadDrawing);

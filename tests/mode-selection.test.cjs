@@ -97,7 +97,7 @@ test("sign-in offers a mode choice without interrupting an already selected Stor
   assert.equal(new URL(element("host-how-to-play").href).searchParams.get("mode"), "story");
   assert.equal(element("host-how-to-play")["data-reference-title"], "How to Play: Story Master");
   assert.equal(new URL(element("host-how-to-play").href).searchParams.get("from"), "studio");
-  assert.equal(new URL(element("host-how-to-play").href).searchParams.get("v"), "draw-recovery1");
+  assert.equal(new URL(element("host-how-to-play").href).searchParams.get("v"), "draw-fill2");
   assert.equal(element("sign-out").hidden, true);
   assert.equal(element("return-modes").hidden, false);
   context.signIn();

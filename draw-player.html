@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="styles.css?v=noto-sans1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <link rel="stylesheet" href="game-player.css?v=noto-sans1">
-  <link rel="stylesheet" href="draw-mode.css?v=soft-weights1">
+  <link rel="stylesheet" href="draw-mode.css?v=draw-fill1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chat-preview2"></script>
   <script src="js/common.js?v=master-names1" defer></script>
@@ -19,13 +19,13 @@
   <script src="js/draw-board.js?v=picture-review1" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=game-review1" defer></script>
-  <script src="js/draw-player.js?v=draw-protect1" defer></script>
+  <script src="js/draw-player.js?v=draw-fill1" defer></script>
 </head>
 <body class="dark-theme draw-player-page">
   <header class="topbar">
     <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt=""><span>StoryBridge<small>Draw Master</small></span></a>
     <div class="top-actions">
-      <a class="button button-outline" href="how-to-play.html?from=draw-player&amp;v=draw-recovery1" data-reference-title="How to Play">How to play</a>
+      <a class="button button-outline" href="how-to-play.html?from=draw-player&amp;v=draw-fill2" data-reference-title="How to Play">How to play</a>
       <button class="button button-outline hidden" id="draw-download" type="button">Download picture</button>
       <button class="button button-outline" id="draw-leave" type="button">Leave drawing</button>
       <section class="service-status" aria-label="Service status">
@@ -68,6 +68,7 @@
       <div class="draw-player-layout">
         <section class="draw-player-controls" aria-label="Colouring controls">
           <button class="button button-primary game-action-button" id="draw-roll" type="button" disabled aria-label="Roll the dice" aria-haspopup="dialog" aria-controls="draw-dice-overlay"><svg class="game-action-picture" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect x="7" y="7" width="50" height="50" rx="12" fill="#fff" /><circle cx="21" cy="21" r="4" fill="#6d43cc" /><circle cx="43" cy="21" r="4" fill="#6d43cc" /><circle cx="32" cy="32" r="4" fill="#6d43cc" /><circle cx="21" cy="43" r="4" fill="#6d43cc" /><circle cx="43" cy="43" r="4" fill="#6d43cc" /></svg><span>Roll the<br>dice</span></button>
+          <button class="button button-outline" id="draw-fill" type="button" disabled aria-disabled="true" aria-label="Fill highlighted area"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 13 8-8 8 8-6.6 6.6a2 2 0 0 1-2.8 0L3 13Z"/><path d="m7 9-2-2a3 3 0 0 1 4.2-4.2L12 5.6M5 15h12"/><path d="M21 15.5c0 1-1.5 2.2-1.5 3.3a1.5 1.5 0 0 0 3 0c0-1.1-1.5-2.3-1.5-3.3Z" fill="currentColor" stroke="none"/></svg><span>Fill</span></button>
         </section>
         <div class="draw-player-art">
           <div class="draw-art-viewport" id="draw-viewport"><div class="draw-art-stage" id="draw-stage-art"><canvas id="draw-canvas" aria-label="Shared numbered colouring picture. Tap a space matching your rolled colour."></canvas></div></div>

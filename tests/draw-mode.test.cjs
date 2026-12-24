@@ -574,9 +574,12 @@ test("the host palette is read-only and preparation stays locked until the reque
     querySelectorAll(){return [$("draw-prepare")];}};
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
   const context={$,document,busy:true,embedded:false,paletteKey:"",invitationKey:"",codes:{},ideaReview:null,previewing:false,preparationStatus:{stage:"none"},artVersion:"art",records:()=>[],board:{render(){}},
-    current:{id:"drawing",state:{title:"Picture",phase:"setup",palette:["#ff0000","#00ff00"],players:[{name:"Pip",filled:0},{name:"Ada",filled:0}],artVersion:"art"}}};
-  vm.runInNewContext(source.slice(source.indexOf("  function render()"),source.indexOf("  async function open(")),context);
+    current:{id:"drawing",state:{title:"Picture",phase:"setup",palette:["#ff0000","#00ff00"],players:[{name:"Pip",filled:0},{name:"Ada",filled:0}],artVersion:"art",regions:[{filledBy:null}]}}};
+  $("draw-area-seconds").value="12";
+  vm.runInNewContext(source.slice(source.indexOf("  function renderDurationPlan()"),source.indexOf("  function setBusy("))+
+    source.slice(source.indexOf("  function render()"),source.indexOf("  async function open(")),context);
   context.render();assert.equal($("draw-palette").querySelectorAll("input").length,0);
+  assert.equal($("draw-area-count").textContent,"1 numbered area; 1 remaining.");
   assert.equal($("draw-palette").children.length,2);
   assert.equal($("draw-palette").children[0].children[0].style.backgroundColor,"#ff0000");
   assert.match($("draw-idea-review").children[0].textContent,/unavailable/);
@@ -827,7 +830,7 @@ test("the host can update an active drawing's turn limit and restore All",async(
   const context={$:()=>select,busy:false,loading:false,current:{id:"drawing",state:{areasPerTurn:null}},
     run(fn){pending=fn();},rpc:async(name,args)=>calls.push([name,args]),open:async()=>{},message(){}};
   vm.runInNewContext(source.slice(source.indexOf('  $("draw-turn-limit").addEventListener'),
-    source.indexOf('  $("draw-overview").addEventListener')),context);
+    source.indexOf('  $("draw-area-seconds").addEventListener')),context);
   handler.call(select); await pending;
   assert.equal(calls[0][0],"draw_set_turn_limit"); assert.equal(calls[0][1].p_limit,3);
   select.value="all"; handler.call(select); await pending;
@@ -836,10 +839,45 @@ test("the host can update an active drawing's turn limit and restore All",async(
   assert.equal(select.value,"all"); assert.equal(calls.length,2);
 });
 
+test("Draw time guidance follows preparation, progress and the host's pace",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),nodes=new Map();
+  const $=id=>{if(!nodes.has(id))nodes.set(id,{textContent:"",value:"",classList:{toggle(_name,value){this.hidden=value;}}});return nodes.get(id);};
+  const state={artVersion:"",regions:[]},context={$,current:{state}};
+  vm.runInNewContext(source.slice(source.indexOf("  function renderDurationPlan()"),source.indexOf("  function setBusy(")),context);
+  $("draw-area-seconds").value="12";
+  context.renderDurationPlan();assert.equal($("draw-duration-plan").classList.hidden,true);
+  state.artVersion="picture";state.regions=Array.from({length:150},()=>({filledBy:null}));
+  context.renderDurationPlan();
+  assert.equal($("draw-duration-plan").classList.hidden,false);
+  assert.equal($("draw-area-count").textContent,"150 numbered areas; 150 remaining.");
+  assert.equal($("draw-duration-estimate").textContent,"Estimated remaining play time: about 30 minutes.");
+  state.regions[0].filledBy=0;$("draw-area-seconds").value="6";context.renderDurationPlan();
+  assert.equal($("draw-area-count").textContent,"150 numbered areas; 149 remaining.");
+  assert.equal($("draw-duration-estimate").textContent,"Estimated remaining play time: about 14.9 minutes.");
+  for(const value of ["","0","301","1.5","foo"]) {
+    $("draw-area-seconds").value=value;context.renderDurationPlan();
+    assert.match($("draw-duration-estimate").textContent,/whole number from 1 to 300/);
+  }
+  $("draw-area-seconds").value="1";state.regions.forEach(region=>{region.filledBy=0;});
+  context.renderDurationPlan();assert.equal($("draw-duration-estimate").textContent,"Picture complete.");
+  state.regions=[{}];context.renderDurationPlan();
+  assert.match($("draw-area-count").textContent,/unavailable/);assert.equal($("draw-duration-estimate").textContent,"");
+});
+
+test("changing the Draw planning pace immediately updates the estimate",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
+  let handler,calls=0;
+  const context={$:id=>{assert.equal(id,"draw-area-seconds");return {addEventListener(name,fn){assert.equal(name,"input");handler=fn;}};},
+    renderDurationPlan(){calls++;}};
+  vm.runInNewContext(source.slice(source.indexOf('  $("draw-area-seconds").addEventListener'),
+    source.indexOf('  $("draw-overview").addEventListener')),context);
+  handler();assert.equal(calls,1);
+});
+
 test("Draw countdown updates controls without repainting the picture, including after returning to the tab",async()=>{
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-player.js"),"utf8");
   const nodes=new Map(),intervals=[],listeners=new Map();
-  const $=id=>{if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);};
+  const $=id=>{if(!nodes.has(id))nodes.set(id,{setAttribute(){}});return nodes.get(id);};
   let now=10000,renders=0,refreshes=0;
   const state={phase:"roll",turn:0,turnReadyAt:12250,players:[{name:"River"}]};
   const context={$,current:{slot:0,state},busy:false,connected:true,client:null,token:"",connection:"",
@@ -865,6 +903,64 @@ test("Draw countdown updates controls without repainting the picture, including 
   context.connected=false;tick();context.renderTurn();assert.equal($("draw-roll").disabled,true);
 });
 
+test("the Fill button keeps a descriptive accessible name and a decorative icon",()=>{
+  const html=fs.readFileSync(path.join(__dirname,"..","draw-player.html"),"utf8");
+  const button=html.match(/<button\b[^>]*id="draw-fill"[^>]*>[\s\S]*?<\/button>/)[0];
+  assert.match(button,/aria-label="Fill highlighted area"/);
+  assert.match(button,/<svg\b[^>]*aria-hidden="true"[^>]*>/);
+  assert.match(button,/<span>Fill<\/span>/);
+});
+
+test("the fill button follows the active player, connection, loaded picture and action state",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-player.js"),"utf8"),nodes=new Map();
+  const $=id=>{if(!nodes.has(id))nodes.set(id,{attributes:{},setAttribute(name,value){this.attributes[name]=value;}});return nodes.get(id);};
+  const state={phase:"colour",turn:0,turnReadyAt:0,artVersion:"v1",players:[{name:"River"},{name:"Sky"}]};
+  let target={id:3};
+  const context={$,current:{slot:0,state},busy:false,connected:true,artVersion:"v1",board:{target:()=>target}};
+  vm.runInNewContext(source.slice(source.indexOf("  function renderTurn("),source.indexOf("  function updateTurnCountdown(")),context);
+  context.renderTurn();assert.equal($("draw-fill").disabled,false);assert.equal($("draw-fill").attributes["aria-disabled"],"false");
+  context.busy=true;context.renderTurn();assert.equal($("draw-fill").disabled,false);assert.equal($("draw-fill").attributes["aria-disabled"],"true");
+  context.busy=false;context.connected=false;context.renderTurn();assert.equal($("draw-fill").disabled,true);
+  context.connected=true;state.turn=1;context.renderTurn();assert.equal($("draw-fill").disabled,true);
+  state.turn=0;state.phase="roll";context.renderTurn();assert.equal($("draw-fill").disabled,true);
+  state.phase="colour";context.artVersion="old";context.renderTurn();assert.equal($("draw-fill").disabled,true);
+  context.artVersion="v1";target=null;context.renderTurn();assert.equal($("draw-fill").disabled,true);
+  target={id:3};state.turnReadyAt=Date.now()+10000;context.renderTurn();assert.equal($("draw-fill").disabled,true);
+  state.turnReadyAt=0;state.phase="finished";context.renderTurn();assert.equal($("draw-fill").disabled,true);
+});
+
+test("the fill button triggers the focused-area action once and reports a busy or refreshing picture",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-player.js"),"utf8");
+  let click,fills=0,notice="";
+  const button={disabled:false,addEventListener(name,handler){assert.equal(name,"click");click=handler;}};
+  const context={$:()=>button,busy:false,loading:false,board:{fillFocused(){fills++;}},status(text){notice=text;}};
+  vm.runInNewContext(source.slice(source.indexOf('  $("draw-fill").addEventListener'),
+    source.indexOf('  $("draw-dice-close").addEventListener')),context);
+  click();assert.equal(fills,1);
+  context.busy=true;click();assert.equal(fills,1);assert.match(notice,/wait/);
+  context.busy=false;context.loading=true;click();assert.equal(fills,1);assert.match(notice,/refreshing/);
+  context.loading=false;button.disabled=true;click();assert.equal(fills,1);
+});
+
+test("the focused-area action selects the next actual unfilled region",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-board.js"),"utf8"),actions=[];
+  const node=()=>({classList:{add(){},toggle(){}},style:{},setAttribute(){},append(){},appendChild(){}});
+  const context2d={drawImage(){},fillRect(){},strokeText(){},fillText(){},clearRect(){}};
+  const canvas={width:16,height:16,getContext:()=>context2d,addEventListener(){}};
+  const viewport={clientWidth:100,clientHeight:100},stage=node();
+  const context={document:{createElementNS:node},Image:class {set src(_value){this.onload();}},
+    window:{StoryBridgeDrawArt:{pixelIndex},addEventListener(){}}};
+  vm.runInNewContext(source,context);
+  const board=context.window.StoryBridgeDrawBoard(viewport,canvas,stage,id=>actions.push(id),()=>{});
+  const art={width:16,height:16,image:"jpeg",regions:[
+    {id:1,colour:2,label:[3,3],bounds:[2,2,2,1],runs:[[2,2,2]]},
+    {id:2,colour:2,label:[6,6],bounds:[5,5,2,1],runs:[[5,5,2]]}]};
+  const state={phase:"colour",turn:0,rolled:2,palette:["#112233","#445566"],regions:[{filledBy:null},{filledBy:null}]};
+  await board.load(art);board.render(state,0);board.fillFocused();assert.deepEqual(actions,[1]);
+  state.regions[0].filledBy=0;board.render(state,0);board.fillFocused();assert.deepEqual(actions,[1,2]);
+  state.phase="roll";board.render(state,0);board.fillFocused();assert.deepEqual(actions,[1,2]);
+});
+
 test("floating dice reveal the rolled colour once, with readable text and a fresh surprise next turn",async()=>{
   const nodes=new Map();
   const node=()=>({style:{},children:[],attributes:{},classList:{toggle(){},add(){},remove(){}},
@@ -872,7 +968,7 @@ test("floating dice reveal the rolled colour once, with readable text and a fres
     showModal(){this.open=true;this.shows=(this.shows||0)+1;},close(){this.open=false;},
     appendChild(child){this.children.push(child);}});
   const $=id=>{
-    assert.ok(!["draw-palette","draw-fill"].includes(id),"The player screen has no palette or separate fill button");
+    assert.notEqual(id,"draw-palette","The player screen has no palette");
     if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);
   };
   const state={phase:"roll",turn:0,rolled:null,title:"Garden",artVersion:"art",palette:["#ffffff","#000000","#ff0000"],

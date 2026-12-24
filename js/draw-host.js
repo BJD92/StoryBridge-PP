@@ -137,6 +137,29 @@
       "Simple keeps larger shapes, but many colours still require many areas. Fewer colours usually suit simpler pictures." :
       "Complexity does not change your colour count. AI detail can vary; failed preparations are not automatically regenerated.";
   }
+  function renderDurationPlan() {
+    var state = current && current.state, prepared = !!(state && state.artVersion);
+    $("draw-duration-plan").classList.toggle("hidden", !prepared);
+    if (!prepared) return;
+    var count = $("draw-area-count"), estimate = $("draw-duration-estimate");
+    if (!Array.isArray(state.regions) || !state.regions.length ||
+        state.regions.some(function (region) { return !region || !Object.prototype.hasOwnProperty.call(region, "filledBy"); })) {
+      count.textContent = "Area count unavailable. Refresh the drawing.";
+      estimate.textContent = "";
+      return;
+    }
+    var total = state.regions.length, remaining = state.regions.filter(function (region) { return region.filledBy === null; }).length;
+    var countText = total + " numbered " + (total === 1 ? "area" : "areas") + "; " + remaining + " remaining.";
+    var input = $("draw-area-seconds").value;
+    var seconds = Number(input);
+    var minutes = Math.ceil(remaining * seconds / 6) / 10;
+    var estimateText = remaining === 0 ? "Picture complete." :
+      !/^\d+$/.test(input) || !Number.isInteger(seconds) || seconds < 1 || seconds > 300 ?
+        "Enter a whole number from 1 to 300 seconds per area for an estimate." :
+        "Estimated remaining play time: about " + minutes + (minutes === 1 ? " minute." : " minutes.");
+    if (count.textContent !== countText) count.textContent = countText;
+    if (estimate.textContent !== estimateText) estimate.textContent = estimateText;
+  }
   function setBusy(value) {
     busy = value;
     document.querySelectorAll("#draw-management button").forEach(function (button) { button.disabled = value; });
@@ -190,6 +213,7 @@
     if ($("draw-preparation-status").textContent !== preparationNote) $("draw-preparation-status").textContent = preparationNote;
     $("draw-turn-limit").disabled = busy || finished;
     $("draw-turn-limit").value = state.areasPerTurn == null ? "all" : String(state.areasPerTurn);
+    renderDurationPlan();
     var review = $("draw-idea-review");
     review.replaceChildren();
     if (state.artVersion) {
@@ -571,6 +595,7 @@
       message("Turn length updated. The change applies on the next area filled.");
     });
   });
+  $("draw-area-seconds").addEventListener("input", renderDurationPlan);
   $("draw-overview").addEventListener("click", board.overview); $("draw-follow").addEventListener("click", board.follow);
   $("draw-colour-preview").addEventListener("click", function () {
     if (!current || !current.state.artVersion || artVersion !== current.state.artVersion) return;

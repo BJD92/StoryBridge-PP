@@ -166,6 +166,7 @@
     $("draw-turn-limit").disabled = value || !current || current.state.phase === "finished";
     $("draw-create").disabled = value || !user; $("draw-recover").disabled = value;
     if (!value && current) render();
+    else if (current) renderDrawNextStep();
   }
   function playerFields() {
     var before = Array.from($("draw-player-fields").querySelectorAll('input[type="text"]')).map(function (input) { return input.value; });
@@ -189,12 +190,34 @@
       $("draw-player-fields").appendChild(row);
     }
   }
+  function drawNextStep(state, options) {
+    if (state.phase === "finished") return "Download the finished picture if you want to keep it, before ending the session.";
+    if (options.busy) return "Wait for the current action to finish and check its status.";
+    if (state.phase === "setup") {
+      if (!options.preparation) return "Wait while picture preparation is checked, or follow any error message.";
+      if (options.preparation.stage === "ready") return "Choose Resume preparation to reuse the generated picture, or discard it.";
+      if (options.preparation.stage !== "none") return "Wait for picture generation or review to finish; check preparation status below.";
+      if (!state.artVersion) return "Choose Prepare picture to create the drawing.";
+      if (options.loadedVersion !== state.artVersion) return "Wait for the picture to load and follow any error message.";
+      return "Review the picture and palette, then choose Start drawing.";
+    }
+    var name = state.players[state.turn].name;
+    if (state.phase === "roll") return "Share private codes if needed. " + name + " can roll when ready.";
+    if (state.phase === "colour") return "Share private codes if needed. " + name + " can fill the highlighted areas.";
+    return "Check the drawing status and player check-in before continuing.";
+  }
+  function renderDrawNextStep() {
+    if (!current) return;
+    var text = drawNextStep(current.state, { busy: busy, preparation: preparationStatus, loadedVersion: artVersion });
+    if ($("draw-next-step").textContent !== text) $("draw-next-step").textContent = text;
+  }
   function render() {
     if (!current) return;
     $("draw-message").textContent = "";
     var state = current.state, setup = state.phase === "setup", finished = state.phase === "finished";
     $("draw-management").classList.remove("hidden"); $("draw-title").textContent = state.title;
     $("draw-stage").textContent = setup && !state.artVersion ? "Prepare the picture, then start drawing." : state.lastEvent;
+    renderDrawNextStep();
     var pending = setup && (!preparationStatus || preparationStatus.stage !== "none");
     $("draw-prepare").disabled = busy || !setup || pending;
     $("draw-start").disabled = busy || !setup || !state.artVersion || pending;
@@ -626,13 +649,11 @@
     finally { setBusy(false); }
   }
   $("draw-sign-out").addEventListener("click", function () { run(async function () {
-    var active = await window.StoryBridge.activeModeSessions(client, "draw", user.id);
-    if (active.length && !window.confirm("Signing out ends unsaved drawings. Save and Close first to keep them. Sign out anyway?")) return;
-    await signOut(false);
+    if (window.StoryBridge.confirmHostSignOut()) await signOut(false);
   }); });
   $("draw-return").addEventListener("click", function () { run(async function () {
     var active = await window.StoryBridge.activeModeSessions(client, "draw", user.id);
-    if (active.length) throw new Error("Save or end your current drawing before returning to mode selection.");
+    if (active.length) throw new Error("Save and Close or end your current drawing before returning to mode selection. Finish or discard picture preparation before saving; download finished pictures before ending.");
     navigate("host.html");
   }); });
   async function init() {

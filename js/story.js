@@ -236,7 +236,7 @@
     showMessage(inUse ? "This player is already connected." : "Your connection has ended.",
       inUse ?
         "Ask your Story Master to release the connection, or wait two minutes after the other device disconnects." :
-        "Your progress is saved. Tap Rejoin to carry on. If another device is using your player, ask your Story Master for help.");
+        "Tap Rejoin my adventure to reconnect and check your story. If you need help, ask your Story Master.");
     $("retry-connection").classList.remove("hidden");
     return true;
   }
@@ -507,6 +507,7 @@
 
   function render() {
     if (!story || connectionBlocked) return;
+    if (window.StoryBridgePlayerTips) window.StoryBridgePlayerTips.update(Boolean(story.started && !story.ended));
     syncGenerationOverlay();
     var adultAudience = story.audience === "adult";
     var count = window.StoryBridge.chapterCount(story);
@@ -971,12 +972,12 @@
       var now = Date.now();
       if (now - lastConnectionToast > 15000) {
         lastConnectionToast = now;
-        window.StoryBridge.toast("We lost the connection for a moment. Your story is safe, and we'll keep trying.");
+        window.StoryBridge.toast("We lost the connection. We'll keep trying. Check your internet or ask your Story Master for help.");
       }
       return;
     }
     showMessage("We can't reach your adventure right now.",
-      "Your progress is saved. Check your internet, then tap Rejoin to carry on with the same code.");
+      "Check your internet, then tap Rejoin my adventure. Ask your Story Master for help if you can't reconnect.");
     $("retry-connection").classList.remove("hidden");
   }
 

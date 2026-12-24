@@ -751,7 +751,7 @@ test("a failed shared close keeps the challenge available and reports the error 
   app.element("game-notice-close").click();
   await tick();
   assert.equal(app.element("game-notice").open, false);
-  assert.equal(app.element("game-status").textContent, "");
+  assert.equal(app.element("game-status").textContent, "It's your turn!");
 });
 
 test("a failed owner card Close keeps the card open and retry completes it once", async () => {
@@ -1862,21 +1862,34 @@ test("a game ended during a move stays hidden", async () => {
 
 test("connection failures disable moves and a later refresh restores them", async () => {
   let fail = false;
+  const state = snapshot();
+  const tipStates = [];
   const app = player({
     async rpc(name) {
       if (name === "game_player_art") return { data: "/9j/2Q==", error: null };
-      return fail ? { error: { message: "Network down" } } : { data: snapshot(), error: null };
+      return fail ? { error: { message: "Network down" } } : { data: structuredClone(state), error: null };
     },
     functions: {},
-  });
+  }, false, false, false, false, {StoryBridgePlayerTips: {update: value => tipStates.push(value)}});
   await tick();
+  assert.equal(tipStates.at(-1), true);
+  assert.equal(app.element("game-status").textContent, "It's your turn!");
   fail = true;
   await app.window.poll();
   assert.equal(app.element("game-roll").disabled, true);
+  assert.equal(tipStates.at(-1), false);
   assert.match(app.element("game-status").textContent, /Couldn't update/);
+  assert.match(app.element("game-status").textContent, /internet.*keep trying.*Game Master/);
   fail = false;
+  state.revision++; state.state.turn = 1;
+  await app.window.poll();
+  assert.equal(app.element("game-roll").disabled, true);
+  assert.equal(app.element("game-status").textContent, "Waiting for Pip's turn.");
+  assert.equal(tipStates.at(-1), true);
+  state.revision++; state.state.turn = 0;
   await app.window.poll();
   assert.equal(app.element("game-roll").disabled, false);
+  assert.equal(app.element("game-status").textContent, "It's your turn!");
 });
 
 test("ended games clear their own saved link and offer the shared join page", async () => {

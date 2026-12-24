@@ -561,6 +561,45 @@ test("host stage updates retain unchanged steps and recover from a failed rebuil
   assert.equal(list.children[1].textContent, "Answer");
 });
 
+test("the Story Master next step follows private preparation and player readiness", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8"), context = {};
+  vm.runInNewContext(source.slice(source.indexOf("  function hostPreparationStage("),
+    source.indexOf("  function renderStageTracker(")), context);
+  const stage = {key:"start", title:"Ready", detail:"Start timer", steps:[], current:-1};
+  const story = {story_plan_required:true, generated_story:null, participant_count:2};
+  const options = {charactersReady:true, planLoaded:true, planBusy:false, planDirty:false,
+    plan:null, players:[], mysteryLoaded:true};
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"plan-generate");
+  options.plan = {approved:false,stale:false};
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"plan-review");
+  options.planDirty = true;
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"plan-save");
+  options.planDirty = false; options.plan.approved = true;
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"plan-opening");
+  options.planBusy = true;
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"plan-wait");
+  options.planBusy = false; story.character_setup = true; options.charactersReady = false;
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"plan-characters");
+  options.readinessError = "offline";
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"plan-check-players");
+  story.character_setup = false; story.story_plan_required = false; story.mystery_mode = true;
+  options.mysteryCase = null; options.readinessError = "";
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"mystery-case");
+  options.mysteryCase = {approved:false};
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"mystery-approve");
+  options.mysteryCase.approved = true;
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"mystery-opening");
+  options.mysteryDraft = {};
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"mystery-draft");
+  story.mystery_mode = false; story.generated_story = {}; story.started = false;
+  options.players = [{ready_at:"now"},{ready_at:null}];
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"players-ready");
+  options.players[1].ready_at = "now";
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"start");
+  story.ended = true; story.ended_by_parent = true;
+  assert.equal(context.hostPreparationStage(story,stage,options).key,"ended-by-host");
+});
+
 test("restarting an adventure requires confirmation before saving notes or changing the story", async () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const marker = '  $("auth-form").addEventListener("submit", authenticate);';

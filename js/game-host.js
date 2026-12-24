@@ -235,9 +235,13 @@
         list.appendChild(row);
       });
       $("game-checkin-summary").textContent = count + " of " + result.data.length + " connected";
+      renderGameNextStep();
     } catch (error) {
       console.error("Could not load player check-in", error);
-      if (current && current.id === sessionId) $("game-checkin-message").textContent = "Couldn't update player check-in. Retrying…";
+      if (current && current.id === sessionId) {
+        $("game-checkin-message").textContent = "Couldn't update player check-in. Retrying…";
+        renderGameNextStep();
+      }
     } finally { if (statusLoading === sessionId) statusLoading = ""; }
   }
 
@@ -442,6 +446,35 @@
     $("game-create-form").querySelectorAll("input, select, textarea").forEach(function (field) { field.disabled = value; });
     if (current) updateButtons();
   }
+  function gameNextStep(state, options) {
+    if (state.phase === "finished") return "The game is complete. End the game when everyone is ready.";
+    if (options.busy) return "Wait for the current action to finish and check its status.";
+    if (state.phase === "setup") {
+      if (!state.theme) return "Choose Prepare again using the concept above to create the map and cards.";
+      if (!options.canStart) return "Wait for the map, cards and character pictures to load. Follow any retry messages.";
+      return "Review the map and private cards, check player characters, then choose Start game.";
+    }
+    if (!options.statusKnown) return "Check player check-in and share a private code with each player who needs one.";
+    if (options.statuses.some(function (player) { return !player.joined; })) {
+      return "Create or share each unjoined player's private code, then check player check-in.";
+    }
+    if (options.statuses.some(function (player) { return !player.connected; })) {
+      return "Check player check-in and help offline players reconnect if needed.";
+    }
+    var name = state.players[state.turn].name;
+    if (state.phase === "roll") return "Follow " + name + "'s turn. They can roll when ready.";
+    if (state.phase === "challenge") return "Help " + name + " with the current challenge.";
+    if (state.phase === "card") return "Follow " + name + "'s adventure card and turn.";
+    if (state.phase === "offer") return "Wait for " + name + " to decide whether to advance.";
+    if (state.phase === "route") return "Wait for " + name + " to choose a trail.";
+    return "Follow the current turn and check the game status.";
+  }
+  function renderGameNextStep() {
+    if (!current) return;
+    var text = gameNextStep(current.state, { busy: busy, canStart: !$("game-start").disabled,
+      statusKnown: statusesKnown && !$("game-checkin-message").textContent, statuses: playerStatuses });
+    if ($("game-next-step").textContent !== text) $("game-next-step").textContent = text;
+  }
   function updateButtons() {
     var state = current && current.state;
     var setup = state && state.phase === "setup";
@@ -464,6 +497,7 @@
     $("game-end").disabled = busy;
     $("game-save-close").classList.toggle("hidden", !state || !["roll", "challenge", "card", "offer", "route"].includes(state.phase));
     $("game-save-close").disabled = busy;
+    renderGameNextStep();
   }
 
   async function loadList() {
@@ -1152,7 +1186,8 @@
     try {
       var sessions = await window.StoryBridge.activeModeSessions(client, "game", user.id);
       if (sessions.length && !await confirmGame("Return to mode selection?", "Returning to game mode selection will end all " + sessions.length +
-          " active Game Master game(s) for everyone and remove their maps, cards and player credentials.", "End games and return")) return;
+          " active Game Master game(s) for everyone and remove their maps, cards and player credentials. " +
+          "To keep an eligible game, cancel and choose Save and Close first.", "End games and return")) return;
       for (var session of sessions) {
         if (!await finishGame(session.id)) {
           throw new Error("A game ended, but its saved links couldn't be cleared from this browser.");

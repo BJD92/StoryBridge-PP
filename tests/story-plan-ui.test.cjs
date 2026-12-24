@@ -60,7 +60,7 @@ function harness(options = {}) {
       {slot:0,label:"Mia",gender:"girl",character_name:"Nova",character_strength:"kindness",character_item:"compass"} :
       {slot:0,label:"Mia",gender:"girl"}], characterWriteVersion:0,
     endingSession:false, window:{confirm:() => true, StoryBridge:{edgeErrorMessage:async e => e.message}},
-    charactersReady:() => true, pollSession:async () => true, loadActiveSessions() {},
+    charactersReady:() => true, renderStageTracker() {}, pollSession:async () => true, loadActiveSessions() {},
     imagePaths:() => [], removeImages:async () => {},
     generateStory:async values => { calls.push({name:"opening",values}); return {chapters:[{title:"Start"}]}; },
     showSession(value) { context.currentSession = value; },

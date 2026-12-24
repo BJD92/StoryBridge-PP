@@ -126,6 +126,7 @@
     var visible = Boolean(currentSession && currentSession.mystery_mode && !currentSession.ended);
     $("mystery-review").classList.toggle("hidden", !visible);
     if (!visible) return;
+    renderStageTracker(currentSession);
     $("mystery-review-status").textContent = [mysteryError, mysteryActionError].filter(Boolean).join(" ") ||
       (mysteryLoading && !mysteryReviewLoaded ? "Checking the private review..." : "");
     $("mystery-case-controls").classList.toggle("hidden", Boolean(mysteryCase && mysteryCase.approved));
@@ -413,6 +414,7 @@
     var visible = Boolean(currentSession && currentSession.story_plan_required && !currentSession.ended);
     $("story-plan-review").classList.toggle("hidden", !visible);
     if (!visible) return;
+    renderStageTracker(currentSession);
     var pending = !currentSession.generated_story && !currentSession.started;
     var ready = !currentSession.character_setup || currentSession.characters_locked || charactersReady();
     $("story-plan-status").textContent = storyPlanStatus || (!storyPlanLoaded ? "Loading the private plan..." :
@@ -709,6 +711,7 @@
       characterBusy = false;
       renderCharacterReview();
       renderStoryPlan();
+      renderStageTracker(currentSession);
       maybeCreateOpening();
     }
   }
@@ -2008,12 +2011,14 @@
       readinessError = error.message || "Connection failed.";
       renderParticipantReadiness();
       renderCharacterReview();
+      renderStageTracker(currentSession);
       return;
     }
     if (result.error) {
       readinessError = result.error.message;
       renderParticipantReadiness();
       renderCharacterReview();
+      renderStageTracker(currentSession);
       return;
     }
     if (!currentSession || currentSession.id !== sessionId) return;
@@ -2051,12 +2056,85 @@
     }
   }
 
+  function hostPreparationStage(story, stage, context) {
+    function next(key, title, detail) {
+      return Object.assign({}, stage, { key: key, title: title, detail: detail,
+        chapterLabel: "", steps: [], current: -1, notify: false, tone: "action" });
+    }
+    if (story.ended && story.ended_by_parent) {
+      return next("ended-by-host", "Adventure ended", "Start a new adventure when you are ready.");
+    }
+    if (story.ended) return stage;
+    if (story.mystery_mode && (!story.generated_story || story.mystery_review_pending || story.chapter_generation_id)) {
+      if (context.mysteryBusy || context.mysteryLoading || story.chapter_generation_id) {
+        return next("mystery-wait", "Preparing the mystery", "Wait for the current preparation or review to finish.");
+      }
+      if (!context.mysteryLoaded || context.mysteryFailed || context.mysteryError) {
+        return next("mystery-check", "Check the private mystery review", "Follow the review status or error message below.");
+      }
+      if (context.mysteryDraft) {
+        return next("mystery-draft", "Review the private chapter",
+          "Check the chapter and picture, then approve and publish or reject it.");
+      }
+      if (story.mystery_review_pending) {
+        return next("mystery-check", "Check the private mystery review", "Check the review status below before continuing.");
+      }
+      if (context.mysteryCase && context.mysteryCase.stale) {
+        return next("mystery-check", "Check the private mystery review", "Follow the review status below before continuing.");
+      }
+      if (!context.mysteryCase) {
+        return next("mystery-case", "Prepare the private case", "Choose Generate mystery case, then review it.");
+      }
+      if (!context.mysteryCase.approved) {
+        return next("mystery-approve", "Review the private case", "Check the case and approve it when ready.");
+      }
+      return next("mystery-opening", "Prepare the opening", "Choose Generate opening for review.");
+    }
+    if (story.story_plan_required && !story.generated_story) {
+      if (context.planBusy) return next("plan-wait", "Preparing the story", "Wait for the current plan or opening request to finish.");
+      if (story.character_setup && !context.charactersReady && !story.characters_locked) {
+        if (context.readinessError) {
+          return next("plan-check-players", "Check player status", "Check the player check-in error before continuing.");
+        }
+        return next("plan-characters", "Collect player characters",
+          "Share each player's private code and wait for their character, or enter it in Player characters.");
+      }
+      if (!context.planLoaded || context.openingUncertain) {
+        return next("plan-check", "Check the private story plan", "Follow the plan status or error message below before continuing.");
+      }
+      if (!context.plan || context.plan.stale) {
+        return next("plan-generate", "Prepare the private story plan", "Generate a story plan using the private plan controls.");
+      }
+      if (context.planDirty) return next("plan-save", "Save your plan edits", "Choose Save edits before approving the plan.");
+      if (!context.plan.approved) return next("plan-review", "Review the private story plan", "Check the plan and approve it when ready.");
+      return next("plan-opening", "Create the opening story", "Choose Create opening story when you are ready.");
+    }
+    if (!story.started && story.generated_story && Number(story.participant_count) > 1) {
+      if (context.readinessError || context.players.length !== Number(story.participant_count)) {
+        return next("check-players", "Check player readiness", "Check Player check-in before starting the timer.");
+      }
+      if (context.players.some(function (player) { return !player.ready_at; })) {
+        return next("players-ready", "Get ready to begin",
+          "Share private codes and ask players to select Ready, or use Start early.");
+      }
+    }
+    return stage;
+  }
+
   function renderStageTracker(story) {
     var card = $("stage-card");
     if (!card || !story) return;
     var turnName = Number(story.participant_count) > 1 ?
       participantNameForSlot(window.StoryBridge.activeTurnSlot(story)) : "The player";
     var stage = window.StoryBridge.adventureStage(story, { busy: choiceBusy, turnName: turnName });
+    stage = hostPreparationStage(story, stage, {
+      charactersReady: story.character_setup ? charactersReady() : true,
+      readinessError: readinessError, players: participantStatuses,
+      plan: storyPlan, planLoaded: storyPlanLoaded, planBusy: storyPlanBusy, planDirty: storyPlanDirty,
+      openingUncertain: storyOpeningUncertain, mysteryCase: mysteryCase, mysteryDraft: mysteryDraft,
+      mysteryLoaded: mysteryReviewLoaded, mysteryFailed: mysteryReviewFailed,
+      mysteryLoading: mysteryLoading, mysteryBusy: mysteryBusy, mysteryError: mysteryError || mysteryActionError
+    });
     card.dataset.tone = stage.tone;
     $("stage-chapter").textContent = stage.chapterLabel || "";
     $("stage-title").textContent = stage.title;
@@ -2957,7 +3035,7 @@
         throw new Error("The current adventure could not be verified. Refresh and try again.");
       }
       if (sessions.length && !window.confirm("Returning to game mode selection will end all " + sessions.length +
-          " active Story Master adventure(s) for every player. Continue?")) return;
+          " active Story Master adventure(s) for every player. Story adventures cannot be saved and closed. Continue?")) return;
       if (currentSession && sessions.some(function (session) { return session.id === currentSession.id; })) {
         var id = currentSession.id;
         endingSession = false;
@@ -3570,7 +3648,9 @@
       "Story Concept cleared. The saved adventure is unchanged." :
       "Story Concept, player names, and illustration choices cleared.");
   });
-  $("sign-out").addEventListener("click", function () { signOut(false); });
+  $("sign-out").addEventListener("click", function () {
+    if (!signingOut && window.StoryBridge.confirmHostSignOut()) signOut(false);
+  });
   $("concept").addEventListener("input", function () {
     previewDraft();
   });

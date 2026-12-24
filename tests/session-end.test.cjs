@@ -92,6 +92,23 @@ test("a manually released connection still offers reconnection instead of ending
   assert.equal(JSON.parse(player.values.get("storybridge.code-player")).token, token);
   assert.equal(player.element("retry-connection").classList.contains("hidden"), false);
   assert.equal(player.element("timer-pill").classList.contains("hidden"), true);
+  assert.match(player.element("child-message.lead").textContent, /Rejoin my adventure.*Story Master/);
+  assert.doesNotMatch(player.element("child-message.lead").textContent, /progress is saved/i);
+});
+
+test("connection loss gives a retry action without claiming unconfirmed progress was saved", async () => {
+  const player = await loadPlayer({data: null, error: {message: "Failed to fetch"}});
+  assert.match(player.element("child-message.lead").textContent, /internet.*Rejoin my adventure.*Story Master/);
+  assert.doesNotMatch(player.element("child-message.lead").textContent, /progress is saved/i);
+  assert.equal(player.element("retry-connection").classList.contains("hidden"), false);
+  const notices = [], context = {story: {}, connectionBlocked: false, lastConnectionToast: 0,
+    Date: class extends Date { static now() { return 20000; } },
+    window: {StoryBridge: {toast: text => notices.push(text)}}};
+  vm.runInNewContext(script.slice(script.indexOf("  function showConnectionLost("),
+    script.indexOf("  async function toggleTimer(")), context);
+  context.showConnectionLost();
+  assert.match(notices[0], /keep trying.*internet.*Story Master/);
+  assert.doesNotMatch(notices[0], /safe|saved/i);
 });
 
 test("storage failure shows a useful ending message rather than hiding the code form", async () => {

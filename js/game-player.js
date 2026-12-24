@@ -59,7 +59,12 @@
     $("game-character-retry").classList.toggle("hidden", !failed);
   }
 
-  function status(message) { $("game-status").textContent = message; }
+  function status(message) {
+    var state = current && current.state;
+    var text = message || (connected && !blocked && state && state.phase !== "finished" ?
+      (state.turn === current.slot ? "It's your turn!" : "Waiting for " + state.players[state.turn].name + "'s turn.") : "");
+    if ($("game-status").textContent !== text) $("game-status").textContent = text;
+  }
 
   async function setNoticeVisibility(key, open) {
     if (busy || blocked || !connected || !current) return;
@@ -136,6 +141,7 @@
 
   function updateControls() {
     var state = current.state;
+    if (window.StoryBridgePlayerTips) window.StoryBridgePlayerTips.update(connected && !blocked && state.phase !== "finished");
     var ownTurn = state.turn === current.slot && state.phase !== "finished";
     var remaining = Math.max(0, turnPauseUntil - Date.now());
     turnPaused = connected && !blocked && state.phase !== "finished" &&
@@ -483,7 +489,7 @@
       console.error("Could not load game board", error);
       connected = false;
       if (current) render();
-      status("Couldn't update the board. Check your connection; we'll keep trying.");
+      status("Couldn't update the board. Check your internet; we'll keep trying. Ask your Game Master if you need help.");
     }
   }
 
@@ -535,7 +541,7 @@
       await refresh();
       if (wasRefreshing && !blocked) await refresh();
       if (current && !blocked) render();
-      if (failed && !blocked) status("Couldn't confirm your move. Check the board before trying again.");
+      if (failed && !blocked) status("Couldn't confirm your move. Check the board after reconnecting before trying again.");
       else if (rollNotice && !blocked) status(rollNotice);
       if (action.type === "roll" && !failed && !blocked && window.matchMedia("(max-width: 700px)").matches) {
         $("game-board-viewport").scrollIntoView({ behavior: "auto", block: "nearest" });

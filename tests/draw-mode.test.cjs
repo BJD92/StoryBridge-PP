@@ -574,10 +574,10 @@ test("the host palette is read-only and preparation stays locked until the reque
     querySelectorAll(){return [$("draw-prepare")];}};
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
   const context={$,document,busy:true,embedded:false,paletteKey:"",invitationKey:"",codes:{},ideaReview:null,previewing:false,preparationStatus:{stage:"none"},artVersion:"art",records:()=>[],board:{render(){}},
-    current:{id:"drawing",state:{title:"Picture",phase:"setup",palette:["#ff0000","#00ff00"],players:[{name:"Pip",filled:0},{name:"Ada",filled:0}],artVersion:"art",regions:[{filledBy:null}]}}};
+    current:{id:"drawing",state:{title:"Picture",phase:"setup",turn:0,palette:["#ff0000","#00ff00"],players:[{name:"Pip",filled:0},{name:"Ada",filled:0}],artVersion:"art",regions:[{filledBy:null}]}}};
   $("draw-area-seconds").value="12";
   vm.runInNewContext(source.slice(source.indexOf("  function renderDurationPlan()"),source.indexOf("  function setBusy("))+
-    source.slice(source.indexOf("  function render()"),source.indexOf("  async function open(")),context);
+    source.slice(source.indexOf("  function drawNextStep("),source.indexOf("  async function open(")),context);
   context.render();assert.equal($("draw-palette").querySelectorAll("input").length,0);
   assert.equal($("draw-area-count").textContent,"1 numbered area; 1 remaining.");
   assert.equal($("draw-palette").children.length,2);
@@ -639,7 +639,7 @@ test("browser preparation failures retain the image and can resume without gener
     const context={$,
       document:{querySelectorAll:()=>[$("draw-prepare")]},console:{error(){}},
       current:{id:"drawing",state:{phase:"setup"}},user:{},busy:false,loading:false,preparationStatus:{stage:"ready",generation:"generation"},
-      render(){},readSceneSettings:()=>({}),message(text){$("draw-action-message").textContent=text;},
+      render(){},renderDrawNextStep(){},readSceneSettings:()=>({}),message(text){$("draw-action-message").textContent=text;},
       error(value){context.message(value.message);},
       Image:class {set src(_value){this.onerror();}},
       edge:async body=>{
@@ -823,6 +823,21 @@ test("creating a drawing is blocked even if the existing drawing is not open",as
   assert.match(error.message,/Save or end your current drawing/);
 });
 
+test("returning from Draw explains how to preserve or finish an active drawing",async()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
+  let handler,pending,error,navigated=false,active=[{id:"drawing"}];
+  const context={$:()=>({addEventListener(_name,fn){handler=fn;}}),client:{},user:{id:"host"},
+    window:{StoryBridge:{activeModeSessions:async()=>active}},
+    run(fn){pending=fn().catch(value=>{error=value;});},navigate(){navigated=true;}};
+  vm.runInNewContext(source.slice(source.indexOf('  $("draw-return").addEventListener'),
+    source.indexOf("  async function init()")),context);
+  handler();await pending;
+  assert.match(error.message,/Save and Close or end your current drawing/);
+  assert.match(error.message,/Finish or discard picture preparation.*download finished pictures/);
+  assert.equal(navigated,false);
+  active=[];handler();await pending;assert.equal(navigated,true);
+});
+
 test("the host can update an active drawing's turn limit and restore All",async()=>{
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
   let handler,pending;
@@ -864,6 +879,22 @@ test("Draw time guidance follows preparation, progress and the host's pace",()=>
   assert.match($("draw-area-count").textContent,/unavailable/);assert.equal($("draw-duration-estimate").textContent,"");
 });
 
+test("Draw next steps follow preparation, recovery, turns and completion",()=>{
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),context={};
+  vm.runInNewContext(source.slice(source.indexOf("  function drawNextStep("),source.indexOf("  function renderDrawNextStep(")),context);
+  const state={phase:"setup",artVersion:"",players:[{name:"Pip"}],turn:0};
+  const options={busy:false,preparation:{stage:"none"},loadedVersion:""};
+  assert.match(context.drawNextStep(state,options),/Prepare picture/);
+  options.preparation={stage:"ready"};assert.match(context.drawNextStep(state,options),/Resume preparation/);
+  options.preparation={stage:"reviewing"};assert.match(context.drawNextStep(state,options),/Wait/);
+  options.preparation={stage:"none"};state.artVersion="art";options.loadedVersion="art";
+  assert.match(context.drawNextStep(state,options),/Review.*Start drawing/);
+  state.phase="roll";assert.match(context.drawNextStep(state,options),/Pip can roll/);
+  state.phase="colour";assert.match(context.drawNextStep(state,options),/Pip can fill/);
+  options.busy=true;assert.match(context.drawNextStep(state,options),/Wait/);
+  state.phase="finished";assert.match(context.drawNextStep(state,options),/Download.*before ending/);
+});
+
 test("changing the Draw planning pace immediately updates the estimate",()=>{
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
   let handler,calls=0;
@@ -893,14 +924,16 @@ test("Draw countdown updates controls without repainting the picture, including 
   await context.init();
   const tick=intervals.find(item=>item.delay===250).fn;
   tick();assert.equal($("draw-turn").textContent,"Next turn in 3...");assert.equal($("draw-roll").disabled,true);
-  now=12250;tick();assert.equal($("draw-turn").textContent,"River's turn");assert.equal($("draw-roll").disabled,false);
+  now=12250;tick();assert.equal($("draw-turn").textContent,"It's your turn!");assert.equal($("draw-roll").disabled,false);
   assert.equal(renders,0);
   state.turnReadyAt=20000;tick();assert.equal($("draw-turn").textContent,"Next turn in 8...");
   context.document.hidden=true;tick();assert.equal($("draw-turn").textContent,"Next turn in 8...");
   now=21000;context.document.hidden=false;listeners.get("visibilitychange")();
-  assert.equal($("draw-turn").textContent,"River's turn");assert.equal($("draw-roll").disabled,false);
+  assert.equal($("draw-turn").textContent,"It's your turn!");assert.equal($("draw-roll").disabled,false);
   assert.equal(refreshes,2);assert.equal(renders,0);
+  context.current.slot=1;context.renderTurn();assert.equal($("draw-turn").textContent,"Waiting for River's turn.");
   context.connected=false;tick();context.renderTurn();assert.equal($("draw-roll").disabled,true);
+  assert.equal($("draw-turn").textContent,"Waiting for a connection...");
 });
 
 test("the Fill button keeps a descriptive accessible name and a decorative icon",()=>{
@@ -973,14 +1006,16 @@ test("floating dice reveal the rolled colour once, with readable text and a fres
   };
   const state={phase:"roll",turn:0,rolled:null,title:"Garden",artVersion:"art",palette:["#ffffff","#000000","#ff0000"],
     players:[{name:"River",filled:0},{name:"Sky",filled:0}]};
-  let closeDice;
+  let closeDice;const tipStates=[];
   const context={$,current:{id:"drawing",slot:0,state},connected:true,busy:false,shownRoll:"",diceTimer:null,artVersion:"art",completedSession:"",
-    window:{clearTimeout(){},setTimeout(fn,delay){assert.equal(delay,3800);closeDice=fn;return 1;}},
+    window:{clearTimeout(){},setTimeout(fn,delay){assert.equal(delay,3800);closeDice=fn;return 1;},
+      StoryBridgePlayerTips:{update:value=>tipStates.push(value)}},
     board:{render(){},target:()=>({id:1})},document:{createElement:node}};
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-player.js"),"utf8");
   vm.runInNewContext(source.slice(source.indexOf("  function dieTextColour("),source.indexOf("  async function refresh(")),context);
   $("draw-roll").textContent="Roll the dice";
   context.render();
+  assert.equal(tipStates.at(-1),true);
   assert.equal($("draw-roll").textContent,"Roll the dice");
   assert.equal($("draw-rolled").textContent,"Roll the dice to reveal a colour");assert.equal($("draw-roll").disabled,false);
   for(const [number,textColour] of [[1,"#000000"],[2,"#ffffff"],[3,"#000000"]]) {
@@ -996,9 +1031,12 @@ test("floating dice reveal the rolled colour once, with readable text and a fres
   assert.equal($("draw-dice-overlay").shows,shows);assert.equal($("draw-dice-overlay").open,false);
   state.phase="roll";state.turn=1;state.rolled=null;context.render();
   assert.equal($("draw-roll").textContent,"Roll the dice");assert.equal($("draw-rolled-swatch").style.backgroundColor,"");
+  assert.equal($("draw-turn").textContent,"Waiting for Sky's turn.");
+  assert.equal($("draw-rolled").textContent,"Waiting for Sky to roll");
   assert.equal($("draw-roll").disabled,true);
   state.phase="colour";state.rolled=3;context.render();assert.equal($("draw-dice-overlay").shows,shows+1);
   state.phase="finished";context.render();
+  assert.equal(tipStates.at(-1),false);
   assert.equal($("draw-dice-overlay").open,false);assert.equal($("draw-rolled").textContent,"Picture complete!");
   assert.equal($("draw-completion").open,true);assert.equal($("draw-completion-download").disabled,false);
   context.render();assert.equal($("draw-completion").shows,1);
@@ -1301,7 +1339,7 @@ test("host-ended Draw sessions return every player to code entry without treatin
     const app=setup({message});await app.context.refresh();
     assert.equal(app.context.destination,undefined);assert.equal(app.context.current,app.snapshot);
     assert.equal(app.context.token,"a".repeat(64));assert.equal(app.cleared.length,0);
-    assert.match(app.context.notice,/Use Reconnect/);
+    assert.match(app.context.notice,/internet.*tap Reconnect.*Draw Master/);
     assert.ok(app.calls.some(([name,id])=>name==="show"&&id==="draw-reconnect"));
   }
   const completed=setup({phase:"finished"});await completed.context.refresh();

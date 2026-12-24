@@ -51,6 +51,18 @@ test("Story and Game reset buttons refresh their idea counters", () => {
   }
 });
 
+test("each mode choice has an associated description without changing its destination", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "host.html"), "utf8");
+  for (const [control, id, description] of [
+    [/id="choose-story-mode"[^>]*aria-describedby="story-mode-description"/, "story-mode-description", "Create an interactive story together."],
+    [/aria-describedby="game-mode-description"[^>]*href="game-host\.html"/, "game-mode-description", "Play a themed board game together."],
+    [/aria-describedby="draw-mode-description"[^>]*href="draw-host\.html"/, "draw-mode-description", "Colour a shared picture together."],
+  ]) {
+    assert.match(html, control);
+    assert.ok(html.includes(`id="${id}">${description}</p>`));
+  }
+});
+
 test("sign-in offers a mode choice without interrupting an already selected Story Master", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "host.js"), "utf8");
   const start = source.indexOf("  var storyModeSelected = false;");
@@ -97,7 +109,7 @@ test("sign-in offers a mode choice without interrupting an already selected Stor
   assert.equal(new URL(element("host-how-to-play").href).searchParams.get("mode"), "story");
   assert.equal(element("host-how-to-play")["data-reference-title"], "How to Play: Story Master");
   assert.equal(new URL(element("host-how-to-play").href).searchParams.get("from"), "studio");
-  assert.equal(new URL(element("host-how-to-play").href).searchParams.get("v"), "draw-fill2");
+  assert.equal(new URL(element("host-how-to-play").href).searchParams.get("v"), "next-step1");
   assert.equal(element("sign-out").hidden, true);
   assert.equal(element("return-modes").hidden, false);
   context.signIn();
@@ -113,6 +125,35 @@ test("sign-in offers a mode choice without interrupting an already selected Stor
   assert.equal(element("studio").hidden, true);
   assert.match(html, /id="choose-story-mode"/);
   assert.match(html, /href="game-host\.html">Game Master<\/a>/);
+});
+
+test("manual sign-out asks before closing sessions from the chooser and Draw studio", async () => {
+  for (const [file, button, following] of [
+    ["host.js", "sign-out", "concept"], ["draw-host.js", "draw-sign-out", "draw-return"],
+  ]) {
+    const source = fs.readFileSync(path.join(__dirname, "..", "js", file), "utf8");
+    const start = source.indexOf(`  $("${button}").addEventListener`);
+    const end = source.indexOf(`  $("${following}").addEventListener`, start);
+    assert.ok(start >= 0 && end > start);
+    let handler, confirmed = false, calls = [], pending;
+    const window = {confirm(message) { calls.push(message); return confirmed; }};
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), {window});
+    const context = {
+      window, signingOut: false,
+      $: () => ({addEventListener(_name, fn) { handler = fn; }}),
+      run(action) { pending = action(); },
+      async signOut(timedOut) { calls.push(timedOut); },
+    };
+    vm.runInNewContext(source.slice(start, end), context);
+    handler(); if (pending) await pending;
+    assert.equal(calls.length, 1, file);
+    assert.match(calls[0], /all active Story, Game and Draw sessions/);
+    assert.match(calls[0], /Story adventures cannot be saved/);
+    assert.match(calls[0], /Save and Close.*Existing saved games and drawings are kept/);
+    confirmed = true;
+    handler(); if (pending) await pending;
+    assert.equal(calls[2], false, file);
+  }
 });
 
 test("all studios close unsaved sessions before manual or idle sign-out and allow retry after failure", async () => {
@@ -311,6 +352,7 @@ function modeSwitcher(mode, options = {}) {
   const ended = [];
   const queries = [];
   const messages = [];
+  const prompts = [];
   let confirms = 0;
   let navigated = false;
   function element(id) {
@@ -340,10 +382,10 @@ function modeSwitcher(mode, options = {}) {
     showError(error) { messages.push(error.message); }, loadActiveSessions() {},
     async loadList() {},
     async finishGame(id) { ended.push(id); return options.fail !== id; },
-    async confirmGame() { confirms++; return options.confirm !== false; },
+    async confirmGame(_title, message) { confirms++; prompts.push(message); return options.confirm !== false; },
     console: { error() {} },
     window: {
-      confirm() { confirms++; return options.confirm !== false; },
+      confirm(message) { confirms++; prompts.push(message); return options.confirm !== false; },
       location: { assign(url) { assert.equal(url, "host.html"); navigated = true; } },
       StoryBridge: {
         async activeModeSessions(_client, selected, owner) {
@@ -355,7 +397,7 @@ function modeSwitcher(mode, options = {}) {
     },
   };
   vm.runInNewContext(source.slice(start, end) + "\nthis.run = returnToModes;", context);
-  return { context, ended, queries, messages, get confirms() { return confirms; }, get navigated() { return navigated; } };
+  return { context, ended, queries, messages, prompts, get confirms() { return confirms; }, get navigated() { return navigated; } };
 }
 
 for (const mode of ["story", "game"]) {
@@ -365,6 +407,7 @@ for (const mode of ["story", "game"]) {
     assert.deepEqual(app.ended, ["one", "two"]);
     assert.deepEqual(app.queries, [[mode, "owner"], [mode, "owner"]]);
     assert.equal(app.confirms, 1);
+    assert.match(app.prompts[0], mode === "story" ? /cannot be saved/ : /cancel.*Save and Close/);
     assert.equal(app.navigated, true);
   });
 

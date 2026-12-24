@@ -178,7 +178,7 @@ test("reference pages return to their source and reject unknown destinations", (
 test("the game player opens combined help while retaining access to detailed game rules", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "game-player.html"), "utf8");
   const guide = fs.readFileSync(path.join(__dirname, "..", "game-player-help.html"), "utf8");
-  assert.match(html, /href="how-to-play\.html\?from=game-player&amp;v=draw-fill2" data-reference-title="How to Play"/);
+  assert.match(html, /href="how-to-play\.html\?from=game-player&amp;v=next-step1" data-reference-title="How to Play"/);
   const header = html.slice(html.indexOf('<header class="topbar">'), html.indexOf('<dialog class="reference-dialog"'));
   assert.ok(header.indexOf('id="game-narration"') < header.indexOf('data-reference-title="How to Play"'));
   assert.ok(header.indexOf('data-reference-title="How to Play"') < header.indexOf('href="story.html?join=1"'));
@@ -231,7 +231,7 @@ test("How to Play stays on Personal home rather than the edition chooser", () =>
   const entry = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const personal = fs.readFileSync(path.join(__dirname, "..", "personal.html"), "utf8");
   assert.doesNotMatch(entry, /href="how-to-play\.html/);
-  assert.ok(personal.includes('href="how-to-play.html?from=home&amp;v=draw-fill2" data-reference-title="How to Play"'));
+  assert.ok(personal.includes('href="how-to-play.html?from=home&amp;v=next-step1" data-reference-title="How to Play"'));
   assert.match(personal, /js\/reference-viewer\.js\?v=2/);
   assert.match(personal, /id="reference-dialog"/);
 });
@@ -260,7 +260,7 @@ test("all Personal help entry points request the updated guide", () => {
     assert.ok(guide, page);
     const params = new URLSearchParams(guide[1].replaceAll("&amp;", "&"));
     assert.equal(params.get("from"), source, page);
-    assert.equal(params.get("v"), "draw-fill2", page);
+    assert.equal(params.get("v"), "next-step1", page);
   }
 });
 
@@ -295,10 +295,10 @@ test("public edition entrance preserves Personal access and cannot launch Educat
 test("studio guides select their own mode while home and host login guides remain combined", () => {
   for (const [page, source, mode] of [["game-host.html", "game-studio", "game"], ["draw-host.html", "draw-studio", "draw"]]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
-    assert.ok(html.includes(`href="how-to-play.html?from=${source}&amp;mode=${mode}&amp;v=draw-fill2"`), page);
+    assert.ok(html.includes(`href="how-to-play.html?from=${source}&amp;mode=${mode}&amp;v=next-step1"`), page);
   }
   const hostHtml = fs.readFileSync(path.join(__dirname, "..", "host.html"), "utf8");
-  assert.match(hostHtml, /id="host-how-to-play" href="how-to-play\.html\?from=studio&amp;v=draw-fill2" data-reference-title="How to Play"/);
+  assert.match(hostHtml, /id="host-how-to-play" href="how-to-play\.html\?from=studio&amp;v=next-step1" data-reference-title="How to Play"/);
   function selectedMode(query) {
     const root = { dataset: {} };
     vm.runInNewContext(script("guide-mode.js"), {

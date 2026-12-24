@@ -435,6 +435,30 @@ test("opening studio controls resets their scroll and brings them into view", ()
   assert.equal(management.shown, true);
 });
 
+test("Game next steps reflect preparation, joining and the current phase", () => {
+  const context = {};
+  vm.runInNewContext(extract("  function gameNextStep(", "  function renderGameNextStep()"), context);
+  const state = {phase:"setup", theme:null, turn:0, players:[{name:"Mia"}]};
+  const options = {busy:false, canStart:false, statusKnown:false, statuses:[]};
+  assert.match(context.gameNextStep(state, options), /Prepare again/);
+  state.theme = {};
+  assert.match(context.gameNextStep(state, options), /Wait.*load/);
+  options.canStart = true;
+  assert.match(context.gameNextStep(state, options), /Review.*Start game/);
+  state.phase = "roll";
+  assert.match(context.gameNextStep(state, options), /check-in/);
+  options.statusKnown = true; options.statuses = [{joined:false,connected:false}];
+  assert.match(context.gameNextStep(state, options), /private code/);
+  options.statuses[0].joined = true;
+  assert.match(context.gameNextStep(state, options), /reconnect/);
+  options.statuses[0].connected = true;
+  assert.match(context.gameNextStep(state, options), /Mia.*roll/);
+  state.phase = "route";
+  assert.match(context.gameNextStep(state, options), /Mia.*trail/);
+  state.phase = "finished";
+  assert.match(context.gameNextStep(state, options), /End the game/);
+});
+
 test("the live board is shown only when a game has a prepared board", async () => {
   const elements = new Map();
   function element(id) {
@@ -555,7 +579,7 @@ test("player check-in and live activity update without duplicating unchanged eve
   const context = {
     $: element, document: { createElement: makeElement }, console,
     current: { id: "game", state: { players: [{ name: "Ada" }, { name: "Pip" }] } },
-    playerStatuses: [], statusesKnown: false, statusLoading: "", gameActivity: [],
+    playerStatuses: [], statusesKnown: false, statusLoading: "", gameActivity: [], renderGameNextStep() {},
     client: { async rpc() { return { data: statuses }; } },
   };
   vm.runInNewContext(extract("  function renderGameActivity()", "  function message(text)") +

@@ -614,6 +614,12 @@
     }
   }
 
+  function confirmHostSignOut() {
+    return window.confirm("Signing out ends all active Story, Game and Draw sessions. " +
+      "Story adventures cannot be saved. To keep an eligible Game or Draw session, cancel and use Save and Close in that studio. " +
+      "Existing saved games and drawings are kept. Sign out?");
+  }
+
   async function signOutHost(client, idleCheck) {
     if (idleCheck) {
       var activeStory = await client.rpc("parent_has_active_group_story");
@@ -716,6 +722,7 @@
     chapterGenerating: chapterGenerating,
     standardGenerationInterrupted: standardGenerationInterrupted,
     updateConnectionStatus: updateConnectionStatus,
+    confirmHostSignOut: confirmHostSignOut,
     signOutHost: signOutHost,
     chapterNames: chapterNames,
     chapterCount: chapterCount,

@@ -361,7 +361,28 @@ Production HTTPS, key management and retention policies remain unfinished.
 Teacher prompt auditing and personal-information detection are not implemented.
 
 The studios and modes are named **Story Master**, **Game Master** and **Draw Master**.
+Each studio shows state-aware **Next step** guidance while an adventure is open;
+status and error messages remain the source of detail when an action cannot proceed.
+For this website-only update, publish `host.html`, `game-host.html`, `draw-host.html`,
+`js/host.js`, `js/game-host.js`, `js/draw-host.js`, `styles.css`, `how-to-play.html`,
+`personal.html`, `story.html`, `game-player.html` and `draw-player.html` together.
+Reload open studios; no SQL or Edge Function changes are needed.
 The main-screen **Open Studio** button leads to the shared host sign-in and mode chooser.
+The chooser briefly describes Story, Game and Draw before the host selects a mode.
+Manual sign-out asks for confirmation because it ends active sessions in all three
+modes. Cancel and use Save and Close for eligible Game or Draw sessions first; Story
+cannot be saved and closed. The mode-switch warning also explains the affected mode.
+Publish `host.html`, `game-host.html`, `draw-host.html`, `js/common.js`, `js/host.js`,
+`js/game-host.js` and `js/draw-host.js` together for these reminders.
+Player screens give turn or waiting guidance and explain connection recovery. If a
+move cannot be confirmed, check the latest state after reconnecting before retrying.
+First-play tips open when each mode is first played in a browser. Close them with
+Got it (or the tips heading), and reopen them from that heading whenever needed.
+Dismissal is stored separately for each mode on that device, not in a player account.
+Publish `story.html`, `game-player.html`, `draw-player.html`, `styles.css`,
+`js/player-tips.js`, `js/story.js`, `js/game-player.js` and `js/draw-player.js` together.
+Publish `story.html`, `game-player.html`, `draw-player.html`, `js/story.js`,
+`js/game-player.js` and `js/draw-player.js` together for these message changes.
 The Personal welcome screen gives the main logo more space and uses a smaller
 adventure heading, without the previous group eyebrow or Host introduction.
 After sign-in, each studio shows a locked **Secure Connection** indicator only when the
@@ -603,6 +624,11 @@ within 15 minutes; if activity cannot be verified, sign-out does not complete. S
 drawings once the delay no longer applies. Only one active Draw session is allowed per host; different hosts remain isolated.
 
 ### Deploy Draw Master
+
+The Story, Game and Draw studios offer an optional Quick Start view that collapses optional setup sections without
+changing their values or starting an AI request. The full setup remains the default. Publish `host.html`,
+`game-host.html`, `draw-host.html`, `styles.css`, `js/quick-start.js`, the updated guide and its entry pages together.
+No SQL or Edge Function deployment is needed.
 
 The studio shows total and remaining prepared areas and an estimated remaining play time. The host can adjust
 the assumed seconds per area (default 12), including rolls, turns and discussion. This page-only setting resets

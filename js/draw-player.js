@@ -91,8 +91,10 @@
     $("draw-fill").disabled = !connected || !own || countdown > 0 || state.phase !== "colour" ||
       artVersion !== state.artVersion || !board.target();
     $("draw-fill").setAttribute("aria-disabled", String(busy || $("draw-fill").disabled));
-    $("draw-turn").textContent = state.phase === "finished" ? "Finished together!" : countdown ? "Next turn in " + countdown + "..." :
-      state.players[state.turn].name + "'s turn";
+    var turnMessage = state.phase === "finished" ? "Finished together!" :
+      !connected ? "Waiting for a connection..." : countdown ? "Next turn in " + countdown + "..." :
+      own ? "It's your turn!" : "Waiting for " + state.players[state.turn].name + "'s turn.";
+    if ($("draw-turn").textContent !== turnMessage) $("draw-turn").textContent = turnMessage;
   }
   function updateTurnCountdown() {
     // The countdown changes controls only; repainting the picture here is expensive.
@@ -101,6 +103,7 @@
   function render() {
     if (!current) return;
     var state = current.state;
+    if (window.StoryBridgePlayerTips) window.StoryBridgePlayerTips.update(connected && state.phase !== "finished");
     board.render(state, current.slot);
     $("draw-title").textContent = state.title;
     $("draw-own-player").textContent = state.players[current.slot].name + " - " + state.players[current.slot].filled + " areas";
@@ -114,7 +117,8 @@
       Math.max(1, state.areasPerTurn - (state.turnFillCount || 0)) : null;
     $("draw-rolled").textContent = rolled ? "Colour " + rolled +
       (remaining === null ? "" : " - up to " + remaining + (remaining === 1 ? " area" : " areas") + " this turn") : state.phase === "finished" ?
-      "Picture complete!" : "Roll the dice to reveal a colour";
+      "Picture complete!" : current.slot === state.turn ? "Roll the dice to reveal a colour" :
+        "Waiting for " + state.players[state.turn].name + " to roll";
     $("draw-download").classList.toggle("hidden", state.phase !== "finished");
     $("draw-scores").replaceChildren();
     state.players.forEach(function (player, slot) {
@@ -210,7 +214,7 @@
     } catch (error) {
       if (handleClosedDrawing(error)) return;
       connected = false; render(); console.error("Drawing connection failed", error);
-      status(window.StoryBridge.friendlyError(error.message) + " Use Reconnect, or ask your Draw Master for a fresh code.");
+      status(window.StoryBridge.friendlyError(error.message) + " Check your internet and tap Reconnect. Ask your Draw Master for help if needed.");
       $("draw-reconnect").classList.remove("hidden");
     } finally { loading = false; }
   }
@@ -227,7 +231,7 @@
     } catch (error) {
       hideDice();
       connected = false; console.error("Could not colour the picture", error);
-      status(error.message + " Reconnect to check whether the action was saved."); $("draw-reconnect").classList.remove("hidden");
+      status(error.message + " Tap Reconnect to check whether your action was saved before trying again."); $("draw-reconnect").classList.remove("hidden");
     } finally { busy = false; render(); }
   }
   $("draw-roll").addEventListener("click", function () { act({ type: "roll" }); });

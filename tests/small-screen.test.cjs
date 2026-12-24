@@ -4,6 +4,61 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+function tips(mode, storage, failures = {}) {
+  const summary = {focused: false, focus() { this.focused = true; }};
+  const nodes = {
+    "player-tips": {dataset: {mode}, hidden: true},
+    "player-tips-details": {open: false, addEventListener(_name, fn) { this.toggle = fn; },
+      querySelector() { return summary; }},
+    "player-tips-dismiss": {addEventListener(_name, fn) { this.click = fn; }},
+    "player-tips-error": {textContent: ""},
+  };
+  const errors = [];
+  const window = {localStorage: {
+    getItem(key) { if (failures.read) throw new Error("Read blocked"); return storage.get(key) || null; },
+    setItem(key, value) { if (failures.write) throw new Error("Write blocked"); storage.set(key, value); },
+  }};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "player-tips.js"), "utf8"), {
+    window, document: {getElementById: id => nodes[id]}, console: {error: (...args) => errors.push(args)},
+  });
+  return {nodes, errors, summary, update: window.StoryBridgePlayerTips.update};
+}
+
+test("first-play tips wait for play, dismiss per mode and can be reopened", () => {
+  const storage = new Map(), story = tips("story", storage);
+  story.update(false);
+  assert.equal(story.nodes["player-tips"].hidden, true);
+  assert.equal(story.nodes["player-tips-details"].open, false);
+  story.update(true);
+  assert.equal(story.nodes["player-tips"].hidden, false);
+  assert.equal(story.nodes["player-tips-details"].open, true);
+  story.nodes["player-tips-dismiss"].click();
+  assert.equal(story.summary.focused, true);
+  story.nodes["player-tips-details"].toggle();
+  assert.equal(storage.get("storybridge.player-tips.story.v1"), "dismissed");
+  story.update(false); story.update(true);
+  assert.equal(story.nodes["player-tips-details"].open, false);
+  story.nodes["player-tips-details"].open = true;
+  assert.equal(story.nodes["player-tips-details"].open, true);
+  const reload = tips("story", storage);
+  reload.update(true);
+  assert.equal(reload.nodes["player-tips-details"].open, false);
+  const draw = tips("draw", storage);
+  draw.update(true);
+  assert.equal(draw.nodes["player-tips-details"].open, true);
+});
+
+test("tips stay dismissible and report when browser storage is unavailable", () => {
+  const app = tips("game", new Map(), {read: true, write: true});
+  app.update(true);
+  assert.equal(app.nodes["player-tips-details"].open, true);
+  assert.match(app.nodes["player-tips-error"].textContent, /couldn't remember.*may appear again/);
+  app.nodes["player-tips-dismiss"].click();
+  app.nodes["player-tips-details"].toggle();
+  assert.equal(app.nodes["player-tips-details"].open, false);
+  assert.equal(app.errors.length, 2);
+});
+
 function app(small = true) {
   let document;
   class Node {
@@ -157,4 +212,35 @@ test("keyboard focus scrolls only obscured fields and never bypasses the device 
   state.window.visualViewport.height = 768;
   state.document.focusin();
   assert.equal(state.scroller.scrolled, 80);
+});
+
+test("Quick Start keeps existing settings and reveals options for validation", () => {
+  function node(tagName) {
+    return { tagName, events: {}, open: true, textContent: "", value: "",
+      addEventListener(name, handler) { this.events[name] = handler; } };
+  }
+  const button = node("BUTTON"), note = node("P"), options = [node("DETAILS"), node("DETAILS")];
+  const update = node("BUTTON"), field = node("INPUT");
+  field.value = "custom setting";
+  const form = node("FORM");
+  field.parentElement = options[0]; options[0].parentElement = form;
+  form.querySelector = selector => selector === "[data-quick-start]" ? button : note;
+  form.querySelectorAll = selector => selector === "[data-quick-options]" ? options : [update];
+  const document = { querySelectorAll: () => [form] };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "quick-start.js"), "utf8"), { document });
+  button.events.click();
+  assert.deepEqual(options.map(option => option.open), [false, false]);
+  assert.equal(button.textContent, "Show all settings");
+  assert.match(note.textContent, /not reset/);
+  assert.equal(field.value, "custom setting");
+  form.events.invalid({ target: field });
+  assert.equal(options[0].open, true);
+  assert.equal(options[1].open, false);
+  form.events.submit();
+  assert.deepEqual(options.map(option => option.open), [true, true]);
+  assert.equal(field.value, "custom setting");
+  button.events.click();
+  update.events.click();
+  assert.deepEqual(options.map(option => option.open), [true, true]);
+  assert.equal(button.textContent, "Quick Start");
 });

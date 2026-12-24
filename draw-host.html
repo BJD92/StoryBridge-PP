@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StoryBridge - Draw Master Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=character-count1">
+  <link rel="stylesheet" href="styles.css?v=next-step1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <link rel="stylesheet" href="game-player.css?v=noto-sans1">
   <link rel="stylesheet" href="draw-mode.css?v=player-grid1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chat-preview2"></script>
-  <script src="js/common.js?v=draw-protect1" defer></script>
+  <script src="js/common.js?v=save-reminder1" defer></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
@@ -20,14 +20,15 @@
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=game-review1" defer></script>
   <script src="js/invitation-share.js?v=1" defer></script>
-  <script src="js/draw-host.js?v=draw-duration1" defer></script>
+  <script src="js/quick-start.js?v=1" defer></script>
+  <script src="js/draw-host.js?v=save-reminder1" defer></script>
 </head>
 <body class="dark-theme draw-host-page">
   <header class="topbar">
     <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt=""><span>StoryBridge<small>Draw Master Studio</small></span></a>
     <div class="top-actions">
       <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
-      <a class="button button-outline" href="how-to-play.html?from=draw-studio&amp;mode=draw&amp;v=draw-fill2" data-reference-title="How to Play: Draw Master">How to play</a>
+      <a class="button button-outline" href="how-to-play.html?from=draw-studio&amp;mode=draw&amp;v=next-step1" data-reference-title="How to Play: Draw Master">How to play</a>
       <button class="button button-outline" id="draw-return" type="button">Mode selection</button>
       <button class="button button-outline" id="draw-sign-out" type="button" title="Sign out and end all unsaved sessions across all modes">Sign out</button>
       <a class="button button-outline" href="language-device-help.html?from=draw-studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
@@ -52,13 +53,15 @@
     <p id="draw-message" role="status" aria-live="polite">Signing in...</p>
     <section class="panel active-sessions">
       <h2>Your drawings</h2>
-      <p class="tiny-note">Active drawings expire after five hours without interaction; saved drawings are kept for eight days. Sign-out ends unsaved drawings. Download a finished picture before ending.</p>
+      <p class="tiny-note">Active drawings expire after five hours without interaction; saved drawings are kept for eight days. Sign-out ends unsaved sessions in all modes. Download a finished picture before ending.</p>
       <ul id="draw-sessions" class="active-session-list"></ul>
     </section>
     <div class="draw-workspace">
       <details class="panel studio-settings draw-settings" id="draw-settings" open>
         <summary><span>Draw Master Studio</span><small>Draw Master settings</small></summary>
-        <form id="draw-create-form">
+        <form id="draw-create-form" data-quick-start-form>
+          <button class="button button-outline" type="button" data-quick-start>Quick Start</button>
+          <p class="tiny-note" data-quick-start-note role="status">Quick Start hides optional settings without changing their current values.</p>
           <h2 class="setup-step-heading">1. Choose your audience and colours</h2>
           <p class="setup-step-note">Choose who the picture is for and how many numbered colours to use.</p>
           <div class="field-grid draw-audience-colours">
@@ -72,6 +75,8 @@
               <p class="tiny-note" id="draw-colour-count-note">Choose any count from 4 to 30. Preset palettes adapt to your count.</p>
             </div>
           </div>
+          <details open data-quick-options>
+          <summary>Palette options</summary>
           <div class="field-grid">
             <div class="field">
               <label class="field-label" for="draw-palette-choice">Colour palette</label>
@@ -84,6 +89,7 @@
           </div>
           <div id="draw-palette-preview" class="draw-palette" aria-label="Selected palette colours"></div>
           <p class="tiny-note" id="draw-palette-choice-note">AI chooses object-appropriate colours using your colour count. Preset palettes adapt to your count.</p>
+          </details>
           <h2 class="setup-step-heading">2. Add your players</h2>
           <p class="setup-step-note">Enter a different name for every player. To play along, select the Draw Master option under Player 1.</p>
           <section class="player-setup" aria-labelledby="draw-player-setup-title">
@@ -107,6 +113,8 @@
               <button class="button button-outline" id="draw-surprise" type="button" disabled>Surprise Me</button>
             </div>
           </div>
+          <details open data-quick-options>
+          <summary>Picture complexity</summary>
           <div class="field">
             <label class="field-label" for="draw-complexity">Picture complexity</label>
             <select id="draw-complexity">
@@ -116,16 +124,20 @@
             </select>
             <p class="tiny-note" id="draw-complexity-note">Detailed keeps today's drawing style. Complexity does not change your chosen colour count.</p>
           </div>
+          </details>
           <div class="field">
             <label class="field-label" for="draw-concept">Picture idea <small>Up to 4,000 characters</small></label>
             <textarea id="draw-concept" maxlength="4000" rows="3" aria-describedby="draw-concept-count" required placeholder="A dragon tending a magical garden"></textarea>
             <p class="character-count" id="draw-concept-count">0 / 4,000 characters</p>
             <p class="tiny-note">Themes provide a starting idea you can edit. Include the subject and setting here; use fictional details, not personal information.</p>
           </div>
+          <details open data-quick-options>
+          <summary>Picture mood</summary>
           <div class="field">
             <label class="field-label" for="draw-mood">Mood (optional)</label>
             <select id="draw-mood"><option value="">Follow the theme</option><option value="calm">Calm</option><option value="playful">Playful</option><option value="adventurous">Adventurous</option></select>
           </div>
+          </details>
           <p class="tiny-note"><strong>Copyright Disclaimer:</strong> Use original characters and unbranded scenes; famous characters, logos, copied artwork and named-artist imitation may be blocked. AI safety and original-artwork risk checks can make mistakes and do not guarantee legal clearance. Names and private codes are not sent to AI; avoid personal details in the idea. Selecting themes and Surprise Me is free of AI calls. Prepare picture requests one image and includes planning and visual review, which may incur charges even on failure. Up to six attempts per fixed hour; no automatic regeneration.</p>
           <h2 class="setup-step-heading">4. Create your drawing</h2>
           <p class="setup-step-note">Prepare the picture, review its palette and start before sharing private player codes. Save or end your current drawing before creating another.</p>
@@ -139,6 +151,7 @@
       <section class="panel draw-management hidden" id="draw-management">
         <h2 id="draw-title">Your drawing</h2>
         <p id="draw-stage" role="status"></p>
+        <p class="host-next-step" role="status"><strong>Next step:</strong> <span id="draw-next-step"></span></p>
         <div class="draw-actions">
           <button class="button button-outline" id="draw-prepare" type="button">Prepare picture</button>
           <button class="button button-outline hidden" id="draw-resume-preparation" type="button">Resume preparation</button>

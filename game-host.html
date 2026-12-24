@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge - Game Master Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=character-count1">
+  <link rel="stylesheet" href="styles.css?v=next-step1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <link rel="stylesheet" href="game-player.css?v=board-spacing1">
@@ -20,7 +20,8 @@
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=game-review1" defer></script>
   <script src="js/invitation-share.js?v=1" defer></script>
-  <script src="js/game-host.js?v=game-preserve1" defer></script>
+  <script src="js/quick-start.js?v=1" defer></script>
+  <script src="js/game-host.js?v=save-reminder1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar game-host-header">
@@ -33,7 +34,7 @@
     </div>
     <div class="top-actions">
       <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
-      <a class="button button-outline" href="how-to-play.html?from=game-studio&amp;mode=game&amp;v=draw-fill2" data-reference-title="How to Play: Game Master">How to play</a>
+      <a class="button button-outline" href="how-to-play.html?from=game-studio&amp;mode=game&amp;v=next-step1" data-reference-title="How to Play: Game Master">How to play</a>
       <button class="button button-outline" id="game-reset-fields" type="button" aria-label="Clear game text fields" title="Clear the game concept and player names">Reset</button>
       <button class="button button-outline" id="game-return-modes" type="button" aria-label="Return to mode selection">Mode selection</button>
       <a class="button button-outline" href="language-device-help.html?from=game-studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
@@ -77,7 +78,9 @@
     <div class="studio-workspace game-workspace">
     <details class="panel game-settings" id="game-settings" open>
       <summary><span>Game Master Studio</span><small>Game settings</small></summary>
-      <form id="game-create-form">
+      <form id="game-create-form" data-quick-start-form>
+        <button class="button button-outline" type="button" data-quick-start>Quick Start</button>
+        <p class="tiny-note" data-quick-start-note role="status">Quick Start hides optional settings without changing their current values.</p>
         <h2 class="setup-step-heading">1. Choose your audience</h2>
         <p class="setup-step-note">Choose who the game is for and its challenge difficulty.</p>
         <div class="field"><label class="field-label" for="game-audience">Game audience <small>Choose Children if anyone is under 16</small></label>
@@ -103,6 +106,8 @@
         <p class="tiny-note" id="game-copyright-disclaimer"><strong>Copyright Disclaimer:</strong> Use original characters and unbranded scenes; famous characters, logos, copied artwork and named-artist imitation may be blocked. AI safety checks and generated content can make mistakes and do not guarantee legal clearance.</p>
         <h2 class="setup-step-heading">4. Choose your board</h2>
         <p class="setup-step-note">Choose the length and how many special stones appear on the board.</p>
+        <details open data-quick-options>
+        <summary>Board length and special stones</summary>
         <div class="field-grid">
           <div class="field"><label class="field-label" for="game-duration-target">Target play time (minutes)</label>
             <input id="game-duration-target" type="text" inputmode="numeric" value="30"></div>
@@ -121,6 +126,7 @@
           <input id="game-challenge-count" type="number" min="6" step="1" value="10" required>
           <p class="tiny-note" id="game-special-recommendation"></p>
           <button class="button button-outline" id="game-use-suggested" type="button">Use suggested counts</button></div>
+        </details>
         <h2 class="setup-step-heading">5. Create your game</h2>
         <p class="setup-step-note">Start the game when it is ready, then share each player's private code. Save or end your current game before creating another. An unstarted game must be ended.</p>
         <button class="button button-primary" id="game-create" type="submit" disabled>Create and prepare game</button>
@@ -142,6 +148,7 @@
           <span class="stage-chapter">GAME MASTER</span>
           <strong class="stage-title" id="game-management-title">Your game</strong>
           <p class="stage-detail" id="game-management-status"></p>
+          <p class="host-next-step"><strong>Next step:</strong> <span id="game-next-step"></span></p>
           <p id="game-management-settings" class="tiny-note"></p>
         </section>
         <details class="share-card hidden" id="game-card-preview">

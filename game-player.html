@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge - Game Board</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=noto-sans1">
+  <link rel="stylesheet" href="styles.css?v=player-tips1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <link rel="stylesheet" href="game-player.css?v=board-spacing1">
@@ -19,7 +19,8 @@
   <script src="js/game-effects.js?v=game-encouragement1" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=game-review1" defer></script>
-  <script src="js/game-player.js?v=game-difficulty1" defer></script>
+  <script src="js/player-tips.js?v=1" defer></script>
+  <script src="js/game-player.js?v=player-tips1" defer></script>
 </head>
 <body class="dark-theme game-player-page">
   <header class="topbar">
@@ -31,7 +32,7 @@
           <button class="button button-outline" id="game-sound" type="button" aria-label="Sound" title="Turn sound on" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 4 6 8H3v8h3l5 4Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></button>
           <button class="button button-outline" id="game-narration" type="button" aria-label="Narration" title="Turn narration on" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 11a8 8 0 0 1-8 8H8l-5 3v-6a8 8 0 1 1 18-5Z"/><path d="M8 9v4m4-6v8m4-6v4"/></svg></button>
         </div>
-        <a class="button button-outline game-help-button" href="how-to-play.html?from=game-player&amp;v=draw-fill2" data-reference-title="How to Play">How to play</a>
+        <a class="button button-outline game-help-button" href="how-to-play.html?from=game-player&amp;v=next-step1" data-reference-title="How to Play">How to play</a>
         <a class="button button-outline" href="story.html?join=1">Join another adventure</a>
       </div>
     </div>
@@ -68,6 +69,12 @@
       <button class="button button-outline hidden" id="game-retry" type="button">Retry connection</button>
       <a class="button button-outline hidden" id="game-join" href="story.html?join=1">Enter a player code</a>
       <div id="game-content" class="hidden">
+        <div class="player-tips" id="player-tips" data-mode="game" hidden>
+          <details id="player-tips-details"><summary>Game tips</summary><div class="player-tips-panel">
+            <strong>First time playing?</strong><p>On your turn, tap Roll the dice and follow your piece. Some stones open a challenge or an adventure card.</p>
+            <button class="button button-outline" id="player-tips-dismiss" type="button">Got it</button>
+          </div></details><p class="player-tips-error" id="player-tips-error" role="status"></p>
+        </div>
         <div class="game-play-layout">
           <span class="game-action-cloud hidden" id="game-card-cloud" role="status">Pick up a Card</span>
           <span class="game-action-cloud hidden" id="game-boost-cloud" role="status">Advance 2 spaces for 6 points?</span>

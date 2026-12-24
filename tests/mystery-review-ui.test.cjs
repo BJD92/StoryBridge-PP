@@ -43,6 +43,7 @@ function hostHarness({realRefresh = false} = {}) {
   assert.ok(source.includes(marker));
   vm.runInNewContext(source.slice(0, source.indexOf(marker)) + `
     pollSession = async function () { return true; };
+    renderStageTracker = function () {};
     ${realRefresh ? "" : "refreshMysteryReview = async function () {};"}
     setMessage = function (id, message) { $(id).textContent = message; };
     window.reviewTest = {

@@ -1,5 +1,28 @@
 # StoryBridge Studio
 
+## Story keepsakes
+
+During an active Story adventure, the Story Master and players can independently
+download the published scenes and confirmed choices so far as a playful or classic
+PDF. Bilingual stories include available English translations. Missing or
+ambiguous choice history is identified rather than guessed. Pictures, discussion
+notes, private plans and unpublished Mystery drafts are not included.
+
+Each person should download in the final chapter before all players finish, or
+earlier if the host will end the adventure. The story is cleared on completion
+or ending and cannot be retrieved afterwards. Downloaded files remain on the
+device and can contain personal information. PDF creation runs in the browser;
+no story content is sent elsewhere for the download. The existing Noto Sans font
+supports the site's story languages but not every character or emoji. Unsupported
+characters cause an explicit error instead of being silently omitted.
+
+Deploy `host.html`, `story.html`, `js/host.js`, `js/story.js`,
+`js/story-keepsake.js` and the complete `js/vendor/pdf-lib/` directory, alongside
+the existing `fonts/noto-sans/` files. No SQL or Edge Function change is needed.
+The locally bundled PDF dependencies are pdf-lib 1.17.1 and @pdf-lib/fontkit
+1.1.1; their license notices are in that directory. The font has its own OFL
+notice. Real iPad download behaviour still needs testing.
+
 ## Collaborative mystery
 
 Collaborative Mystery connects AI case planning, chapter and artwork review,

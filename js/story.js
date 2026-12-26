@@ -530,6 +530,7 @@
       "Your Story Master is preparing the mystery." : planOpening ?
         "Your Story Master is preparing your adventure." : "Your Story Master is reviewing the next chapter.";
     $("active-story-content").classList.toggle("hidden", Boolean(!story.started && !story.ended));
+    $("keepsake").classList.toggle("hidden", !story.started || story.ended);
     var waitingForGroup = Number(story.participant_count) > 1 && !story.started && !story.ended;
     if (waitingForGroup) {
       $("start-title").textContent = story.participant_ready ?
@@ -619,6 +620,7 @@
         Number(story.participant_count) > 1 ?
           "When everyone is finished, you'll all return to the code page." :
           "Finish the adventure to return to the code page.");
+      finishText.textContent += " Save your story PDF before everyone finishes if you want a copy.";
       var finishButton = document.createElement("button");
       finishButton.type = "button";
       finishButton.className = "button button-primary finish-button";
@@ -1797,6 +1799,7 @@
   }
 
   $("read-aloud").addEventListener("click", readAloud);
+  if (window.StoryBridgeKeepsake) window.StoryBridgeKeepsake.setup(function () { return story; });
   $("restart-aloud").addEventListener("click", restartReadAloud);
   $("text-size").addEventListener("click", cycleTextSize);
   $("recap-toggle").addEventListener("click", function () {

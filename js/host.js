@@ -2235,6 +2235,7 @@
     }
     updateParticipantFields();
     $("active-adventure").classList.remove("hidden");
+    $("keepsake").classList.toggle("hidden", !story.started || story.ended);
     if (!$("studio-workspace").classList.contains("has-session")) $("studio-settings").open = false;
     $("studio-workspace").classList.add("has-session");
     $("studio").classList.add("session-active");
@@ -3617,6 +3618,7 @@
   $("auth-switch").addEventListener("click", switchAuthMode);
   $("adventure-form").addEventListener("submit", createSession);
   $("update-session").addEventListener("click", updateAdventure);
+  if (window.StoryBridgeKeepsake) window.StoryBridgeKeepsake.setup(function () { return currentSession; });
   $("toggle-timer").addEventListener("click", toggleTimer);
   $("start-early").addEventListener("click", startEarly);
   $("unlock-choice").addEventListener("click", unlockNextChoice);

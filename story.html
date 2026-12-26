@@ -20,7 +20,10 @@
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=game-review1" defer></script>
   <script src="js/player-tips.js?v=1" defer></script>
-  <script src="js/story.js?v=player-tips1" defer></script>
+  <script src="js/vendor/pdf-lib/pdf-lib.min.js?v=1.17.1" defer></script>
+  <script src="js/vendor/pdf-lib/fontkit.umd.js?v=1.1.1" defer></script>
+  <script src="js/story-keepsake.js?v=1" defer></script>
+  <script src="js/story.js?v=keepsake1" defer></script>
 </head>
 <body class="child-body dark-theme">
   <header class="topbar child-topbar">
@@ -201,6 +204,14 @@
               <button type="button" class="audio-button" id="read-choices" aria-label="Read the choices aloud" title="Read the choices aloud">🔊</button>
             </div>
             <div id="child-choice-area" class="child-choices"></div>
+            <section class="activity-card hidden" id="keepsake" aria-labelledby="keepsake-heading">
+              <h2 id="keepsake-heading">Keep your story</h2>
+              <p>Download the story and confirmed choices so far. Save your copy before the adventure ends or everyone finishes; it won't be available afterwards.</p>
+              <label for="keepsake-style">Choose a PDF style</label>
+              <select id="keepsake-style"><option value="playful">Playful</option><option value="classic">Classic</option></select>
+              <button class="button button-outline" id="keepsake-download" type="button" disabled>Download story PDF</button>
+              <p class="form-message" id="keepsake-status" role="status" aria-live="polite">PDF tools could not load. Refresh the page to try again.</p>
+            </section>
             <div id="ending-area"></div>
           </div>
         </div>

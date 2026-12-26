@@ -19,7 +19,10 @@
   <script src="js/personal-chat.js?v=game-review1" defer></script>
   <script src="js/invitation-share.js?v=1" defer></script>
   <script src="js/quick-start.js?v=1" defer></script>
-  <script src="js/host.js?v=save-reminder1" defer></script>
+  <script src="js/vendor/pdf-lib/pdf-lib.min.js?v=1.17.1" defer></script>
+  <script src="js/vendor/pdf-lib/fontkit.umd.js?v=1.1.1" defer></script>
+  <script src="js/story-keepsake.js?v=1" defer></script>
+  <script src="js/host.js?v=keepsake1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -409,6 +412,14 @@
               <button class="button button-outline" id="unlock-choice" type="button" title="Unlock this choice once; the next chapter starts its own timer." disabled>Unlock Next Choice</button>
               <button class="button button-outline" id="new-session" type="button" title="End the current adventure on every player's screen and prepare a new one.">New session</button>
             </div>
+            <section class="share-card hidden" id="keepsake" aria-labelledby="keepsake-heading">
+              <strong id="keepsake-heading">Story keepsake</strong>
+              <p>Save the published story and confirmed choices so far. Everyone who wants a copy must download before the adventure ends or all players finish; it cannot be retrieved afterwards.</p>
+              <label for="keepsake-style">PDF style</label>
+              <select id="keepsake-style"><option value="playful">Playful</option><option value="classic">Classic</option></select>
+              <button class="button button-outline" id="keepsake-download" type="button" disabled>Download story PDF</button>
+              <p class="form-message" id="keepsake-status" role="status" aria-live="polite">PDF tools could not load. Refresh the page to try again.</p>
+            </section>
             <div class="share-card" id="participant-invitations">
               <strong>Invite your players</strong>
               <p>Send each player their own private one-use code. Codes follow the active story and close when it ends. Stories expire after two hours without host or player interaction; simply leaving a page open does not keep them active. Story Master cannot be saved and closed.</p>

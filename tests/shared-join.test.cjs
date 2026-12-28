@@ -22,11 +22,12 @@ function player(responses, initial = {}, options = {}) {
       addEventListener(name, fn) { this[name] = fn; },
       querySelector(selector) { return element(id + selector); },
     });
+
     return elements.get(id);
   }
   const window = {
-    location: { search: options.search || "", hash: options.hash || "", pathname: "/story.html",
-      href: "https://example.test/story.html", assign(url) { window.destination = String(url); } },
+    location: { search: options.search || "", hash: options.hash || "", pathname: "/player.html",
+      href: "https://example.test/player.html", assign(url) { window.destination = String(url); } },
     history: { replaceState(_state, _title, url) { window.cleanedUrl = url; } },
     localStorage: {
       getItem(key) { return values.get(key) || null; },
@@ -59,8 +60,25 @@ function player(responses, initial = {}, options = {}) {
 const ok = mode => ({ data: { status: "ok", mode, encrypted_token: "cipher", token_iv: "iv" }, error: null });
 const submit = app => app.element("join-form").submit({ preventDefault() {} });
 
+test("opening the shared portal resumes an active non-story view without redeeming another code", () => {
+  for (const mode of ["game", "draw", "chess"]) {
+    const app = player([], {}, {session: {"storybridge.code-player": JSON.stringify({mode, token})}});
+    assert.equal(app.window.destination, `https://example.test/${mode}-player.html`);
+    assert.equal(app.calls.length, 0);
+  }
+});
+
+test("legacy Story URLs preserve their query and fragment when moving to the player portal", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "story.html"), "utf8");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const location = {search: "?join=1", hash: "#help", href: "https://example.test/story.html?join=1#help",
+    replace(url) { this.destination = url; }};
+  vm.runInNewContext(script, {window: {location}, URL});
+  assert.equal(location.destination, "https://example.test/player.html?join=1#help");
+});
+
 test("the same code entry opens every mode and remembers the selected player view", async () => {
-  for (const [mode, page] of [["story", "story.html"], ["game", "game-player.html"], ["draw", "draw-player.html"]]) {
+  for (const [mode, page] of [["story", "player.html"], ["game", "game-player.html"], ["draw", "draw-player.html"], ["chess", "chess-player.html"]]) {
     const app = player([ok(mode)]);
     await submit(app);
     assert.equal(app.calls[0].name, "redeem_storybridge_join_code");
@@ -78,7 +96,7 @@ test("a missing shared join function preserves existing Story Mode joining", asy
   const app = player([{ data: null, error: { code: "PGRST202" } }, ok(undefined)]);
   await submit(app);
   assert.deepEqual(app.calls.map(call => call.name), ["redeem_storybridge_join_code", "redeem_adventure_join_code"]);
-  assert.equal(app.window.destination, "https://example.test/story.html");
+  assert.equal(app.window.destination, "https://example.test/player.html");
   assert.equal(JSON.parse(app.values.get("storybridge.code-player")).mode, "story");
 });
 
@@ -108,7 +126,7 @@ test("old private links are stripped and cannot activate a player session", () =
     } });
     assert.equal(app.calls.length, 0);
     assert.equal(app.sessionValues.has("storybridge.code-player"), false);
-    assert.equal(app.window.cleanedUrl, "/story.html");
+    assert.equal(app.window.cleanedUrl, "/player.html");
     assert.match(app.element("child-message.lead").textContent, /Private links are no longer supported/);
   }
 });
@@ -136,7 +154,7 @@ test("the shared join-page link opens the code form rather than an existing sess
   };
   vm.runInNewContext(landingSource, context);
   await handler();
-  assert.equal(shared.url, "https://example.test/story.html?join=1");
+  assert.equal(shared.url, "https://example.test/player.html?join=1");
 });
 
 test("story invitations show a code without exposing a private link", async () => {

@@ -622,7 +622,7 @@ test("playing as host opens the shared code screen and can resume a code-joined 
   };
   vm.runInNewContext(extract('  $("game-play-as-host").addEventListener', '  $("host-map-retry").addEventListener'), context);
   handler();
-  assert.equal(context.window.location.destination, "story.html?join=1");
+  assert.equal(context.window.location.destination, "player.html?join=1");
   assert.equal(storage.get("storybridge.host-player"), "game");
   assert.equal(storage.get("storybridge.host-join-code"), "ABCDE-FGHJK");
   saved = { mode: "game", token };
@@ -632,7 +632,7 @@ test("playing as host opens the shared code screen and can resume a code-joined 
   assert.equal(JSON.parse(storage.get("active")).token, token);
   saved = { mode: "game", token: "cd".repeat(32) };
   handler();
-  assert.equal(context.window.location.destination, "story.html?join=1");
+  assert.equal(context.window.location.destination, "player.html?join=1");
   assert.equal(storage.get("storybridge.host-join-code"), "ABCDE-FGHJK");
 });
 

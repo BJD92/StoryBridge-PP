@@ -726,7 +726,7 @@ test("wrong answers notify all observers once, and the winner gets a game-over d
   assert.equal(app.element("game-over").open, true);
   assert.equal(app.element("game-over-text").textContent, "Ada wins the adventure!");
   app.element("game-over-return").click();
-  assert.equal(app.window.location.href, "story.html?join=1");
+  assert.equal(app.window.location.href, "player.html?join=1");
   assert.equal(app.values.has("storybridge.code-player"), false);
   assert.equal(app.sessionValues.has("storybridge.code-player"), false);
   assert.equal(app.values.has("storybridge.game-connection." + token), false);

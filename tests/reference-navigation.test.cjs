@@ -140,7 +140,7 @@ test("reference pages return to their source and reject unknown destinations", (
     vm.runInNewContext(script("reference-page.js"), { document, window, URLSearchParams, URL });
     return { links, studio, guides, classes };
   }
-  assert.equal(run("?from=player", false).links[0].href, "story.html");
+  assert.equal(run("?from=player", false).links[0].href, "player.html");
   assert.equal(run("?from=home", false).links[0].href, "personal.html");
   assert.equal(run("?from=welcome", false).links[0].href, "index.html");
   assert.equal(run("?from=educational-home", false).links[0].href, "education/index.html");
@@ -181,7 +181,7 @@ test("the game player opens combined help while retaining access to detailed gam
   assert.match(html, /href="how-to-play\.html\?from=game-player&amp;v=next-step1" data-reference-title="How to Play"/);
   const header = html.slice(html.indexOf('<header class="topbar">'), html.indexOf('<dialog class="reference-dialog"'));
   assert.ok(header.indexOf('id="game-narration"') < header.indexOf('data-reference-title="How to Play"'));
-  assert.ok(header.indexOf('data-reference-title="How to Play"') < header.indexOf('href="story.html?join=1"'));
+  assert.ok(header.indexOf('data-reference-title="How to Play"') < header.indexOf('href="player.html?join=1"'));
   assert.match(html, /js\/reference-viewer\.js\?v=2/);
   assert.match(html, /id="reference-dialog"/);
   assert.match(guide, /Roll the dice/);
@@ -194,7 +194,7 @@ test("the game player opens combined help while retaining access to detailed gam
 });
 
 test("every player opens unfiltered help without losing their return context", () => {
-  for (const [page, source] of [["story.html", "player"], ["game-player.html", "game-player"], ["draw-player.html", "draw-player"]]) {
+  for (const [page, source] of [["player.html", "player"], ["game-player.html", "game-player"], ["draw-player.html", "draw-player"]]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
     const tag = html.match(/<a\b[^>]*href="how-to-play\.html[^"]*"[^>]*data-reference-title="How to Play"[^>]*>/)[0];
     const app = viewer();
@@ -218,7 +218,7 @@ test("every player opens unfiltered help without losing their return context", (
 });
 
 test("language and device help opens from each requested page without leaving it", () => {
-  for (const [page, source, prefix = ""] of [["index.html", "welcome"], ["personal.html", "home"], ["host.html", "studio"], ["story.html", "player"], ["game-host.html", "game-studio"], ["education/index.html", "educational-home", "../"]]) {
+  for (const [page, source, prefix = ""] of [["index.html", "welcome"], ["personal.html", "home"], ["host.html", "studio"], ["player.html", "player"], ["game-host.html", "game-studio"], ["education/index.html", "educational-home", "../"]]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
     const header = html.slice(html.indexOf('<header class="topbar'), html.indexOf("<main"));
     assert.ok(header.includes(`href="${prefix}language-device-help.html?from=${source}" data-reference-title="Language &amp; Device Help"`), page);
@@ -251,7 +251,7 @@ test("Personal safe-play guidance retains general safeguards without classroom i
 
 test("all Personal help entry points request the updated guide", () => {
   for (const [page, source] of [
-    ["personal.html", "home"], ["host.html", "studio"], ["story.html", "player"],
+    ["personal.html", "home"], ["host.html", "studio"], ["player.html", "player"],
     ["game-host.html", "game-studio"], ["draw-host.html", "draw-studio"],
     ["game-player.html", "game-player"], ["draw-player.html", "draw-player"]
   ]) {
@@ -271,7 +271,7 @@ test("public edition entrance preserves Personal access and cannot launch Educat
   assert.match(entry, /href="personal\.html">Explore Personal Mode/);
   assert.match(entry, /href="education\/index\.html">Explore Educational Mode/);
   assert.match(personal, /href="host\.html">Open Studio/);
-  assert.match(personal, /href="story\.html\?join=1">Join with a player code/);
+  assert.match(personal, /href="player\.html\?join=1">Join with a player code/);
   const personalHeader = personal.slice(personal.indexOf('<header class="topbar'), personal.indexOf("<main"));
   assert.match(personalHeader, /href="index\.html">Choose experience/);
   assert.match(personalHeader, /href="admin\.html">Admin Portal/);

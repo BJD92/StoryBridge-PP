@@ -836,7 +836,7 @@ test("challenge options retry after a failed rebuild", () => {
 });
 
 test("the player page keeps adventure ratings but has no website review or feedback forms", () => {
-  const html = fs.readFileSync(path.join(__dirname, "..", "story.html"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "player.html"), "utf8");
   assert.doesNotMatch(html, /id="player-(?:review|feedback)-form"/);
   const {player} = playerHarness();
   player.setStory({id: "adventure", audience: "children"});

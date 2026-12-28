@@ -1167,7 +1167,7 @@ test("playing as the Draw host resumes only their matching Draw connection or pr
       source.slice(source.indexOf("  async function playAsHost("),source.indexOf("  async function prepare(")),context);
     await context.playAsHost();assert.equal(values.get("storybridge.draw-host-player"),"drawing");
     const matches=saved&&saved.mode==="draw"&&saved.token===token;
-    assert.equal(context.destination,matches?"draw-player.html":"story.html?join=1");
+    assert.equal(context.destination,matches?"draw-player.html":"player.html?join=1");
     assert.equal(activated.length,matches?1:0);
     assert.equal(values.get("storybridge.host-join-code"),matches?undefined:"ABCDE-FGHJK");
     context.records=()=>[{host:false,token}];await assert.rejects(context.playAsHost(),/host player is not available/);
@@ -1314,7 +1314,7 @@ test("host-ended Draw sessions return every player to code entry without treatin
   for(const slot of [0,1,2])for(const phase of ["roll","finished"]) {
     const app=setup({slot,phase,message:"Drawing has ended or expired"});
     await app.context.refresh();
-    assert.equal(app.context.destination,"story.html?join=1");
+    assert.equal(app.context.destination,"player.html?join=1");
     assert.deepEqual(app.cleared,["a".repeat(64)]);
     assert.deepEqual(app.removed,["storybridge.draw-connection."+"a".repeat(64)]);
     assert.equal(app.context.connected,false);assert.equal(app.context.current,null);
@@ -1332,7 +1332,7 @@ test("host-ended Draw sessions return every player to code entry without treatin
     {message:"Drawing has ended or expired",storageFailure:true},
   ]) {
     const app=setup(options);await app.context.refresh();
-    assert.equal(app.context.destination,"story.html?join=1");
+    assert.equal(app.context.destination,"player.html?join=1");
     if(options.storageFailure)assert.ok(app.logs.some(([level,text])=>level==="error"&&/Could not clear/.test(text)));
   }
   for(const message of ["Offline","Drawing link already in use","Drawing connection released","Invalid drawing connection","Drawing is not ready"]) {
@@ -1368,7 +1368,7 @@ test("completion downloads are optional and repeatable, and exit releases only t
       assert.equal(context.destination,undefined);assert.equal(cleared.length,0);
       assert.match(context.$("draw-completion-message").textContent,/Could not confirm your exit.*Offline/);
     } else {
-      assert.equal(context.destination,"story.html?join=1");assert.deepEqual(cleared,[context.token]);
+      assert.equal(context.destination,"player.html?join=1");assert.deepEqual(cleared,[context.token]);
       assert.deepEqual(removed,["storybridge.draw-connection."+context.token]);
     }
     assert.equal(logs.length,failure?1:0);

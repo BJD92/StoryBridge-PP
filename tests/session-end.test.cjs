@@ -35,8 +35,8 @@ async function loadPlayer(result, savedToken = token, storageBlocked = false) {
   }
   const window = {
     location: {
-      search: "", hash: "", pathname: "/story.html",
-      href: "https://example.test/story.html",
+      search: "", hash: "", pathname: "/player.html",
+      href: "https://example.test/player.html",
       replace: url => { window.destination = url; }
     },
     localStorage: {
@@ -72,7 +72,7 @@ async function loadPlayer(result, savedToken = token, storageBlocked = false) {
 test("host-ended and player-completed adventures return players to codes", async () => {
   for (const data of [{ended_by_parent: true}, {completed_by_players: true}]) {
     const player = await loadPlayer({data, error: null});
-    assert.equal(player.window.destination, "https://example.test/story.html");
+    assert.equal(player.window.destination, "https://example.test/player.html");
     assert.equal(player.values.has("storybridge.connection." + token), false);
     assert.equal(player.values.has("storybridge.code-player"), false);
   }
@@ -81,7 +81,7 @@ test("host-ended and player-completed adventures return players to codes", async
 test("an end racing with a player request returns to codes without deleting another saved adventure", async () => {
   const otherToken = "c".repeat(64);
   const player = await loadPlayer({data: null, error: {message: "Adventure has ended"}}, otherToken);
-  assert.equal(player.window.destination, "https://example.test/story.html");
+  assert.equal(player.window.destination, "https://example.test/player.html");
   assert.equal(JSON.parse(player.values.get("storybridge.code-player")).token, otherToken);
   assert.equal(player.values.has("storybridge.connection." + token), false);
 });

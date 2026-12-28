@@ -147,7 +147,7 @@ test("manual sign-out asks before closing sessions from the chooser and Draw stu
     vm.runInNewContext(source.slice(start, end), context);
     handler(); if (pending) await pending;
     assert.equal(calls.length, 1, file);
-    assert.match(calls[0], /all active Story, Game and Draw sessions/);
+    assert.match(calls[0], /all active Story, Game, Draw and Chess sessions/);
     assert.match(calls[0], /Story adventures cannot be saved/);
     assert.match(calls[0], /Save and Close.*Existing saved games and drawings are kept/);
     confirmed = true;

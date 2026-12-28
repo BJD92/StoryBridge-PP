@@ -86,7 +86,7 @@ test("generates valid multi-page PDFs in both styles and refuses unsupported gly
 });
 
 test("both pages load the local PDF tools and offer a download before finishing", () => {
-  for (const page of ["host.html", "story.html"]) {
+  for (const page of ["host.html", "player.html"]) {
     const html = fs.readFileSync(path.join(root, page), "utf8");
     assert.match(html, /js\/vendor\/pdf-lib\/pdf-lib\.min\.js/);
     assert.match(html, /js\/vendor\/pdf-lib\/fontkit\.umd\.js/);

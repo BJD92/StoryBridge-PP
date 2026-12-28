@@ -1,5 +1,140 @@
 # StoryBridge Studio
 
+## Chess Mode (local release candidate)
+
+Chess is a separate host/player mode. It supports 2, 4, 6, 8 or 10 players,
+randomly split into equal White/Black teams with a fixed random order per team.
+Standard chess sides alternate; each team's players rotate in that team's order.
+The host can spectate or play as player 1, counted in the total. Only the active
+player can move, offer/accept a draw or resign for their team. No clock, undo or
+chat is included. The Studio and connected player page reuse Game mode's layouts,
+theme, controls and invitation styling. All players enter their code on
+`player.html`; `story.html` preserves old URLs by redirecting with their query
+and fragment intact. The parent Studio remains authenticated and separate.
+In older deployment sections below, publish `player.html` wherever `story.html`
+is listed, and also retain the compatibility `story.html` redirect. Publish the
+updated shared scripts together and reload already-open pages.
+
+The locally hosted Three.js 0.169.0 renderer provides real modeled pieces,
+a raised board, lighting and themed scenery. Every screen smoothly turns toward
+the active team's side. Pin view holds a chosen side; Flip board also pins it.
+Reduced motion turns instantly. Turn off 3D board for the accessible 2D square
+controls; entering them with keyboard focus switches to 2D automatically.
+Missing WebGL2, renderer loading failures and lost graphics contexts explicitly
+fall back to 2D. Animations pause in hidden tabs.
+
+The licensed, self-hosted chess.js 1.4.0 engine is shared by browser hints and
+the authoritative Edge Function. Every move is validated server-side and committed
+with a revision comparison. Full move history preserves castling, en passant,
+promotion and repetition. Threefold repetition/fifty moves require a claim;
+fivefold repetition/seventy-five moves, stalemate, insufficient material and
+checkmate finish automatically. Draw offers are answered on the opposing team's
+turn; an opposing move rejects the offer.
+
+Optional AI artwork uses the saved theme only, not player names. Each attempt
+requests two images (a six-column/two-row piece sheet and a decorative arena),
+with theme and image moderation. There are at most three attempts per game.
+The host reviews the complete artwork before approving; unapproved artwork is
+not returned to players. Image dimensions are checked before browser approval.
+AI can still produce incorrect piece order, cropping or confusing designs:
+do not approve them. Approved artwork decorates the modeled 3D pieces and
+scenery; 2D uses the cropped sprites with type/colour badges. These are not
+AI-generated 3D meshes. Players can revert to classic pieces.
+Actual AI artwork quality and physical iPad testing remain
+outstanding; mocked safety checks do not establish suitability for children.
+
+### Deployment order
+
+These are **local changes only**. Do not publish the Chess entry points until the
+backend, cleanup, privacy review and release checks below are complete.
+
+1. Use the existing Personal Supabase project with Auth, `moderation.sql`,
+   pgcrypto in `extensions`, the existing Story/Game/Draw schemas, and the
+   host-sign-out/preservation upgrades already installed. Back up before applying
+   changes. Test first in an isolated project with fictional players.
+2. Verify that the installed shared dispatcher already joins Story, Game and
+   Draw correctly. Apply `supabase/chess-mode.sql`, then
+   `supabase/chess-shared-join.sql`, then `supabase/chess-sign-out.sql`.
+   The shared-join upgrade preserves the installed dispatcher as a private
+   delegate, adds Chess collision detection and atomic consumption, and uses
+   the existing 60-attempt/minute budget. The separate Chess redemption RPC is
+   no longer exposed to players. Reapplying this upgrade is safe; do not apply
+   an older shared-join migration over it afterward.
+   The latter wraps existing host cleanup without replacing other modes' logic.
+   With pg_cron enabled, apply `supabase/chess-retention.sql` and verify that
+   `storybridge-chess-retention` is scheduled. It deletes expired/ended records
+   every ten minutes; enforce monitoring and do not rely on expiry to delete
+   stored records without this job.
+3. Deploy only the new function using
+   `supabase functions deploy chess-ai --project-ref <intended-project-ref> --no-verify-jwt`
+   from the project root. Keep `js/chess-rules.mjs` and `js/vendor/chess/chess.mjs`
+   in place: the function imports these shared sources and the CLI bundles them.
+   Never overwrite the existing functions as part of this release.
+4. Configure server-side `OPENAI_API_KEY` and optionally `CHESS_IMAGE_MODEL`.
+   The image-model default is `gpt-image-1`; it must support 1536x1024 JPEG output.
+   Supabase supplies `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and
+   `SUPABASE_ANON_KEY`. Never put service or AI keys in browser files.
+   Without an AI key, classic Chess works and artwork reports an explicit error.
+5. Upload these site files, preserving directories:
+   `chess-host.html`, `chess-player.html`, `chess-mode.css`,
+   `js/chess-mode.mjs`, `js/chess-scene.mjs`, `js/chess-rules.mjs`, the complete
+   `js/vendor/chess/` and `js/vendor/three/` directories (including licenses),
+   `js/common.js`, `js/config.js`, `host.html`, `game-host.html`,
+   `game-player.html`, `draw-host.html`, `draw-player.html`, `personal.html`,
+   `index.html`, `player.html`, `story.html`, `js/story.js`, `js/game-host.js`,
+   `js/game-player.js`, `js/draw-host.js`, `js/draw-player.js`, `js/landing.js`,
+   `js/invitation-share.js`, `js/reference-page.js`, `js/small-screen.js`,
+   `how-to-play.html`, `language-device-help.html`, `game-player-help.html`,
+   `draw-player-help.html`, `js/guide-mode.js`, `guide.css` and `terms.html`.
+   Keep Game mode's existing `game-host.css`, `game-player.css`, device-guard
+   files, and all other existing player dependencies alongside them.
+   Retain the site's existing styles, fonts, scripts and assets.
+   Serve `.mjs` as JavaScript (`text/javascript`). `chessMode: true` in config
+   enables Chess-aware sign-out, so the sign-out migration must precede these
+   files. Publish `README.md` only if it is part of your documentation release.
+6. Before public use, verify sign-in, playing/spectating hosts, two-device code
+   joining through the common screen, all five player counts, 3D picking,
+   rotation, pinning, reduced motion, 2D keyboard play, WebGL failure,
+   reconnect and expired connections,
+   game completion and host sign-out. With explicit paid-test approval, generate
+   and inspect an original theme, all twelve sprites and the arena on laptop and
+   a real iPad. Confirm that rejected/unapproved artwork never reaches players.
+   Review the new Chess privacy notice and obtain appropriate legal/safeguarding
+   advice before use with children.
+
+Chess uses the same `player.html` code screen and shared encrypted-code
+dispatcher as Story/Game/Draw, then opens the separate `chess-player.html` board.
+Direct board visits without an active Chess credential return to the common
+code screen. Continue last adventure supports all four modes.
+Tokens are generated and retained in the host's creating browser; switching browsers or
+clearing storage loses invitation recovery. A pending creation retains tokens
+so an uncertain server response can be recovered against the server's hashes.
+Player connections are tab-scoped and exclusive for two minutes. An offline
+active player must reconnect; teammates cannot skip their turn.
+
+Games expire 24 hours after creation. Ending or signing out clears the position
+and artwork and invalidates codes. Finished positions remain readable until host
+ending/sign-out or expiry. There is no Save and Close. Recent Chess actions protect
+against host idle sign-out for fifteen minutes; no playing clock is imposed.
+Provider logs and backups can persist separately.
+
+For rollback, restore the prior site/config files (including `chessMode`), remove
+Chess entry links and disable the new function. Keep the Chess cleanup job until
+remaining Chess records have expired; do not drop shared schemas or functions.
+
+Run `node --test tests\chess-mode.test.cjs tests\shared-join.test.cjs tests\mode-selection.test.cjs`
+with `PGLITE_DIR` pointing to the existing local PGlite package.
+`deno check supabase\functions\chess-ai\index.ts` checks the Edge entry point.
+The affected-mode regression suite passed 330 tests, including the real shared
+SQL dispatcher, collisions against each existing mode, one-use consumption,
+expiry and rate limits. Deno checking passed. Local browser checks used a
+disposable database, mock host identity and fictional players. They verified
+the shared code screen opening the Chess board and actual 3D rendering.
+The earlier 2D release walkthrough verified host/remote moves and team handoff.
+The new browser tabs paused rendering while hidden, and native UI testing was
+interrupted by user activity; complete live 3D move/rotation and physical iPad
+checks remain release prerequisites. This is not production verification.
+
 ## Story keepsakes
 
 During an active Story adventure, the Story Master and players can independently

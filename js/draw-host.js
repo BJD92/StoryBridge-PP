@@ -450,7 +450,7 @@
     }
     if (!codes[0]) await createCode(0);
     window.sessionStorage.setItem("storybridge.host-join-code", codes[0]);
-    navigate("story.html?join=1");
+    navigate("player.html?join=1");
   }
   async function prepare(resume) {
     if (!current || current.state.phase !== "setup") return;

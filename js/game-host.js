@@ -1026,7 +1026,7 @@
         window.sessionStorage.setItem("storybridge.host-join-code", hostPlayerCode);
       }
       else window.sessionStorage.removeItem("storybridge.host-join-code");
-      window.location.assign("story.html?join=1");
+      window.location.assign("player.html?join=1");
     } catch (error) { showError(error); }
   });
   $("host-map-retry").addEventListener("click", function () {

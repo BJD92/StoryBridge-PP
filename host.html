@@ -12,12 +12,12 @@
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=mystery-release1"></script>
-  <script src="js/common.js?v=save-reminder1" defer></script>
+  <script src="js/config.js?v=chess1"></script>
+  <script src="js/common.js?v=chess2" defer></script>
   <script src="js/site-reviews.js?v=5" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=game-review1" defer></script>
-  <script src="js/invitation-share.js?v=1" defer></script>
+  <script src="js/invitation-share.js?v=2" defer></script>
   <script src="js/quick-start.js?v=1" defer></script>
   <script src="js/vendor/pdf-lib/pdf-lib.min.js?v=1.17.1" defer></script>
   <script src="js/vendor/pdf-lib/fontkit.umd.js?v=1.1.1" defer></script>
@@ -107,7 +107,7 @@
       <p class="eyebrow">Host Studio</p>
       <h1 id="mode-title">Choose your adventure</h1>
       <p class="lead">Pick the way your group would like to play.</p>
-      <p class="tiny-note">Signing out ends active sessions in every mode. Story cannot be saved; use Save and Close for eligible Game or Draw sessions first. Saves expire eight days after saving. Automatic sign-out can also end inactive sessions.</p>
+      <p class="tiny-note">Signing out ends active sessions in every mode, including Chess. Story and Chess cannot be saved; use Save and Close for eligible Game or Draw sessions first. Saves expire eight days after saving. Automatic sign-out can also end inactive sessions.</p>
       <p class="form-message" id="mode-message" role="status" aria-live="polite"></p>
       <button class="button button-primary button-wide auth-switch" id="choose-story-mode" type="button" aria-describedby="story-mode-description">Story Master</button>
       <p class="mode-description" id="story-mode-description">Create an interactive story together.</p>
@@ -115,6 +115,8 @@
       <p class="mode-description" id="game-mode-description">Play a themed board game together.</p>
       <a class="button button-outline button-wide auth-switch" aria-describedby="draw-mode-description" href="draw-host.html">Draw Master</a>
       <p class="mode-description" id="draw-mode-description">Colour a shared picture together.</p>
+      <a class="button button-outline button-wide auth-switch" aria-describedby="chess-mode-description" href="chess-host.html">Chess Master</a>
+      <p class="mode-description" id="chess-mode-description">Play themed chess in two equal, rotating teams.</p>
     </section>
 
     <section id="studio" class="hidden">
@@ -538,6 +540,6 @@
     </section>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="js/small-screen.js?v=1" defer></script>
+  <script src="js/small-screen.js?v=2" defer></script>
 </body>
 </html>

@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171433">
   <title>How to Play - StoryBridge</title>
-  <script src="js/guide-mode.js?v=all-modes1"></script>
+  <script src="js/guide-mode.js?v=chess1"></script>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
   <link rel="stylesheet" href="styles.css?v=noto-sans1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
-  <link rel="stylesheet" href="guide.css?v=soft-weights1">
+  <link rel="stylesheet" href="guide.css?v=chess1">
   <script src="js/service-status.js?v=5" defer></script>
-  <script src="js/reference-page.js?v=edition-entry1" defer></script>
+  <script src="js/reference-page.js?v=2" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -48,7 +48,8 @@
       <h1 class="guide-mode-intro" data-guide-section="story">How to play Story Master</h1>
       <h1 class="guide-mode-intro" data-guide-section="game">How to play Game Master</h1>
       <h1 class="guide-mode-intro" data-guide-section="draw">How to play Draw Master</h1>
-      <p data-guide-section="combined">Choose Story Master to create an interactive story, Game Master to explore a themed board, or Draw Master to colour one shared picture together.</p>
+      <h1 class="guide-mode-intro" data-guide-section="chess">How to play Chess Master</h1>
+      <p data-guide-section="combined">Choose Story Master for an interactive story, Game Master for a themed board game, Draw Master for a shared picture, or Chess Master for rotating team chess.</p>
       <p class="guide-mode-intro" data-guide-section="story">One Story Master sets the scene. Players step into the story, make choices and discover what happens next—together.</p>
       <p class="guide-mode-intro" data-guide-section="game">One Game Master prepares a themed board. Players roll, face challenges and race to the finish.</p>
       <p class="guide-mode-intro" data-guide-section="draw">One Draw Master prepares a picture. Players take turns rolling colours and filling every numbered area together.</p>
@@ -61,6 +62,7 @@
       <strong>Jump to</strong>
       <a href="#get-started">Getting started</a>
       <a href="#story-mode" data-guide-section="story">Story Master</a>
+      <a href="#chess-mode" data-guide-section="chess">Chess Master</a>
       <a href="#game-mode" data-guide-section="game">Game Master</a>
       <a href="#draw-mode" data-guide-section="draw">Draw Master</a>
       <a href="#create" data-guide-section="story">Create an adventure</a>
@@ -240,6 +242,18 @@
       </div>
     </section>
     <div class="guide-end"><a class="button button-outline reference-return" href="index.html">← Back to main screen</a> <a class="button button-primary reference-studio-link" href="host.html">Open Studio →</a></div>
+    <section class="guide-step guide-wide panel" id="chess-mode" data-guide-section="chess">
+      <div class="guide-copy">
+        <h2>Play chess in rotating teams</h2>
+        <p>Sign in through mode selection and choose <strong>Chess Master</strong>. Choose 2, 4, 6, 8 or 10 players, fictional nicknames and a preset or original theme. The host can play as player 1 or spectate; a playing host counts within the total. Teams and their turn orders are randomly assigned once at creation and cannot be changed.</p>
+        <p>Create each player's private code with <strong>New code</strong>, then use <strong>Copy code</strong> and send it privately with the <a href="player.html?join=1">player page</a> link. All modes use the same code screen and <strong>Join the adventure</strong> button. Each Chess code works once and expires after two hours. Everyone except a playing host must be connected before the host selects <strong>Start game</strong>. Keep the creating browser's storage to retain invitation credentials. Reopening Chess Studio finds your active game; a playing host uses the live player view.</p>
+        <p>White and Black alternate standard chess turns. Each team cycles through its own fixed player order; only the active player can move. Tap a modeled 3D piece, then its destination. All screens turn to the active team's side. Select <strong>Pin view</strong> to stop automatic rotation; <strong>Flip board</strong> also pins your chosen side. Reduced-motion settings turn without animation. Switch off <strong>3D board</strong> for the accessible 2D board; it is also used if 3D graphics fail or when keyboard focus enters the square controls. Legal-move highlights are optional. Pawn promotion offers queen, rook, bishop or knight. K, Q, R, B, N and P badges identify 2D pieces.</p>
+        <p>Optional AI artwork requests a piece sheet and arena from OpenAI: two paid images per attempt, up to three attempts per game. Approved images decorate modeled 3D pieces and scenery, or appear as 2D pieces; they are not AI-generated 3D models. Only the theme is sent, not player names. The host must check all pieces, their order and cropping, and the arena before approving. AI and safety screening can make mistakes; do not approve unsuitable, unrecognisable or copied artwork. Everyone can use classic pieces instead.</p>
+        <p>Checkmate ends the game. Stalemate, insufficient material, fivefold repetition and seventy-five moves without a pawn move or capture produce automatic draws. Threefold repetition or fifty moves can be claimed by the active player. A team may offer a draw before moving; the opposing active player can accept after that move, decline, or make a move to reject it. Ask teammates before accepting a draw or resigning for the team.</p>
+        <p>No clocks, undo or chat are included. Use your usual call for remote team discussions. If a player disconnects, their turn waits for them; reconnect in the same tab, or wait two minutes for the old connection to expire before using a new code on another device. Connection failures disable moves until refresh succeeds.</p>
+        <p>Games expire 24 hours after creation and cannot be saved and closed. <strong>End game</strong> deletes the board and artwork immediately. Host sign-out ends Chess along with other unsaved modes; active Chess moves protect against idle sign-out for fifteen minutes. Expired records are deleted by scheduled cleanup, which can be delayed by an outage. Provider logs and backups can remain separately.</p>
+      </div>
+    </section>
   </main>
 </body>
 </html>

@@ -11,7 +11,7 @@
     var destination = toolbar.querySelector(".game-player-actions") || toolbar;
     var secondary = Array.from(toolbar.querySelectorAll(
       'a[href^="language-device-help.html"], a[href^="../language-device-help.html"], .service-status, #sign-out, #draw-sign-out, ' +
-      '#reset-fields, #game-reset-fields, #draw-download, #game-return-host, a[href="story.html?join=1"]'
+      '#reset-fields, #game-reset-fields, #draw-download, #game-return-host, a[href="player.html?join=1"]'
     ));
     if (secondary.length) {
       var menu = document.createElement("details");

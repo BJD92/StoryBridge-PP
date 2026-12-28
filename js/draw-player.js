@@ -77,7 +77,7 @@
         console.info("Finished drawing connection was already closed");
       }
       window.StoryBridge.clearCodePlayer(token); window.localStorage.removeItem("storybridge.draw-connection." + token);
-      window.location.assign("story.html?join=1");
+      window.location.assign("player.html?join=1");
     } catch (error) {
       console.error("Could not leave drawing", error); status(error.message);
       $("draw-completion-message").textContent = "Could not confirm your exit. Try again. " + error.message;
@@ -189,7 +189,7 @@
       console.error("Could not clear the closed drawing connection", cleanupError);
     }
     token = ""; current = null;
-    window.location.assign("story.html?join=1");
+    window.location.assign("player.html?join=1");
     return true;
   }
   async function refresh() {
@@ -261,7 +261,7 @@
     client.auth.onAuthStateChange(handleStudioAuth);
     if (window.StoryBridge.rejectPrivatePlayerLink()) { status("Join with a private code, not a token link."); return; }
     var player = window.StoryBridge.readCodePlayer(true);
-    if (!player || player.mode !== "draw") { window.location.assign("story.html?join=1"); return; }
+    if (!player || player.mode !== "draw") { window.location.assign("player.html?join=1"); return; }
     token = player.token;
     connection = window.localStorage.getItem("storybridge.draw-connection." + token);
     if (!connection) {

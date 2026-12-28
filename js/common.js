@@ -467,14 +467,14 @@
     var value = storage.getItem("storybridge.code-player");
     if (!value) return null;
     var player = JSON.parse(value);
-    if (!player || !["story", "game", "draw"].includes(player.mode) || !/^[a-f0-9]{64}$/i.test(player.token)) {
+    if (!player || !["story", "game", "draw", "chess"].includes(player.mode) || !/^[a-f0-9]{64}$/i.test(player.token)) {
       throw new Error("The saved player session is invalid. Ask your host for a new code.");
     }
     return player;
   }
 
   function activateCodePlayer(player) {
-    if (!player || !["story", "game", "draw"].includes(player.mode) || !/^[a-f0-9]{64}$/i.test(player.token)) {
+    if (!player || !["story", "game", "draw", "chess"].includes(player.mode) || !/^[a-f0-9]{64}$/i.test(player.token)) {
       throw new Error("The player session is invalid.");
     }
     var value = JSON.stringify({ mode: player.mode, token: player.token });
@@ -615,7 +615,7 @@
   }
 
   function confirmHostSignOut() {
-    return window.confirm("Signing out ends all active Story, Game and Draw sessions. " +
+    return window.confirm("Signing out ends all active Story, Game, Draw and Chess sessions. " +
       "Story adventures cannot be saved. To keep an eligible Game or Draw session, cancel and use Save and Close in that studio. " +
       "Existing saved games and drawings are kept. Sign out?");
   }
@@ -644,13 +644,18 @@
       }
       if (activeDraw.data || !idleCheck()) return false;
     }
-    var cleanup = await client.rpc(idleCheck ? "host_end_inactive_sessions" : "host_end_active_sessions");
+    var chessEnabled = window.STORYBRIDGE_CONFIG && window.STORYBRIDGE_CONFIG.chessMode === true;
+    var cleanup = chessEnabled ? await client.rpc("chess_host_end_sessions", { p_idle: Boolean(idleCheck) }) :
+      await client.rpc(idleCheck ? "host_end_inactive_sessions" : "host_end_active_sessions");
     if (cleanup.error) throw new Error("Couldn't close all active sessions. Sign-out has not completed. " +
       friendlyError(cleanup.error.message));
     if (idleCheck && cleanup.data === false) return false;
     if (!cleanup.data || !["story", "game", "draw"].every(function (mode) {
       return Number.isSafeInteger(cleanup.data[mode]) && cleanup.data[mode] >= 0;
     })) throw new Error("The server did not confirm session cleanup. Sign-out has not completed; try again.");
+    if (chessEnabled && (!Number.isSafeInteger(cleanup.data.chess) || cleanup.data.chess < 0)) {
+      throw new Error("The server did not confirm Chess cleanup. Sign-out has not completed; try again.");
+    }
     var result = await client.auth.signOut();
     if (result.error) throw new Error("Your unsaved sessions have closed, but sign-out failed. " +
       friendlyError(result.error.message));

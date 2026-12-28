@@ -12,7 +12,7 @@
     "educational-home": { href: "education/index.html", label: "Back to Educational Mode" },
     studio: { href: "host.html", label: "← Back to Story Master Studio" },
     "game-studio": { href: "game-host.html", label: "← Back to Game Master Studio" },
-    player: { href: "story.html", label: "← Back to player page" },
+    player: { href: "player.html", label: "← Back to player page" },
     "game-player": { href: "game-player.html", label: "← Back to the game" },
     "draw-studio": { href: "draw-host.html", label: "Back to Draw Master Studio" },
     "draw-player": { href: "draw-player.html", label: "Back to drawing" }

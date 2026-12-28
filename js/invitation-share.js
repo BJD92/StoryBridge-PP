@@ -28,7 +28,7 @@
         return;
       }
       var text = [
-        "Join our StoryBridge session: " + new URL("story.html?join=1", window.location.href).href,
+        "Join our StoryBridge session: " + new URL("player.html?join=1", window.location.href).href,
         "",
         "Player codes:",
         entries.map(function (entry) { return entry.name + ": " + entry.code; }).join("\n"),

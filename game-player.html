@@ -14,13 +14,13 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chat-preview2"></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
-  <script src="js/common.js?v=master-names1" defer></script>
+  <script src="js/common.js?v=chess2" defer></script>
   <script src="js/game-board.js?v=grouped-players1" defer></script>
   <script src="js/game-effects.js?v=game-encouragement1" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=game-review1" defer></script>
   <script src="js/player-tips.js?v=1" defer></script>
-  <script src="js/game-player.js?v=player-tips1" defer></script>
+  <script src="js/game-player.js?v=chess2" defer></script>
 </head>
 <body class="dark-theme game-player-page">
   <header class="topbar">
@@ -33,7 +33,7 @@
           <button class="button button-outline" id="game-narration" type="button" aria-label="Narration" title="Turn narration on" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 11a8 8 0 0 1-8 8H8l-5 3v-6a8 8 0 1 1 18-5Z"/><path d="M8 9v4m4-6v8m4-6v4"/></svg></button>
         </div>
         <a class="button button-outline game-help-button" href="how-to-play.html?from=game-player&amp;v=next-step1" data-reference-title="How to Play">How to play</a>
-        <a class="button button-outline" href="story.html?join=1">Join another adventure</a>
+        <a class="button button-outline" href="player.html?join=1">Join another adventure</a>
       </div>
     </div>
   </header>
@@ -67,7 +67,7 @@
       </div>
       <p id="game-effects-message" role="status" aria-live="polite"></p>
       <button class="button button-outline hidden" id="game-retry" type="button">Retry connection</button>
-      <a class="button button-outline hidden" id="game-join" href="story.html?join=1">Enter a player code</a>
+      <a class="button button-outline hidden" id="game-join" href="player.html?join=1">Enter a player code</a>
       <div id="game-content" class="hidden">
         <div class="player-tips" id="player-tips" data-mode="game" hidden>
           <details id="player-tips-details"><summary>Game tips</summary><div class="player-tips-panel">
@@ -166,6 +166,6 @@
       <p id="game-dice-text" class="dice-overlay-text">Rolling the dice…</p>
     </div>
   </div>
-  <script src="js/small-screen.js?v=1" defer></script>
+  <script src="js/small-screen.js?v=2" defer></script>
 </body>
 </html>

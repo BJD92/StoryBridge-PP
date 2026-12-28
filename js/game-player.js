@@ -591,7 +591,7 @@
     try {
       window.StoryBridge.clearCodePlayer(token);
       window.localStorage.removeItem("storybridge.game-connection." + token);
-      window.location.href = "story.html?join=1";
+      window.location.href = "player.html?join=1";
     } catch (error) {
       console.error("Could not clear finished player connection", error);
       $("game-over-text").textContent = "Couldn't clear your finished connection. Allow browser storage and retry.";

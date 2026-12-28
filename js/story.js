@@ -257,7 +257,7 @@
     try {
       window.StoryBridge.clearCodePlayer(token);
       window.localStorage.removeItem("storybridge.connection." + token);
-      window.location.replace(new URL("story.html", window.location.href).href);
+      window.location.replace(new URL("player.html", window.location.href).href);
     } catch (error) {
       finishError = "Couldn't return to the code page. Check browser storage and try again.";
       finishReturnPending = true;
@@ -1852,10 +1852,11 @@
       }
       if (result.data.status !== "ok") throw new Error("Invalid join response");
       var joinedMode = legacyJoin ? "story" : result.data.mode;
-      if (joinedMode !== "story" && joinedMode !== "game" && joinedMode !== "draw") throw new Error("Invalid join mode");
+      if (joinedMode !== "story" && joinedMode !== "game" && joinedMode !== "draw" && joinedMode !== "chess") throw new Error("Invalid join mode");
       var joinedToken = await window.StoryBridge.decryptJoinToken(code, result.data.encrypted_token, result.data.token_iv);
       window.StoryBridge.activateCodePlayer({ token: joinedToken, mode: joinedMode });
-      var joinedPage = joinedMode === "game" ? "game-player.html" : joinedMode === "draw" ? "draw-player.html" : "story.html";
+      var joinedPage = joinedMode === "game" ? "game-player.html" : joinedMode === "draw" ? "draw-player.html" :
+        joinedMode === "chess" ? "chess-player.html" : "player.html";
       window.location.assign(new URL(joinedPage, window.location.href).href);
     } catch (error) {
       $("join-message").textContent = "Couldn't finish joining. Check your connection and browser storage; the code may have been used, so ask your host for a new one if needed.";
@@ -1868,7 +1869,8 @@
       var saved = window.StoryBridge.readCodePlayer(false);
       if (!saved) throw new Error("No saved adventure");
       window.StoryBridge.activateCodePlayer(saved);
-      var savedPage = saved.mode === "game" ? "game-player.html" : saved.mode === "draw" ? "draw-player.html" : "story.html";
+      var savedPage = saved.mode === "game" ? "game-player.html" : saved.mode === "draw" ? "draw-player.html" :
+        saved.mode === "chess" ? "chess-player.html" : "player.html";
       window.location.assign(new URL(savedPage, window.location.href).href);
     } catch (error) {
       $("join-message").textContent = "Couldn't open the saved adventure. Ask your host for a new code.";
@@ -1909,6 +1911,12 @@
       window.sessionStorage.removeItem("storybridge.code-player");
     }
     var activePlayer = window.StoryBridge.readCodePlayer(true);
+    if (!rejectedLink && activePlayer && activePlayer.mode !== "story") {
+      var activePage = activePlayer.mode === "game" ? "game-player.html" :
+        activePlayer.mode === "draw" ? "draw-player.html" : "chess-player.html";
+      window.location.assign(new URL(activePage, window.location.href).href);
+      return;
+    }
     token = !rejectedLink && activePlayer && activePlayer.mode === "story" ? activePlayer.token : "";
     if (!token || !/^[a-f0-9]{64}$/i.test(token)) {
       showMessage("Ready for an adventure?", rejectedLink ?

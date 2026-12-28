@@ -1,4 +1,4 @@
-import { activeSlot, engineFor } from "./chess-rules.mjs";
+import { activeSlot, engineFor, nextTeamSlot } from "./chess-rules.mjs?v=2";
 
 const $ = id => document.getElementById(id);
 const studio = document.body.dataset.chessRole === "host";
@@ -7,10 +7,19 @@ const host = studio || hostPlayer;
 const common = window.StoryBridge;
 let client;
 let current = null, userId = "", credentials = null, busy = false, syncing = false;
-let selected = "", flipped = false, artUrl = "", backgroundUrl = "", artKey = "", artLoading = false, autoTheme = "";
+let selected = "", inspected = "", flipped = false, artUrl = "", backgroundUrl = "", artKey = "", artLoading = false;
 let disconnected = false;
 let scene = null, sceneFailed = false, sceneLoading = false;
+let invitationCreators = [], codeBusy = false;
 const pieceNames = {k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn"};
+const pieceHelp = {
+  k: "The king moves one square in any direction, but cannot move into check. Castling is a special king and rook move.",
+  q: "The queen moves any number of clear squares horizontally, vertically or diagonally.",
+  r: "The rook moves any number of clear squares horizontally or vertically. It can also help the king castle.",
+  b: "The bishop moves any number of clear squares diagonally.",
+  n: "The knight moves in an L shape: two squares in one direction and one sideways. It can jump over pieces.",
+  p: "Pawns move forward one square, or two from their starting square if clear. They capture diagonally and can promote on the far rank."
+};
 const symbols = {w: {k: "\u2654", q: "\u2655", r: "\u2656", b: "\u2657", n: "\u2658", p: "\u2659"},
   b: {k: "\u265a", q: "\u265b", r: "\u265c", b: "\u265d", n: "\u265e", p: "\u265f"}};
 
@@ -63,6 +72,8 @@ async function refresh() {
         $("chess-setup").open = true;
         $("chess-create-button").disabled = false;
         document.querySelector("main").classList.remove("has-game");
+        $("chess-invitations").dataset.game = "";
+        invitationCreators = [];
       } else {
         placePlayerStatus(false);
         message("No active Chess game. Return to Chess Studio to create one.");
@@ -73,23 +84,34 @@ async function refresh() {
       return;
     }
     const next = validateSnapshot(data);
+    const invitationsChanged = studio && (!current || current.id !== next.id ||
+      current.invitationVersion !== next.invitationVersion);
     if (!current || current.id !== next.id) {
+      selected = ""; inspected = "";
       flipped = next.state.fen?.split(" ")[1] === "b";
       if (artUrl) URL.revokeObjectURL(artUrl);
       if (backgroundUrl) URL.revokeObjectURL(backgroundUrl);
-      artUrl = ""; backgroundUrl = ""; artKey = ""; autoTheme = "";
-      $("chess-themed").checked = false;
+      artUrl = ""; backgroundUrl = ""; artKey = "";
+      $("chess-themed").checked = true;
       if (studio) {
         $("chess-art-preview").removeAttribute("src"); $("chess-art-preview").classList.add("hidden");
         $("chess-background-preview").removeAttribute("src"); $("chess-background-preview").classList.add("hidden");
         $("chess-host-controls").classList.remove("hidden");
       }
     }
-    if (current && (next.id !== current.id || next.revision !== current.revision)) selected = "";
+    if (current && (next.id !== current.id || next.revision !== current.revision)) { selected = ""; inspected = ""; }
     if (!studio && (!current || disconnected)) message("");
     current = next;
-    if (studio && !current.ended && !localStorage.getItem("storybridge.chess.host." + current.id)) {
-      const pendingKey = "storybridge.chess.pending." + userId, saved = localStorage.getItem(pendingKey);
+    if (studio && !current.ended) {
+      if (invitationsChanged) {
+        $("chess-invitations").dataset.game = "";
+        invitationCreators = [];
+      }
+      const resumeKey = "storybridge.chess.resume." + current.id;
+      const hostKey = "storybridge.chess.host." + current.id;
+      const pendingKey = localStorage.getItem(resumeKey) ? resumeKey :
+        !localStorage.getItem(hostKey) ? "storybridge.chess.pending." + userId : null;
+      const saved = pendingKey && localStorage.getItem(pendingKey);
       if (saved) {
         const players = JSON.parse(saved);
         if (!Array.isArray(players) || players.some(player => !/^[a-f0-9]{64}$/.test(player.token))) {
@@ -98,8 +120,18 @@ async function refresh() {
         const matches = await rpc("chess_restore_invitations", {p_id: current.id,
           p_hashes: await Promise.all(players.map(player => common.hashToken(player.token)))});
         if (matches) {
-          localStorage.setItem("storybridge.chess.host." + current.id, saved);
+          localStorage.setItem(hostKey, saved);
           localStorage.removeItem(pendingKey);
+          $("chess-invitations").dataset.game = "";
+        } else if (pendingKey === resumeKey) throw new Error("Chess reactivation details changed in another browser. Reopen the game in the browser that reactivated it.");
+      }
+      if (invitationsChanged && localStorage.getItem(hostKey)) {
+        const players = savedPlayers();
+        const matches = await rpc("chess_restore_invitations", {p_id: current.id,
+          p_hashes: await Promise.all(players.map(player => common.hashToken(player.token)))});
+        if (!matches) {
+          localStorage.removeItem(hostKey);
+          message("Player codes changed. Use the browser that reactivated this Chess game.");
         }
       }
     }
@@ -154,9 +186,63 @@ function renderTeams(state, active) {
       }
     }
     section.append(title, list);
+    if (state.phase === "playing") {
+      const next = document.createElement("p");
+      next.className = "tiny-note";
+      next.textContent = "Next for " + colorName + ": " + state.names[nextTeamSlot(state, color)];
+      section.appendChild(next);
+    }
     return section;
   });
   $("chess-teams").replaceChildren(...teams);
+}
+const pieceShapes = {
+  k: "M29 5h6v7h6v5h-6v7c6 2 9 7 8 12l-3 10H24l-3-10c-1-5 2-10 8-12v-7h-6v-5h6z",
+  q: "M13 16l9 9 5-6 5-11 5 11 5 6 9-9-5 24-4 6H22l-4-6z",
+  r: "M15 10h8v6h5v-6h8v6h5v-6h8v15l-5 5v16H20V30l-5-5z",
+  b: "M32 6c-3 4-9 10-9 17 0 4 2 7 5 9l-7 14h22l-7-14c3-2 5-5 5-9 0-7-6-13-9-17z",
+  n: "M17 46c1-8 3-14 8-18l-7-4 5-8 8-7 12 4 5 9-3 8-7-4 1 11 5 9z",
+  p: "M32 11a9 9 0 0 1 5 16c2 5 5 10 8 19H19c3-9 6-14 8-19a9 9 0 0 1 5-16z"
+};
+function pieceVisual(piece, themed) {
+  let visual;
+  if (themed) {
+    visual = document.createElement("span");
+    visual.className = "chess-sprite";
+    visual.style.backgroundImage = `url("${artUrl}")`;
+    visual.style.backgroundPosition = ("kqrbnp".indexOf(piece.type) * 20) + "% " + (piece.color === "w" ? "0%" : "100%");
+  } else {
+    const namespace = "http://www.w3.org/2000/svg";
+    visual = document.createElementNS(namespace, "svg");
+    visual.setAttribute("class", "chess-piece-icon " + (piece.color === "w" ? "white" : "black"));
+    visual.setAttribute("viewBox", "0 0 64 64");
+    for (const shape of [pieceShapes[piece.type], "M18 45h28l3 5v4H15v-4z", "M13 54h38v5H13z"]) {
+      const path = document.createElementNS(namespace, "path");
+      path.setAttribute("d", shape); visual.appendChild(path);
+    }
+    if (piece.type === "n" || piece.type === "b") {
+      const detail = document.createElementNS(namespace, "path");
+      detail.setAttribute("class", "chess-piece-detail");
+      detail.setAttribute("d", piece.type === "n" ? "M30 19h1" : "M29 17l7 7");
+      visual.appendChild(detail);
+    }
+  }
+  visual.setAttribute("aria-hidden", "true");
+  return visual;
+}
+function renderCaptured(engine, themed) {
+  const captured = {w: [], b: []};
+  engine.history({verbose: true}).forEach(move => {
+    if (!move.captured) return;
+    const color = move.color === "w" ? "b" : "w", piece = {color, type: move.captured};
+    const item = document.createElement("li");
+    item.setAttribute("aria-label", (color === "w" ? "White " : "Black ") + pieceNames[piece.type]);
+    item.title = (color === "w" ? "White " : "Black ") + pieceNames[piece.type];
+    item.appendChild(pieceVisual(piece, themed));
+    captured[color].push(item);
+  });
+  $("chess-captured-white").replaceChildren(...captured.w);
+  $("chess-captured-black").replaceChildren(...captured.b);
 }
 function render() {
   placePlayerStatus(true);
@@ -173,9 +259,12 @@ function render() {
   if (current.ended) {
     $("chess-turn").textContent = "Your host ended this game.";
     $("chess-board").replaceChildren();
+    $("chess-captured-white").replaceChildren();
+    $("chess-captured-black").replaceChildren();
     $("chess-teams").replaceChildren();
     $("chess-moves").replaceChildren();
     $("chess-own-player").textContent = "";
+    $("chess-piece-help").textContent = "";
     scene?.setVisible(false);
     $("chess-scene").classList.add("hidden");
     ["chess-draw","chess-offer-draw","chess-decline-draw","chess-resign"].forEach(id => { $(id).disabled = true; });
@@ -183,6 +272,11 @@ function render() {
     return;
   }
   const engine = engineFor(state);
+  const last = engine.history({verbose: true}).at(-1);
+  const lastMove = last ? [last.from, last.to] : [];
+  const inspectedPiece = inspected ? engine.get(inspected) : null;
+  $("chess-piece-help").textContent = inspectedPiece ? pieceNames[inspectedPiece.type] + ": " + pieceHelp[inspectedPiece.type] :
+    engine.isCheck() && state.phase === "playing" ? "Check! Protect your king by moving it, blocking the attack or capturing the attacker, if legal." : "";
   if (!$("chess-pin").checked) flipped = engine.turn() === "b";
   const slot = activeSlot(state);
   $("chess-turn").textContent = disconnected ? "Connection interrupted. Moves are disabled until the next successful refresh." :
@@ -192,6 +286,8 @@ function render() {
   $("chess-own-player").textContent = current.slot === null ? "You are spectating" :
     state.names[current.slot] + " - " + (state.teams.w.includes(current.slot) ? "White team" : "Black team");
   renderTeams(state, slot);
+  const themed = Boolean(artUrl && $("chess-themed").checked && (current.artApproved || !host));
+  renderCaptured(engine, themed);
   const files = flipped ? "hgfedcba" : "abcdefgh";
   const ranks = flipped ? "12345678" : "87654321";
   const legal = selected && canMove() ? engine.moves({square: selected, verbose: true}).map(move => move.to) : [];
@@ -200,23 +296,16 @@ function render() {
     const square = file + rank, piece = engine.get(square), button = document.createElement("button");
     button.type = "button";
     button.className = "chess-square" + ((file.charCodeAt(0) + Number(rank)) % 2 === 0 ? " dark" : "") +
-      (selected === square ? " selected" : "") + ($("chess-hints").checked && legal.includes(square) ? " legal" : "");
+      (lastMove.includes(square) ? " last-move" : "") + (selected === square ? " selected" : "") +
+      ($("chess-hints").checked && legal.includes(square) ? " legal" : "");
     button.setAttribute("aria-label", square + (piece ? ": " + (piece.color === "w" ? "White " : "Black ") + pieceNames[piece.type] : ": empty") +
-      ($("chess-hints").checked && legal.includes(square) ? ", legal destination" : ""));
+      ($("chess-hints").checked && legal.includes(square) ? ", legal destination" : "") +
+      (lastMove.includes(square) ? ", last move" : ""));
     button.setAttribute("aria-pressed", String(selected === square));
     const coordinate = document.createElement("span");
     coordinate.className = "chess-coordinate"; coordinate.textContent = square; coordinate.setAttribute("aria-hidden", "true");
     if (piece) {
-      const visual = document.createElement("span"), badge = document.createElement("span");
-      if (artUrl && $("chess-themed").checked && (current.artApproved || !host)) {
-        visual.className = "chess-sprite";
-        visual.style.backgroundImage = `url("${artUrl}")`;
-        visual.style.backgroundPosition = ("kqrbnp".indexOf(piece.type) * 20) + "% " + (piece.color === "w" ? "0%" : "100%");
-      } else {
-        visual.className = "chess-piece " + (piece.color === "w" ? "white" : "black");
-        visual.textContent = symbols[piece.color][piece.type];
-      }
-      visual.setAttribute("aria-hidden", "true");
+      const visual = pieceVisual(piece, themed), badge = document.createElement("span");
       badge.className = "chess-badge" + (piece.color === "b" ? " black" : ""); badge.textContent = piece.type.toUpperCase();
       badge.setAttribute("aria-hidden", "true");
       button.append(visual, badge);
@@ -235,7 +324,7 @@ function render() {
   if (show3D) {
     try {
       scene.update({position: engine.board().flat().filter(Boolean), selected,
-        legal: $("chess-hints").checked ? [...new Set(legal)] : [], side: flipped ? "b" : "w",
+        legal: $("chess-hints").checked ? [...new Set(legal)] : [], lastMove, side: flipped ? "b" : "w",
         theme: current.theme || "", artwork: $("chess-themed").checked && (!host || current.artApproved) ? artUrl : "",
         background: $("chess-themed").checked && (!host || current.artApproved) ? backgroundUrl : ""});
     } catch (error) { fallbackScene(error); }
@@ -254,7 +343,8 @@ function render() {
   $("chess-resign").disabled = !canMove();
   $("chess-themed").disabled = !artUrl || (host && !current.artApproved);
   if (studio) {
-    $("chess-start").disabled = busy || state.phase !== "lobby" || current.generating;
+    $("chess-start").disabled = busy || codeBusy || state.phase !== "lobby" || current.generating;
+    $("chess-save").disabled = busy || codeBusy || state.phase !== "playing";
     $("chess-generate-art").disabled = busy || state.phase !== "lobby" || current.generating;
     $("chess-art-review").classList.toggle("hidden", state.phase !== "lobby");
     $("chess-approve-art").classList.toggle("hidden", !current.hasArt || current.artApproved || state.phase !== "lobby");
@@ -267,9 +357,6 @@ function render() {
 }
 async function loadArt() {
   const key = current.id + ":" + (current.artVersion || "approved");
-  if (artKey === key && current.artApproved && autoTheme !== key) {
-    $("chess-themed").checked = true; autoTheme = key; render();
-  }
   if (artKey === key || artLoading) return;
   const id = current.id;
   artLoading = true;
@@ -299,7 +386,6 @@ async function loadArt() {
       $("chess-art-preview").src = url; $("chess-art-preview").classList.remove("hidden");
       $("chess-background-preview").src = backdrop; $("chess-background-preview").classList.remove("hidden");
     }
-    if ((!host || current.artApproved) && autoTheme !== key) { $("chess-themed").checked = true; autoTheme = key; }
     render();
   } catch (error) { errorMessage(error); } finally { artLoading = false; }
 }
@@ -311,19 +397,45 @@ function promote() {
     dialog.showModal();
   });
 }
+function confirmMove(move) {
+  if (!$("chess-confirm-moves").checked) return Promise.resolve(true);
+  const dialog = $("chess-move-confirm");
+  $("chess-move-confirm-message").textContent = "Move " + pieceNames[move.piece] + " from " + move.from + " to " + move.to +
+    (move.captured ? ", capturing the " + pieceNames[move.captured] : "") + "?";
+  if (typeof dialog.showModal !== "function") return Promise.resolve(window.confirm($("chess-move-confirm-message").textContent));
+  dialog.returnValue = "cancel";
+  return new Promise(resolve => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), {once: true});
+    dialog.showModal();
+  });
+}
 async function selectSquare(square) {
   if ($("chess-promotion").open) return;
-  if (!canMove()) { message("Wait for your turn and a connected game."); return; }
+  if (!current || current.ended) return;
   const engine = engineFor(current.state), piece = engine.get(square);
-  if (piece?.color === engine.turn()) { selected = selected === square ? "" : square; render(); return; }
+  if (!canMove()) {
+    inspected = piece ? square : "";
+    render();
+    message("Wait for your turn and a connected game.");
+    return;
+  }
+  if (piece?.color === engine.turn()) {
+    selected = selected === square ? "" : square;
+    inspected = selected;
+    render();
+    return;
+  }
+  if (!selected && piece) { inspected = square; render(); message("Select one of your team's pieces to move."); return; }
   if (!selected) { message("Select one of your team's pieces first."); return; }
   const from = selected;
   const move = engine.moves({square: from, verbose: true}).find(candidate => candidate.to === square);
   if (!move) { message("That move is not legal. Choose another square."); return; }
-  const revision = current.revision;
+  const revision = current.revision, id = current.id;
   const promotion = move.isPromotion() ? await promote() : "q";
   if (promotion === "cancel") return;
-  if (!current || current.revision !== revision || !canMove()) { message("The game changed. Choose your move again."); return; }
+  if (!current || current.id !== id || current.revision !== revision || !canMove()) { message("The game changed. Choose your move again."); return; }
+  if (!await confirmMove(move)) return;
+  if (!current || current.id !== id || current.revision !== revision || !canMove()) { message("The game changed. Choose your move again."); return; }
   await perform(() => invoke({type: "play", id: current.id, revision: current.revision,
     asHost: host, token: credentials?.token, connection: credentials?.connection,
     action: {type: "move", from, to: square, promotion}}), "Move confirmed.");
@@ -331,16 +443,22 @@ async function selectSquare(square) {
 async function perform(action, success) {
   if (busy) return;
   busy = true;
+  if (studio) $("chess-reset-fields").disabled = true;
   if (current) render();
   try { await action(); message(success); selected = ""; }
   catch (error) { errorMessage(error); }
-  finally { busy = false; await refresh(); if (current) render(); }
+  finally {
+    busy = false;
+    if (studio) $("chess-reset-fields").disabled = false;
+    await refresh();
+    if (current) render();
+  }
 }
 function savedPlayers() {
   const value = localStorage.getItem("storybridge.chess.host." + current.id);
   if (!value) return null;
   const data = JSON.parse(value);
-  if (!Array.isArray(data) || data.length !== current.state.names.length || data.some(player => !/^[a-f0-9]{64}$/.test(player.token))) {
+  if (!Array.isArray(data) || data.length !== current.state.names.length || data.some(player => !player || !/^[a-f0-9]{64}$/.test(player.token))) {
     throw new Error("Saved Chess invitations are invalid. Use the browser that created this game.");
   }
   return data;
@@ -348,21 +466,30 @@ function savedPlayers() {
 function renderInvitations() {
   const container = $("chess-invitations");
   container.dataset.invitationsOpen = String(current.state.phase !== "finished" && !current.ended);
-  container.dataset.expectedCount = String(current.state.names.length - (current.slot === null ? 0 : 1));
+  container.dataset.expectedCount = String(current.state.names.length);
+  const invitationsDisabled = busy || codeBusy || current.state.phase === "finished" || current.ended;
+  $("chess-generate-codes").disabled = invitationsDisabled;
+  invitationCreators.forEach(entry => { entry.button.disabled = invitationsDisabled; });
   if (container.dataset.game === current.id) return;
-  container.dataset.game = current.id;
   container.replaceChildren();
+  delete container.dataset.game;
+  invitationCreators = [];
   let players;
-  try { players = savedPlayers(); } catch (error) { errorMessage(error); return; }
-  if (!players) { container.textContent = "Player codes are unavailable in this browser. Open the browser that created this game."; return; }
+  try { players = savedPlayers(); }
+  catch (error) { $("chess-generate-codes").disabled = true; errorMessage(error); return; }
+  if (!players) {
+    $("chess-generate-codes").disabled = true;
+    container.textContent = "Player codes are unavailable in this browser. Open the browser that created this game.";
+    return;
+  }
+  container.dataset.game = current.id;
   players.forEach((player, slot) => {
-    if (slot === current.slot) return;
     const id = current.id, playerName = current.state.names[slot];
     const row = document.createElement("section"), name = document.createElement("strong"), code = document.createElement("span"),
       button = document.createElement("button"), copy = document.createElement("button"), codeRow = document.createElement("div"),
       notice = document.createElement("p");
     row.className = "game-invitation";
-    name.textContent = playerName;
+    name.textContent = playerName + (slot === current.slot ? " (Chess Master)" : "");
     const savedCode = /^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/.test(player.joinCode || "") ? player.joinCode : "";
     code.className = "join-code-value"; code.textContent = savedCode || "No code shown";
     codeRow.className = "join-code-row";
@@ -380,31 +507,152 @@ function renderInvitations() {
       try { await navigator.clipboard.writeText(code.textContent); notice.textContent = "Code copied. Share it only with " + playerName + "."; }
       catch (error) { console.error("Could not copy Chess code", error); notice.textContent = "Copy wasn't available. Share the displayed code instead."; }
     });
-    button.addEventListener("click", async () => {
+    const entry = {button, hasCode: () => !copy.disabled, generate: async () => {
       if (!current || current.id !== id || current.ended || current.state.phase === "finished") {
-        message("Invitations are closed for this game."); return;
+        throw new Error("Invitations are closed for this game.");
       }
-      button.disabled = true;
+      const previous = savedPlayers();
+      if (!previous || previous[slot].token !== player.token) throw new Error("The saved Chess invitations changed.");
+      delete previous[slot].joinCode;
+      localStorage.setItem("storybridge.chess.host." + id, JSON.stringify(previous));
       copy.disabled = true;
-      try {
-        const value = common.makeJoinCode(), encrypted = await common.encryptJoinToken(value, player.token);
-        await rpc("chess_create_code", {p_id: id, p_slot: slot, p_token_hash: await common.hashToken(player.token),
-          p_code_hash: await common.hashToken(value), p_encrypted: encrypted.encryptedToken, p_iv: encrypted.iv});
-        if (!current || current.id !== id || current.ended) return;
-        code.textContent = value.slice(0,5) + "-" + value.slice(5);
-        copy.disabled = false;
-        notice.textContent = "One use; expires in two hours. If already used, choose New code to join again.";
-        const saved = savedPlayers();
-        if (!saved || saved[slot].token !== player.token) throw new Error("The saved Chess invitations changed. The displayed code is available, but could not be saved.");
-        saved[slot].joinCode = code.textContent;
-        localStorage.setItem("storybridge.chess.host." + id, JSON.stringify(saved));
-        message("Private player code created. Send it only to this player.");
-      } catch (error) { errorMessage(error); } finally { button.disabled = false; }
-    });
+      code.textContent = "No code shown";
+      notice.textContent = "Creating a private code...";
+      const value = common.makeJoinCode(), encrypted = await common.encryptJoinToken(value, player.token);
+      await rpc("chess_create_code", {p_id: id, p_slot: slot, p_token_hash: await common.hashToken(player.token),
+        p_code_hash: await common.hashToken(value), p_encrypted: encrypted.encryptedToken, p_iv: encrypted.iv});
+      if (!current || current.id !== id || current.ended || current.state.phase === "finished") {
+        throw new Error("The game changed while creating this code.");
+      }
+      code.textContent = value.slice(0,5) + "-" + value.slice(5);
+      copy.disabled = false;
+      const saved = savedPlayers();
+      if (!saved || saved[slot].token !== player.token) throw new Error("The displayed code is available, but could not be saved.");
+      saved[slot].joinCode = code.textContent;
+      localStorage.setItem("storybridge.chess.host." + id, JSON.stringify(saved));
+      notice.textContent = "One use; expires in two hours. If already used, choose New code to join again.";
+    }, notice};
+    invitationCreators.push(entry);
+    button.addEventListener("click", () => generateCodes([entry], false));
     codeRow.append(code, copy, button);
     row.append(name, codeRow, notice);
     container.appendChild(row);
   });
+}
+async function generateCodes(entries, missingOnly) {
+  if (busy || codeBusy || !current || current.ended || current.state.phase === "finished") return;
+  const pending = entries.filter(entry => !missingOnly || !entry.hasCode());
+  if (!pending.length) { message("All displayed player codes are already available. Choose New code for an individual replacement."); return; }
+  const id = current.id;
+  codeBusy = true;
+  $("chess-generate-codes").disabled = true;
+  $("chess-save").disabled = true;
+  $("chess-start").disabled = true;
+  invitationCreators.forEach(entry => { entry.button.disabled = true; });
+  let failures = 0;
+  try {
+    for (const entry of pending) {
+      if (!current || current.id !== id || current.ended || current.state.phase === "finished") {
+        failures += pending.length - pending.indexOf(entry);
+        break;
+      }
+      try { await entry.generate(); }
+      catch (error) {
+        failures++;
+        console.error("Could not create Chess invitation", error);
+        entry.notice.textContent = "Couldn't create or save this code: " + (error.message || "Connection failed.") + " Choose New code to retry.";
+      }
+    }
+    message(failures ? "Some player codes could not be created or saved. Check the messages beside them." :
+      "Private player codes are ready. Share each code only with its player.");
+  } finally {
+    codeBusy = false;
+    if (current && current.id === id && !current.ended && current.state.phase !== "finished") {
+      $("chess-generate-codes").disabled = false;
+      $("chess-save").disabled = busy || current.state.phase !== "playing";
+      $("chess-start").disabled = busy || current.state.phase !== "lobby" || current.generating;
+      invitationCreators.forEach(entry => { entry.button.disabled = false; });
+    }
+  }
+}
+async function loadSavedGames() {
+  const games = await rpc("chess_saved_games", {});
+  if (!Array.isArray(games) || games.some(game => !game || typeof game.id !== "string" ||
+      typeof game.theme !== "string" || ![2,4,6,8,10].includes(game.player_count) ||
+      !Number.isFinite(Date.parse(game.saved_until)))) throw new Error("Saved Chess games could not be read.");
+  const list = $("chess-saved-games");
+  list.replaceChildren();
+  if (!games.length) {
+    const empty = document.createElement("li"); empty.textContent = "No saved Chess games.";
+    list.appendChild(empty);
+    return;
+  }
+  games.forEach(game => {
+    const item = document.createElement("li"), info = document.createElement("div"),
+      title = document.createElement("strong"), status = document.createElement("span"),
+      actions = document.createElement("div"), resume = document.createElement("button"),
+      end = document.createElement("button");
+    item.className = "active-session-item"; actions.className = "active-session-actions";
+    title.textContent = game.theme;
+    status.textContent = "Saved until " + new Date(game.saved_until).toLocaleString();
+    info.append(title, status);
+    resume.type = "button"; resume.className = "button button-outline"; resume.textContent = "Reactivate";
+    resume.addEventListener("click", () => reactivateGame(game));
+    end.type = "button"; end.className = "button button-outline"; end.textContent = "End game";
+    end.addEventListener("click", async () => {
+      if (busy || codeBusy || !window.confirm("Permanently end this saved Chess game and delete its board and artwork?")) return;
+      await perform(async () => {
+        await rpc("chess_end", {p_id: game.id});
+        localStorage.removeItem("storybridge.chess.resume." + game.id);
+        await loadSavedGames();
+      }, "Saved Chess game ended.");
+    });
+    actions.append(resume, end); item.append(info, actions); list.appendChild(item);
+  });
+}
+async function reactivateGame(game) {
+  if (busy || codeBusy) return;
+  if (current && !current.ended) { message("Save or end the active Chess game before reactivating another."); return; }
+  if (!window.confirm("Reactivate this Chess game? Everyone will need a new player code.")) return;
+  const key = "storybridge.chess.resume." + game.id;
+  let activated = false;
+  busy = true;
+  $("chess-reset-fields").disabled = true;
+  try {
+    const stored = localStorage.getItem(key);
+    const players = stored ? JSON.parse(stored) : Array.from({length: game.player_count}, () => ({token: common.makeToken()}));
+    if (!Array.isArray(players) || players.length !== game.player_count ||
+        players.some(player => !player || !/^[a-f0-9]{64}$/.test(player.token))) {
+      throw new Error("The saved Chess reactivation details are invalid.");
+    }
+    localStorage.setItem(key, JSON.stringify(players));
+    await rpc("chess_reactivate", {p_id: game.id,
+      p_hashes: await Promise.all(players.map(player => common.hashToken(player.token)))});
+    localStorage.setItem("storybridge.chess.host." + game.id, JSON.stringify(players));
+    localStorage.removeItem(key);
+    current = null;
+    activated = true;
+  } catch (error) {
+    if (error.message && error.message.includes("Chess invitations must be new")) {
+      try {
+        localStorage.removeItem(key);
+        errorMessage(new Error("The earlier reactivation details are no longer valid. Select Reactivate again for new player codes."));
+      } catch (storageError) {
+        errorMessage(new Error("Could not clear the earlier reactivation details. Check browser storage and try again. " + storageError.message));
+      }
+    } else {
+      errorMessage(new Error("Couldn't confirm reactivation. Refresh Chess Studio to recover it. " + (error.message || "")));
+    }
+  } finally {
+    busy = false;
+    $("chess-reset-fields").disabled = false;
+  }
+  await refresh();
+  try { await loadSavedGames(); } catch (error) { errorMessage(error); }
+  if (activated && current && current.id === game.id) {
+    $("chess-setup").open = false;
+    await generateCodes(invitationCreators, true);
+  }
 }
 function namesForm() {
   const count = Number($("chess-count").value);
@@ -424,6 +672,23 @@ function namesForm() {
 if (studio) {
   namesForm();
   $("chess-count").addEventListener("change", namesForm);
+  $("chess-reset-fields").addEventListener("click", () => {
+    if (busy) return;
+    $("chess-concept").value = "";
+    if (!current || current.ended) {
+      $("chess-names").querySelectorAll('input[type="text"]').forEach(input => { input.value = ""; });
+    }
+    message(current && !current.ended ? "Theme idea cleared. The active game is unchanged." :
+      "Theme idea and player names cleared.");
+  });
+  function updateThemeFields() {
+    const custom = $("chess-theme").value === "custom";
+    $("chess-custom-theme").hidden = !custom;
+    $("chess-concept").required = custom;
+  }
+  updateThemeFields();
+  $("chess-theme").addEventListener("change", updateThemeFields);
+  $("chess-generate-codes").addEventListener("click", () => generateCodes(invitationCreators, true));
   $("chess-create").addEventListener("submit", async event => {
     event.preventDefault();
     if (busy) return;
@@ -438,7 +703,7 @@ if (studio) {
     await perform(async () => {
       const hashes = await Promise.all(players.map(player => common.hashToken(player.token)));
       const data = await invoke({type: "create", names, hashes, hostSlot: $("chess-host-plays").checked ? 0 : null,
-        theme: preset === "custom" ? idea : preset + (idea ? ": " + idea : "")});
+        theme: preset === "custom" ? idea : preset});
       localStorage.setItem("storybridge.chess.host." + data.id, JSON.stringify(players));
       localStorage.removeItem(pendingKey);
       $("chess-setup").open = false;
@@ -446,6 +711,18 @@ if (studio) {
     $("chess-create-button").disabled = Boolean(current && !current.ended);
   });
   $("chess-start").addEventListener("click", () => perform(() => rpc("chess_start", {p_id: current.id}), "Game started."));
+  $("chess-save").addEventListener("click", () => {
+    if (!current || busy || codeBusy || current.state.phase !== "playing" ||
+        !window.confirm("Save this Chess game for eight days and disconnect everyone? New player codes will be needed to resume.")) return;
+    const id = current.id;
+    perform(async () => {
+      await rpc("chess_save_close", {p_id: id});
+      current = null;
+      $("chess-invitations").dataset.game = "";
+      localStorage.removeItem("storybridge.chess.host." + id);
+      await loadSavedGames();
+    }, "Chess game saved and closed for eight days. Reactivate it to share new player codes.");
+  });
   $("chess-end").addEventListener("click", () => {
     if (!current || busy || !window.confirm("End Chess for everyone? This deletes the board and artwork.")) return;
     const id = current.id;
@@ -486,7 +763,7 @@ async function initializeScene() {
   if (sceneLoading || scene || sceneFailed) return;
   sceneLoading = true;
   try {
-    const {createChessScene} = await import("./chess-scene.mjs");
+    const {createChessScene} = await import("./chess-scene.mjs?v=10");
     scene = createChessScene($("chess-scene"), selectSquare, fallbackScene);
     if (current) render();
   } catch (error) { fallbackScene(error); }
@@ -525,6 +802,7 @@ async function initialize() {
     common.updateConnectionStatus(true);
     if (studio) $("chess-create-button").disabled = false;
     message(studio ? "Create a game or continue your active Chess game." : "Connecting to your Chess game...");
+    if (studio) await loadSavedGames();
   } else {
     const rejected = common.rejectPrivatePlayerLink(), player = common.readCodePlayer(true);
     if (rejected || !player || player.mode !== "chess") {

@@ -31,6 +31,13 @@ export function activeSlot(state) {
   return team[Math.floor(state.moves.length / 2) % team.length];
 }
 
+export function nextTeamSlot(state, color) {
+  const completed = color === "w" ? Math.ceil(state.moves.length / 2) : Math.floor(state.moves.length / 2);
+  const active = state.fen.split(" ")[1] === color;
+  const team = state.teams[color];
+  return team[(completed + (active ? 1 : 0)) % team.length];
+}
+
 export function play(state, slot, action) {
   if (state.phase !== "playing") throw new Error("The game is not in progress.");
   if (slot !== activeSlot(state)) throw new Error("It is not your turn.");

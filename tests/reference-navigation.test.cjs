@@ -94,7 +94,7 @@ test("guide Terms links preserve the actual studio or player context", () => {
   for (const page of ["how-to-play.html", "game-player-help.html", "draw-player-help.html"]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
     const tags = [...html.matchAll(/<a\b[^>]*href="terms\.html[^"]*"[^>]*>/g)].map(match => match[0]);
-    for (const source of ["studio", "game-studio", "draw-studio", "player", "game-player", "draw-player"]) {
+    for (const source of ["studio", "game-studio", "draw-studio", "chess-studio", "player", "game-player", "draw-player"]) {
       const links = tags.filter(tag => /\bdata-guide-link\b/.test(tag)).map(tag => ({
         href: new URL(tag.match(/href="([^"]+)"/)[1].replaceAll("&amp;", "&"), "https://example.test/").href
       }));
@@ -149,13 +149,15 @@ test("reference pages return to their source and reject unknown destinations", (
   assert.equal(run("?from=game-player", false).links[0].href, "game-player.html");
   assert.equal(run("?from=draw-studio", false).links[0].href, "draw-host.html");
   assert.equal(run("?from=draw-studio", false).links[0].textContent, "Back to Draw Master Studio");
+  assert.equal(run("?from=chess-studio", false).links[0].href, "chess-host.html");
+  assert.equal(run("?from=chess-studio", false).links[0].textContent, "← Back to Chess Master Studio");
   assert.equal(run("?from=draw-player", false).links[0].href, "draw-player.html");
   const embedded = run("?from=studio&embedded=1", true);
   assert.equal(embedded.links[1].href, "host.html");
   assert.equal(embedded.links[1].textContent, "← Back to Story Master Studio");
   assert.equal(embedded.studio.classList.added, "hidden");
   assert.deepEqual(embedded.classes, ["reference-embedded"]);
-  for (const source of ["studio", "game-studio", "draw-studio", "player", "game-player", "draw-player"]) {
+  for (const source of ["studio", "game-studio", "draw-studio", "chess-studio", "player", "game-player", "draw-player"]) {
     const result = run(`?from=${source}&embedded=1`, true);
     assert.equal(result.studio.classList.added, "hidden", source);
     for (const link of result.guides) {
@@ -167,6 +169,7 @@ test("reference pages return to their source and reject unknown destinations", (
   }
   assert.equal(run("?mode=game", false).studio.href, "game-host.html");
   assert.equal(run("?mode=draw", false).studio.href, "draw-host.html");
+  assert.equal(run("?mode=chess", false).studio.href, "chess-host.html");
   for (const link of run("?from=__proto__&embedded=1", false).guides) {
     assert.equal(new URL(link.href).searchParams.get("from"), "home");
     assert.equal(new URL(link.href).searchParams.has("embedded"), false);

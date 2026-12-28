@@ -10,11 +10,11 @@
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <link rel="stylesheet" href="game-player.css?v=board-spacing1">
-  <link rel="stylesheet" href="chess-mode.css?v=6">
+  <link rel="stylesheet" href="chess-mode.css?v=11">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chess1"></script>
   <script src="js/common.js?v=chess2" defer></script>
-  <script type="module" src="js/chess-mode.mjs?v=6"></script>
+  <script type="module" src="js/chess-mode.mjs?v=12"></script>
 </head>
 <body class="dark-theme game-player-page chess-page" data-chess-role="player">
   <header class="topbar">
@@ -36,15 +36,17 @@
       <div id="chess-own-player" class="game-own-player"></div>
       <div class="chess-board-controls">
         <label class="chess-check"><input id="chess-hints" type="checkbox" checked> Highlight legal moves</label>
-        <label class="chess-check"><input id="chess-themed" type="checkbox"> Approved artwork</label>
+        <label class="chess-check"><input id="chess-confirm-moves" type="checkbox" checked> Confirm moves</label>
+        <label class="chess-check"><input id="chess-themed" type="checkbox" checked disabled title="Available after artwork is approved"> Approved artwork</label>
         <label class="chess-check"><input id="chess-3d" type="checkbox" checked> 3D board</label>
         <label class="chess-check"><input id="chess-pin" type="checkbox"> Pin view</label>
         <button id="chess-flip" class="button button-outline" type="button">Flip board</button>
       </div>
       <p id="chess-view-status" class="tiny-note" role="status">The board follows the active team's side. Pin it to keep your view.</p>
+      <div id="chess-game-status"></div>
+      <p id="chess-piece-help" class="tiny-note" role="status"></p>
       <div class="game-play-layout chess-play-layout">
       <aside class="game-play-info chess-play-info" aria-label="Game controls">
-        <div id="chess-game-status"></div>
         <div class="game-controls">
         <button id="chess-draw" type="button" class="button button-outline">Claim Draw</button>
         <button id="chess-offer-draw" type="button" class="button button-outline">Offer Draw</button>
@@ -53,10 +55,18 @@
         </div>
       </aside>
       <div class="game-play-board">
-        <div id="chess-arena" class="chess-game-arena"><div class="chess-viewport">
-          <div id="chess-scene" class="chess-scene hidden" aria-hidden="true"></div>
-          <div id="chess-board" class="chess-board" role="group" aria-label="Chess board"></div>
-        </div></div>
+        <div id="chess-arena" class="chess-game-arena">
+          <section class="chess-captured" aria-label="Captured white pieces">
+            <h3>White pieces taken</h3><ul id="chess-captured-white"></ul><p>None yet</p>
+          </section>
+          <div class="chess-viewport">
+            <div id="chess-scene" class="chess-scene hidden" aria-hidden="true"></div>
+            <div id="chess-board" class="chess-board" role="group" aria-label="Chess board"></div>
+          </div>
+          <section class="chess-captured" aria-label="Captured black pieces">
+            <h3>Black pieces taken</h3><ul id="chess-captured-black"></ul><p>None yet</p>
+          </section>
+        </div>
       </div>
       </div>
       <div id="chess-teams" class="chess-teams game-scoreboard"></div>
@@ -70,6 +80,14 @@
         <button value="q" class="button">Queen</button><button value="r" class="button">Rook</button>
         <button value="b" class="button">Bishop</button><button value="n" class="button">Knight</button>
         <button value="cancel" class="button">Cancel</button>
+      </form>
+    </dialog>
+    <dialog id="chess-move-confirm" class="game-confirm" aria-labelledby="chess-move-confirm-title" aria-describedby="chess-move-confirm-message">
+      <h2 id="chess-move-confirm-title">Confirm your move</h2>
+      <p id="chess-move-confirm-message"></p>
+      <form method="dialog" class="game-confirm-actions">
+        <button class="button button-outline" value="cancel" autofocus>Cancel</button>
+        <button class="button button-primary" value="confirm">Confirm move</button>
       </form>
     </dialog>
   </main>

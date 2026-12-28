@@ -1,15 +1,18 @@
 # StoryBridge Studio
 
-## Chess Mode (local release candidate)
+## Chess Mode
 
 Chess is a separate host/player mode. It supports 2, 4, 6, 8 or 10 players,
 randomly split into equal White/Black teams with a fixed random order per team.
 Standard chess sides alternate; each team's players rotate in that team's order.
 The host can spectate or play as player 1, counted in the total, and can open
-their own authenticated player screen from Chess Studio. Only the active
+their own authenticated player screen from Chess Studio. Generate player codes
+in the lobby, including an optional code for the playing host; existing displayed
+codes are preserved until individually replaced. The game starts only after all
+other players have connected and the host selects Start. Only the active
 player can move, offer/accept a draw or resign for their team. No clock, undo or
 chat is included. The Studio and connected player page reuse Game mode's layouts,
-theme, controls and invitation styling. All players enter their code on
+theme, controls and invitation styling. Players using a code enter it on
 `player.html`; `story.html` preserves old URLs by redirecting with their query
 and fragment intact. The parent Studio remains authenticated and separate.
 In older deployment sections below, publish `player.html` wherever `story.html`
@@ -17,12 +20,25 @@ is listed, and also retain the compatibility `story.html` redirect. Publish the
 updated shared scripts together and reload already-open pages.
 
 The locally hosted Three.js 0.169.0 renderer provides real modeled pieces,
-a raised board, lighting and themed scenery. Every screen smoothly turns toward
-the active team's side. Pin view holds a chosen side; Flip board also pins it.
+a raised board, lighting and themed scenery. Piece letters help identify the
+models, and 3D coordinates follow the visible left and bottom edges. Every
+screen smoothly turns toward the active team's side. Pin view holds a chosen
+side; Flip board also pins it.
 Reduced motion turns instantly. Turn off 3D board for the accessible 2D square
 controls; entering them with keyboard focus switches to 2D automatically.
 Missing WebGL2, renderer loading failures and lost graphics contexts explicitly
-fall back to 2D. Animations pause in hidden tabs.
+fall back to 2D. Captured white and black pieces appear beside both boards and
+are restored from the move history. Animations pause in hidden tabs.
+Players can inspect pieces for movement guidance, see the previous move and
+the next player on each team, and confirm moves before submitting them.
+Move confirmation starts on and can be turned off on each screen.
+
+The host can save a game in progress for eight days and reactivate it from Chess
+Studio. Saving disconnects everyone and closes the old invitations; reactivation
+creates new player credentials and codes without changing the position, teams,
+move history or approved artwork. Only one Chess game may be active at a time.
+Saved games survive host sign-out; they expire and are deleted by the scheduled
+cleanup. A reactivated active game expires after 24 hours unless saved again.
 
 The licensed, self-hosted chess.js 1.4.0 engine is shared by browser hints and
 the authoritative Edge Function. Every move is validated server-side and committed
@@ -40,14 +56,15 @@ not returned to players. Image dimensions are checked before browser approval.
 AI can still produce incorrect piece order, cropping or confusing designs:
 do not approve them. Approved artwork decorates the modeled 3D pieces and
 scenery; 2D uses the cropped sprites with type/colour badges. These are not
-AI-generated 3D meshes. Players can revert to classic pieces.
+AI-generated 3D meshes. Approved artwork is selected by default; players can
+turn it off for classic pieces, and their choice is respected during that game.
 Actual AI artwork quality and physical iPad testing remain
 outstanding; mocked safety checks do not establish suitability for children.
 
 ### Deployment order
 
-These are **local changes only**. Do not publish the Chess entry points until the
-backend, cleanup, privacy review and release checks below are complete.
+For future releases, complete the backend, cleanup, privacy review and release
+checks below before publishing the Chess entry points.
 
 1. Use the existing Personal Supabase project with Auth, `moderation.sql`,
    pgcrypto in `extensions`, the existing Story/Game/Draw schemas, and the
@@ -72,7 +89,8 @@ backend, cleanup, privacy review and release checks below are complete.
    in place: the function imports these shared sources and the CLI bundles them.
    Never overwrite the existing functions as part of this release.
 4. Configure server-side `OPENAI_API_KEY` and optionally `CHESS_IMAGE_MODEL`.
-   The image-model default is `gpt-image-1`; it must support 1536x1024 JPEG output.
+   Chess uses `CHESS_IMAGE_MODEL`, then `OPENAI_IMAGE_MODEL`, then the same
+   `gpt-image-2.5-flare` default as Game and Draw. It must support 1536x1024 JPEG output.
    Supabase supplies `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and
    `SUPABASE_ANON_KEY`. Never put service or AI keys in browser files.
    Without an AI key, classic Chess works and artwork reports an explicit error.
@@ -113,10 +131,11 @@ so an uncertain server response can be recovered against the server's hashes.
 Player connections are tab-scoped and exclusive for two minutes. An offline
 active player must reconnect; teammates cannot skip their turn.
 
-Games expire 24 hours after creation. Ending or signing out clears the position
-and artwork and invalidates codes. Finished positions remain readable until host
-ending/sign-out or expiry. There is no Save and Close. Recent Chess actions protect
-against host idle sign-out for fifteen minutes; no playing clock is imposed.
+Active games expire after 24 hours. Ending or signing out clears an unsaved
+position and artwork and invalidates its codes. Saved games remain available for
+eight days and survive sign-out; reactivation requires new player codes. Finished
+positions remain readable until host ending/sign-out or expiry. Recent Chess actions
+protect against host idle sign-out for fifteen minutes; no playing clock is imposed.
 Provider logs and backups can persist separately.
 
 For rollback, restore the prior site/config files (including `chessMode`), remove

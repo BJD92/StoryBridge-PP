@@ -11,6 +11,11 @@ export function nearestAngle(current, side) {
   return current + Math.atan2(Math.sin(target - current), Math.cos(target - current));
 }
 
+export function coordinateEdges(side) {
+  if (!["w", "b"].includes(side)) throw new Error("Invalid chess view.");
+  return side === "w" ? {filesZ: 4.15, ranksX: -4.15} : {filesZ: -4.15, ranksX: 4.15};
+}
+
 export function createChessScene(container, onSquare, onError) {
   const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -24,6 +29,7 @@ export function createChessScene(container, onSquare, onError) {
   const raycaster = new THREE.Raycaster();
   const pieces = new THREE.Group(), scenery = new THREE.Group();
   const tiles = [], geometries = new Set(), materials = new Set(), labelTextures = new Set();
+  const badgeMaterials = new Map(), fileLabels = [], rankLabels = [];
   const white = material(0xfff1d2, 0.15), black = material(0x202237, 0.25);
   const gold = material(0xe9b963, 0.6), pale = material(0xdde5d8), dark = material(0x36584e);
   const accents = {w: material(0x74bb98, 0.3), b: material(0x678bc3, 0.3)};
@@ -50,6 +56,24 @@ export function createChessScene(container, onSquare, onError) {
   function box(w, h, d, surface, parent, x, y, z) {
     return mesh(new THREE.BoxGeometry(w, h, d), surface, parent, x, y, z);
   }
+  function badgeMaterial(type, color) {
+    const key = color + type;
+    if (badgeMaterials.has(key)) return badgeMaterials.get(key);
+    const canvas = document.createElement("canvas"); canvas.width=64; canvas.height=64;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Chess piece labels could not be drawn.");
+    context.fillStyle = color === "w" ? "#fff1d2" : "#202237";
+    context.strokeStyle = color === "w" ? "#202237" : "#fff1d2";
+    context.lineWidth = 4;
+    context.beginPath(); context.arc(32,32,28,0,Math.PI*2); context.fill(); context.stroke();
+    context.fillStyle = context.strokeStyle; context.font = "bold 39px sans-serif";
+    context.textAlign = "center"; context.textBaseline = "middle"; context.fillText(type.toUpperCase(),32,34);
+    const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+    labelTextures.add(texture);
+    const surface = new THREE.SpriteMaterial({map:texture,depthTest:false});
+    materials.add(surface); badgeMaterials.set(key,surface);
+    return surface;
+  }
   function piece(type, color, square) {
     const group = new THREE.Group(), surface = color === "w" ? white : black;
     const location = boardPosition(square);
@@ -61,17 +85,17 @@ export function createChessScene(container, onSquare, onError) {
     body([[0,0],[0.32,0],[0.35,0.07],[0.3,0.15],[0.2,0.18],[0.18,0.24]], surface, group);
     const mantle = body([[0.19,0],[0.23,0.08],[0.13,0.18],[0.1,height - 0.32],[0.2,height - 0.25]], accents[color], group, 0.24);
     mantle.userData.type = type; mantle.userData.color = color;
-    if (type === "p") mesh(new THREE.SphereGeometry(0.22, 20, 14), surface, group, 0, height + 0.1);
+    if (type === "p") mesh(new THREE.SphereGeometry(0.26, 20, 14), surface, group, 0, height + 0.1);
     if (type === "k") {
       body([[0.21,0],[0.24,0.09],[0.15,0.2]], surface, group, height);
-      box(0.1,0.4,0.1,surface,group,0,height+0.38,0);
-      box(0.34,0.1,0.1,surface,group,0,height+0.43,0);
+      box(0.13,0.46,0.13,surface,group,0,height+0.38,0);
+      box(0.42,0.13,0.13,surface,group,0,height+0.43,0);
     }
     if (type === "q") {
-      body([[0.16,0],[0.29,0.18],[0.23,0.24]], surface, group, height);
+      body([[0.16,0],[0.33,0.18],[0.28,0.24]], surface, group, height);
       for (let i=0;i<7;i++) {
         const a = i * Math.PI * 2 / 7;
-        mesh(new THREE.SphereGeometry(0.065,12,8), gold, group, Math.sin(a)*0.25,height+0.26,Math.cos(a)*0.25);
+        mesh(new THREE.SphereGeometry(0.075,12,8), gold, group, Math.sin(a)*0.3,height+0.26,Math.cos(a)*0.3);
       }
       mesh(new THREE.SphereGeometry(0.08,12,8), surface, group, 0,height+0.34);
     }
@@ -79,12 +103,12 @@ export function createChessScene(container, onSquare, onError) {
       body([[0.23,0],[0.26,0.13],[0.26,0.23]], surface, group, height);
       for (let i=0;i<4;i++) {
         const a=i*Math.PI/2;
-        box(0.14,0.16,0.14,surface,group,Math.sin(a)*0.2,height+0.28,Math.cos(a)*0.2);
+        box(0.18,0.22,0.18,surface,group,Math.sin(a)*0.2,height+0.31,Math.cos(a)*0.2);
       }
     }
     if (type === "b") {
       const head = mesh(new THREE.SphereGeometry(0.23,20,16), surface, group, 0,height+0.16);
-      head.scale.y = 1.45;
+      head.scale.y = 1.6;
       const slit = box(0.055,0.25,0.47,accents[color],group,0,height+0.27,0);
       slit.rotation.z = -0.45;
       mesh(new THREE.SphereGeometry(0.07,12,8), gold, group, 0,height+0.5);
@@ -99,6 +123,9 @@ export function createChessScene(container, onSquare, onError) {
       mesh(new THREE.SphereGeometry(0.035,10,8),gold,group,-0.13,height+0.53,-0.16);
       mesh(new THREE.SphereGeometry(0.035,10,8),gold,group,0.13,height+0.53,-0.16);
     }
+    const badge = new THREE.Sprite(badgeMaterial(type,color));
+    badge.scale.set(0.43,0.43,1); badge.position.y = 0.7;
+    group.userData.badge = badge; group.add(badge);
     pieces.add(group);
   }
   function clearPieces() {
@@ -144,14 +171,11 @@ export function createChessScene(container, onSquare, onError) {
     materials.add(surface);
     const label = new THREE.Sprite(surface);
     label.position.set(x,0.3,z); label.scale.set(0.32,0.32,1); scene.add(label);
+    return label;
   }
   for (let i=0;i<8;i++) {
-    coordinate("abcdefgh"[i],i-3.5,4.12); coordinate("abcdefgh"[i],i-3.5,-4.12);
-    coordinate(String(i+1),-4.12,3.5-i); coordinate(String(i+1),4.12,3.5-i);
-  }
-  for (const x of [-5.4,5.4]) for (const z of [-5.4,5.4]) {
-    body([[0.4,0],[0.4,0.1],[0.25,0.2],[0.25,1.2],[0.35,1.35]],gold,scenery).position.set(x,-0.35,z);
-    mesh(new THREE.SphereGeometry(0.25,16,12),accents.w,scenery,x,1.16,z);
+    fileLabels.push(coordinate("abcdefgh"[i],i-3.5,4.15));
+    rankLabels.push(coordinate(String(i+1),-4.15,3.5-i));
   }
   scene.add(pieces,scenery);
   scene.add(new THREE.HemisphereLight(0xdfeaff,0x45415c,2.4));
@@ -168,6 +192,9 @@ export function createChessScene(container, onSquare, onError) {
   geometries.add(hintGeometry);
   const hintMaterial = new THREE.MeshBasicMaterial({color:0x8dffb4,side:THREE.DoubleSide});
   materials.add(hintMaterial);
+  const lastMoveMarkers = new THREE.Group(); scene.add(lastMoveMarkers);
+  const lastMoveMaterial = new THREE.MeshBasicMaterial({color:0x4c96e8,side:THREE.DoubleSide});
+  materials.add(lastMoveMaterial);
 
   function draw(time = performance.now()) {
     frame = 0;
@@ -177,6 +204,14 @@ export function createChessScene(container, onSquare, onError) {
     if (Math.abs(targetAngle-angle)<0.002) angle=targetAngle;
     camera.position.set(Math.sin(angle)*10,15,Math.cos(angle)*10);
     camera.lookAt(0,0.3,0);
+    const edges = coordinateEdges(Math.cos(angle)>=0 ? "w" : "b");
+    fileLabels.forEach(label => { label.position.z = edges.filesZ; });
+    rankLabels.forEach(label => { label.position.x = edges.ranksX; });
+    pieces.children.forEach(group => {
+      const direction = angle - group.rotation.y;
+      group.userData.badge.position.x = Math.sin(direction)*0.43;
+      group.userData.badge.position.z = Math.cos(direction)*0.43;
+    });
     container.dataset.side = Math.cos(targetAngle)>=0 ? "w" : "b";
     container.dataset.animating = String(angle!==targetAngle);
     renderer.render(scene,camera);
@@ -213,7 +248,7 @@ export function createChessScene(container, onSquare, onError) {
   resize();
 
   return {
-    update({position, selected, legal, side, theme, artwork, background}) {
+    update({position, selected, legal, lastMove = [], side, theme, artwork, background}) {
       if (disposed) return;
       targetAngle=nearestAngle(targetAngle,side);
       if (firstView) { angle=targetAngle; firstView=false; }
@@ -238,6 +273,11 @@ export function createChessScene(container, onSquare, onError) {
       legal.forEach(square => {
         const p=boardPosition(square), hint=new THREE.Mesh(hintGeometry,hintMaterial);
         hint.position.set(p.x,0.25,p.z); hint.rotation.x=-Math.PI/2; hints.add(hint);
+      });
+      lastMoveMarkers.clear();
+      lastMove.forEach(square => {
+        const p=boardPosition(square), highlight=new THREE.Mesh(hintGeometry,lastMoveMaterial);
+        highlight.position.set(p.x,0.26,p.z); highlight.rotation.x=-Math.PI/2; lastMoveMarkers.add(highlight);
       });
       const key=(artwork||"")+"|"+(background||"");
       if (artworkKey!==key) {

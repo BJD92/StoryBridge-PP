@@ -33,16 +33,18 @@ test("Chess player setup preserves names and host choice without submitting the 
     };
   }
   const elements = Object.fromEntries(["chess-count", "chess-names", "chess-host-choice", "chess-host-plays",
-    "chess-create", "chess-theme", "chess-concept", "chess-create-button", "chess-setup"].map(id => [id, node()]));
+    "chess-create", "chess-theme", "chess-custom-theme", "chess-concept", "chess-generate-codes",
+    "chess-create-button", "chess-setup", "chess-reset-fields"].map(id => [id, node()]));
   elements["chess-count"].value = "2";
   elements["chess-host-plays"].type = "checkbox"; elements["chess-host-plays"].checked = true;
   elements["chess-host-choice"].appendChild(elements["chess-host-plays"]);
   elements["chess-theme"].value = "Forest";
+  elements["chess-concept"].value = "Old custom idea";
   const calls = [];
   const context = {
     document: {createElement: node}, $: id => elements[id], studio: true, busy: false, current: null, userId: "host",
     common: {makeToken: () => "token", hashToken: async () => "hash"},
-    localStorage: {setItem() {}, removeItem() {}}, errorMessage(error) { throw error; },
+    localStorage: {setItem() {}, removeItem() {}}, message() {}, errorMessage(error) { throw error; },
     async perform(action) { await action(); }, async invoke(body) { calls.push(body); return {id: "game"}; }
   };
   vm.runInNewContext(source.slice(start, end) + "\n}", context);
@@ -57,10 +59,31 @@ test("Chess player setup preserves names and host choice without submitting the 
   await elements["chess-create"].events.submit({preventDefault() {}});
   assert.deepEqual(Array.from(calls[0].names), ["Robin", "Sage"]);
   assert.equal(calls[0].hostSlot, 0);
+  assert.equal(calls[0].theme, "Forest");
   elements["chess-host-plays"].checked = false;
   await elements["chess-create"].events.submit({preventDefault() {}});
   assert.deepEqual(Array.from(calls[1].names), ["Robin", "Sage"]);
   assert.equal(calls[1].hostSlot, null);
+  elements["chess-theme"].value = "custom"; elements["chess-theme"].events.change();
+  assert.equal(elements["chess-custom-theme"].hidden, false);
+  assert.equal(elements["chess-concept"].required, true);
+  await elements["chess-create"].events.submit({preventDefault() {}});
+  assert.equal(calls[2].theme, "Old custom idea");
+  elements["chess-reset-fields"].events.click();
+  assert.deepEqual(names().map(input => input.value), ["", ""]);
+  assert.equal(elements["chess-concept"].value, "");
+  assert.equal(elements["chess-theme"].value, "custom");
+  assert.equal(elements["chess-host-plays"].checked, false);
+  names()[0].value = "Robin";
+  elements["chess-concept"].value = "Draft idea";
+  context.current = {ended:false};
+  elements["chess-reset-fields"].events.click();
+  assert.equal(names()[0].value, "Robin");
+  assert.equal(elements["chess-concept"].value, "");
+  elements["chess-concept"].value = "Busy idea";
+  context.busy = true;
+  elements["chess-reset-fields"].events.click();
+  assert.equal(elements["chess-concept"].value, "Busy idea");
 });
 
 test("the separate Chess host-player screen requires host sign-in and handles no active game", async () => {
@@ -104,6 +127,130 @@ test("the separate Chess host-player screen requires host sign-in and handles no
   assert.equal(messages.at(-1), "Sign in through mode selection to use Chess Studio.");
 });
 
+test("in-game Chess status appears directly below the board-view guidance", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "chess-player.html"), "utf8");
+  assert.match(html, /id="chess-view-status"[^>]*>[^<]*<\/p>\s*<div id="chess-game-status"><\/div>/);
+});
+
+test("team next players follow each side's fixed rotation", async () => {
+  const {createGame, activeSlot, nextTeamSlot, play} = await rules;
+  let state = createGame(["A", "B", "C", "D"], max => max - 1);
+  state.phase = "playing";
+  assert.equal(nextTeamSlot(state, "w"), state.teams.w[1]);
+  assert.equal(nextTeamSlot(state, "b"), state.teams.b[0]);
+  state = play(state, activeSlot(state), {type:"move",from:"e2",to:"e4"});
+  assert.equal(nextTeamSlot(state, "w"), state.teams.w[1]);
+  assert.equal(nextTeamSlot(state, "b"), state.teams.b[1]);
+  state = play(state, activeSlot(state), {type:"move",from:"e7",to:"e5"});
+  assert.equal(nextTeamSlot(state, "w"), state.teams.w[0]);
+  assert.equal(nextTeamSlot(state, "b"), state.teams.b[1]);
+});
+
+test("move confirmation cancels or rejects stale moves before invoking the server", async () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const start = source.indexOf("async function selectSquare("), end = source.indexOf("async function perform(", start);
+  const {createGame, engineFor} = await rules;
+  const state = createGame(["A", "B"], max => max - 1);
+  state.phase = "playing";
+  const calls = [], messages = [];
+  let decision = "cancel";
+  const context = {
+    $: () => ({open:false}), current:{id:"game",revision:1,state}, selected:"e2", host:true,
+    credentials:null, engineFor, canMove:()=>true, render(){}, message:text=>messages.push(text),
+    async confirmMove() {
+      if (decision === "stale") context.current.revision++;
+      return decision !== "cancel";
+    },
+    async perform(action) { await action(); }, async invoke(body) { calls.push(body); }
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  await context.selectSquare("e4");
+  assert.equal(calls.length, 0);
+  decision = "stale";
+  await context.selectSquare("e4");
+  assert.equal(calls.length, 0);
+  assert.match(messages.at(-1), /game changed/i);
+  decision = "confirm";
+  await context.selectSquare("e4");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].action.from, "e2");
+  assert.equal(calls[0].action.to, "e4");
+});
+
+test("move confirmation defaults on but can be disabled or used without dialog support", async () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const start = source.indexOf("function confirmMove("), end = source.indexOf("async function selectSquare(", start);
+  const controls = {"chess-confirm-moves":{checked:false}, "chess-move-confirm":{},
+    "chess-move-confirm-message":{}};
+  let confirms = 0;
+  const context = {$:id=>controls[id], pieceNames:{p:"pawn"}, window:{confirm(){confirms++;return false;}}};
+  vm.runInNewContext(source.slice(start,end), context);
+  const move = {piece:"p",from:"e2",to:"e4"};
+  assert.equal(await context.confirmMove(move),true);
+  assert.equal(confirms,0);
+  controls["chess-confirm-moves"].checked=true;
+  assert.equal(await context.confirmMove(move),false);
+  assert.equal(confirms,1);
+  for (const page of ["chess-host.html","chess-player.html"]) {
+    const html = fs.readFileSync(path.join(__dirname,"..",page),"utf8");
+    assert.match(html,/id="chess-confirm-moves" type="checkbox" checked/);
+  }
+});
+
+test("Chess artwork defaults on for each game and keeps the player's choice during refreshes", async () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  for (const page of ["chess-host.html", "chess-player.html"]) {
+    const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
+    assert.match(html, /<input id="chess-themed" type="checkbox" checked disabled/);
+  }
+  const start = source.indexOf("async function refresh()"), end = source.indexOf("function canMove()", start);
+  const controls = {"chess-themed": {checked:false}, "chess-retry": {classList:{add(){}}}};
+  let next = {id:"game-1", revision:1, state:{fen:"", phase:"lobby"}, hasArt:false};
+  const context = {$: id => controls[id], host:true, studio:false, credentials:null, current:null, busy:false, syncing:false,
+    disconnected:false, flipped:false, artUrl:"", backgroundUrl:"", artKey:"", selected:"", userId:"",
+    URL:{revokeObjectURL(){}}, async rpc(){return next;}, validateSnapshot:value=>value,
+    render(){}, message(){}, errorMessage(error){throw error;}};
+  vm.runInNewContext(source.slice(start, end), context);
+  await context.refresh();
+  assert.equal(controls["chess-themed"].checked,true);
+  controls["chess-themed"].checked = false;
+  await context.refresh();
+  assert.equal(controls["chess-themed"].checked,false);
+  next = {...next, id:"game-2"};
+  await context.refresh();
+  assert.equal(controls["chess-themed"].checked,true);
+});
+
+test("loading or replacing Chess artwork does not override the player's classic-piece choice", async () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const start = source.indexOf("async function loadArt()"), end = source.indexOf("function promote()", start);
+  const checkbox = {checked:true};
+  const preview = {classList:{remove(){}}};
+  let created = 0, renders = 0;
+  const context = {current:{id:"game-1", artVersion:"v1", artApproved:false}, host:true, studio:true,
+    artKey:"", artLoading:false, artUrl:"", backgroundUrl:"", credentials:null,
+    $:id=>id==="chess-themed"?checkbox:preview, Uint8Array, Blob, atob:()=>"x",
+    URL:{createObjectURL:()=>"blob:"+(++created), revokeObjectURL(){}},
+    Image:class {constructor(){this.width=1536;this.height=1024;} async decode(){}},
+    async rpc(){return {pieces:"eA==",background:"eA=="};}, render(){renders++;},
+    errorMessage(error){throw error;}};
+  vm.runInNewContext(source.slice(start, end), context);
+  await context.loadArt();
+  assert.equal(checkbox.checked,true);
+  context.current.artApproved = true;
+  await context.loadArt();
+  assert.equal(checkbox.checked,true);
+  checkbox.checked = false;
+  context.current.artVersion = "v2";
+  await context.loadArt();
+  assert.equal(checkbox.checked,false);
+  assert.equal(renders,2);
+});
+
 test("Chess player team cards show five slots per team, preserving order and the active player", async () => {
   const vm = require("node:vm");
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
@@ -117,10 +264,10 @@ test("Chess player team cards show five slots per team, preserving order and the
       setAttribute() {}};
   }
   const container = node();
+  const {createGame, activeSlot, nextTeamSlot, play} = await rules;
   const context = {document: {createElement: node}, $: () => container, studio: false,
-    current: {slot: 0}, symbols: {w: {p: "W"}, b: {p: "B"}}};
+    current: {slot: 0}, nextTeamSlot, symbols: {w: {p: "W"}, b: {p: "B"}}};
   vm.runInNewContext(source.slice(start, end), context);
-  const {createGame, activeSlot, play} = await rules;
   for (const count of [2, 4, 6, 8, 10]) {
     let state = createGame(Array.from({length: count}, (_, index) => "Player " + index), max => max - 1);
     state.phase = "playing";
@@ -133,6 +280,8 @@ test("Chess player team cards show five slots per team, preserving order and the
         state.teams[color].map(index => state.names[index] + (index === 0 ? " (you)" : "")));
       assert.equal(list.children.filter(card => card.className.includes("is-empty")).length, 5 - count / 2);
       assert.equal(list.children.filter(card => card.className.includes("is-current")).length, team === 0 ? 1 : 0);
+      assert.equal(container.children[team].children[2].textContent,
+        "Next for " + (color === "w" ? "White: " : "Black: ") + state.names[nextTeamSlot(state, color)]);
     }
     state = play(state, activeSlot(state), {type: "move", from: "e2", to: "e4"});
     context.renderTeams(state, activeSlot(state));
@@ -144,7 +293,63 @@ test("Chess player team cards show five slots per team, preserving order and the
   }
 });
 
-test("Chess invitations use the shared code controls and preserve displayed codes across reloads", async () => {
+test("captured pieces survive a restored game, including en passant and promoted pieces", async () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const start = source.indexOf("const pieceShapes ="), end = source.indexOf("function render()", start);
+  assert.ok(start >= 0 && end > start);
+  function node() {
+    return {children: [], attributes: {}, style: {}, textContent: "",
+      appendChild(child) { this.children.push(child); },
+      replaceChildren(...children) { this.children = children; },
+      setAttribute(name, value) { this.attributes[name] = value; }};
+  }
+  const elements = {"chess-captured-white": node(), "chess-captured-black": node()};
+  const context = {document: {createElement: node, createElementNS: node}, $: id => elements[id], artUrl: "blob:art",
+    pieceNames: {k:"king", q:"queen", r:"rook", b:"bishop", n:"knight", p:"pawn"},
+    symbols: {w:{p:"white pawn", r:"white rook"}, b:{p:"black pawn", r:"black rook", q:"black queen"}}};
+  vm.runInNewContext(source.slice(start, end), context);
+  const {Chess} = await import("../js/vendor/chess/chess.mjs");
+  const {engineFor} = await rules;
+  const engine = new Chess();
+  for (const move of ["e4", "a6", "e5", "d5", "exd6"]) engine.move(move);
+  context.renderCaptured(engine, false);
+  assert.deepEqual(elements["chess-captured-black"].children.map(item => item.attributes["aria-label"]), ["Black pawn"]);
+  assert.equal(elements["chess-captured-black"].children[0].children[0].attributes.class, "chess-piece-icon black");
+  assert.equal(elements["chess-captured-white"].children.length, 0);
+  const promotion = new Chess();
+  for (const move of ["a4", "h5", "a5", "h4", "a6", "h3", "axb7", "hxg2", "bxa8=Q", "gxh1=Q", "Qxh1"]) promotion.move(move);
+  const restored = engineFor({moves: promotion.history(), fen: promotion.fen()});
+  context.renderCaptured(restored, true);
+  assert.deepEqual(elements["chess-captured-white"].children.map(item => item.attributes["aria-label"]), ["White pawn", "White rook"]);
+  assert.deepEqual(elements["chess-captured-black"].children.map(item => item.attributes["aria-label"]), ["Black pawn", "Black rook", "Black queen"]);
+  const queen = elements["chess-captured-black"].children[2].children[0];
+  assert.equal(queen.className, "chess-sprite");
+  assert.equal(queen.style.backgroundPosition, "20% 100%");
+  context.renderCaptured(new Chess(), false);
+  assert.equal(elements["chess-captured-white"].children.length, 0);
+  assert.equal(elements["chess-captured-black"].children.length, 0);
+});
+
+test("classic 2D pieces have six distinct shapes in both colours", () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const start = source.indexOf("const pieceShapes ="), end = source.indexOf("function renderCaptured(", start);
+  function node() {
+    return {children: [], attributes: {}, setAttribute(name, value) { this.attributes[name] = value; },
+      appendChild(child) { this.children.push(child); }};
+  }
+  const context = {document: {createElementNS: node}};
+  vm.runInNewContext(source.slice(start, end), context);
+  for (const [color, label] of [["w", "white"], ["b", "black"]]) {
+    const pieces = [..."kqrbnp"].map(type => context.pieceVisual({type, color}, false));
+    assert.equal(new Set(pieces.map(piece => piece.children[0].attributes.d)).size, 6);
+    assert.ok(pieces.every(piece => piece.attributes.class === "chess-piece-icon " + label &&
+      piece.attributes.viewBox === "0 0 64 64" && piece.attributes["aria-hidden"] === "true"));
+  }
+});
+
+test("Chess generates missing codes for every player, including the host, and preserves them across reloads", async () => {
   const vm = require("node:vm");
   const source=fs.readFileSync(path.join(__dirname,"..","js","chess-mode.mjs"),"utf8");
   const start=source.indexOf("function savedPlayers()"), end=source.indexOf("function namesForm()");
@@ -156,29 +361,68 @@ test("Chess invitations use the shared code controls and preserve displayed code
       addEventListener(name,handler){this[name]=handler;}};
   }
   let container=node();
+  const generateButton=node(), saveButton=node(), startButton=node();
   const storage=new Map([["storybridge.chess.host."+gameId,JSON.stringify([{token:playerToken},{token:connection}])]]);
-  const calls=[];
-  const context={console,document:{createElement:node},$:()=>container,
+  const calls=[], messages=[], codes=["ABCDEFGHJK","MNPQRSTUVW","XYZ2345678","ABCDEFGHJK"];
+  let failSecond=true;
+  const context={console:{error(){}},document:{createElement:node},$:id=>id==="chess-invitations"?container:
+    id==="chess-save"?saveButton:id==="chess-start"?startButton:generateButton,
     current:{id:gameId,slot:0,state:{phase:"lobby",names:["Host","Fern"]}},
+    invitationCreators:[],codeBusy:false,busy:false,
     localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
-    common:{makeJoinCode:()=>"ABCDEFGHJK",encryptJoinToken:async()=>({encryptedToken:"encrypted",iv:"iv"}),hashToken:async()=>"hash"},
-    rpc:async(name,args)=>calls.push({name,args}),message(){},errorMessage(error){throw error;}};
+    common:{makeJoinCode:()=>codes.shift(),encryptJoinToken:async()=>({encryptedToken:"encrypted",iv:"iv"}),hashToken:async()=>"hash"},
+    rpc:async(name,args)=>{calls.push({name,args});if(args.p_slot===1&&failSecond)throw new Error("Offline");},
+    message(text){messages.push(text);},errorMessage(error){throw error;}};
   vm.runInNewContext(source.slice(start,end),context);
   context.renderInvitations();
-  const row=container.children[0], controls=row.children[1];
-  assert.equal(controls.children[1].disabled,true);
-  await controls.children[2].click();
+  assert.equal(container.children.length,2);
+  assert.equal(container.dataset.expectedCount,"2");
+  assert.equal(container.children[0].children[0].textContent,"Host (Chess Master)");
+  await context.generateCodes(context.invitationCreators,true);
   assert.equal(calls[0].name,"chess_create_code");
-  assert.equal(calls[0].args.p_slot,1);
-  assert.equal(controls.children[0].textContent,"ABCDE-FGHJK");
-  assert.equal(controls.children[1].disabled,false);
+  assert.equal(calls[0].args.p_slot,0);
+  assert.equal(calls[1].args.p_slot,1);
+  assert.match(messages.at(-1),/could not be created/);
+  assert.equal(container.children[0].children[1].children[0].textContent,"ABCDE-FGHJK");
+  assert.equal(container.children[1].children[1].children[1].disabled,true);
+  failSecond=false;
+  await context.generateCodes(context.invitationCreators,true);
+  assert.equal(calls.length,3);
+  assert.equal(calls[2].args.p_slot,1);
+  assert.equal(container.children[1].children[1].children[0].textContent,"XYZ23-45678");
+  await context.generateCodes(context.invitationCreators,true);
+  assert.equal(calls.length,3);
   container=node(); context.renderInvitations();
   assert.equal(container.children[0].children[1].children[0].textContent,"ABCDE-FGHJK");
   assert.equal(container.children[0].children[1].children[1].disabled,false);
+  assert.equal(container.children[1].children[1].children[0].textContent,"XYZ23-45678");
+  await container.children[1].children[1].children[2].click();
+  assert.equal(calls.length,4);
+  assert.equal(calls[3].args.p_slot,1);
+  const manyPlayers = Array.from({length:10}, (_, index) => ({token:index.toString(16).repeat(64)}));
+  storage.set("storybridge.chess.host."+gameId,JSON.stringify(manyPlayers));
+  context.current.state.names = manyPlayers.map((_, index) => "Player "+index);
+  let next = 0;
+  context.common.makeJoinCode = () => "ABCDE2345" + "23456789AB"[next++];
+  container=node(); context.renderInvitations();
+  await context.generateCodes(context.invitationCreators,true);
+  assert.equal(container.children.length,10);
+  assert.equal(calls.length,14);
+  assert.equal(container.children.filter(row=>!row.children[1].children[1].disabled).length,10);
+  context.errorMessage = error => messages.push(error.message);
+  storage.set("storybridge.chess.host."+gameId,JSON.stringify(Array(10).fill(null)));
+  container=node(); context.renderInvitations();
+  assert.equal(generateButton.disabled,true);
+  assert.match(messages.at(-1),/Saved Chess invitations are invalid/);
+  context.renderInvitations();
+  assert.equal(generateButton.disabled,true);
 });
 
-test("3D picking coordinates and turn angles preserve squares and take the shortest rotation", async () => {
-  const {boardPosition,nearestAngle} = await import("../js/chess-scene.mjs");
+test("3D picking and visible coordinate edges follow each view", async () => {
+  const {boardPosition,nearestAngle,coordinateEdges} = await import("../js/chess-scene.mjs");
+  assert.deepEqual(coordinateEdges("w"),{filesZ:4.15,ranksX:-4.15});
+  assert.deepEqual(coordinateEdges("b"),{filesZ:-4.15,ranksX:4.15});
+  assert.throws(() => coordinateEdges("invalid"),/Invalid chess view/);
   assert.deepEqual(boardPosition("a1"),{x:-3.5,z:3.5});
   assert.deepEqual(boardPosition("h8"),{x:3.5,z:-3.5});
   assert.throws(()=>boardPosition("i9"),/Invalid/);
@@ -431,7 +675,10 @@ test("AI preparation requests and moderates two images using only the saved them
       if(url.startsWith("https://api.openai.com")) {
         assert.doesNotMatch(options.body,/11111111|22222222|PLAYER SECRET/);
         if(url.endsWith("moderations")){checks++;return Response.json({results:[{flagged:false}]});}
-        if(url.endsWith("images/generations")){images++;return Response.json({data:[{b64_json:encoded}]});}
+        if(url.endsWith("images/generations")){
+          assert.equal(JSON.parse(options.body).model,"gpt-image-2.5-flare");
+          images++;return Response.json({data:[{b64_json:encoded}]});
+        }
       }
       if(url.endsWith("chess_store_art")){
         const args=JSON.parse(options.body); assert.equal(args.p_base64,encoded);assert.equal(args.p_background,encoded);
@@ -441,6 +688,30 @@ test("AI preparation requests and moderates two images using only the saved them
     }});
   const result=await handle(request({type:"art",id:gameId}));
   assert.equal(result.status,200);assert.equal(images,2);assert.equal(checks,3);assert.equal(stored,true);
+});
+
+test("Chess artwork reports provider rejection categories and releases the generation job", async () => {
+  const {createHandler} = await handlerModule;
+  for (const [provider, expected] of [
+    [{code:"insufficient_quota"}, /billing or usage limits/],
+    [{message:"Your organization must be verified"}, /organisation verification/],
+    [{code:"invalid_request_error"}, /rejected the Chess image request/]
+  ]) {
+    let released = 0;
+    const handle = createHandler({url:"https://database.invalid",anonKey:"public",serviceKey:"test",openAIKey:"test",
+      newId:()=>gameId,fetchImpl:async url=>{
+        if(url.endsWith("/auth/v1/user"))return Response.json({id:parent});
+        if(url.endsWith("chess_claim_art"))return Response.json("Forest");
+        if(url.endsWith("moderations"))return Response.json({results:[{flagged:false}]});
+        if(url.endsWith("images/generations"))return Response.json({error:provider},{status:400});
+        if(url.endsWith("chess_release_art")){released++;return Response.json(null);}
+        throw new Error("Unexpected request");
+      }});
+    const result = await handle(request({type:"art",id:gameId}));
+    assert.equal(result.status,502);
+    assert.match((await result.json()).error,expected);
+    assert.equal(released,1);
+  }
 });
 
 test("Chess database enforces ownership, private codes, connection locks, approval and compare-and-swap", {
@@ -501,6 +772,9 @@ test("Chess database enforces ownership, private codes, connection locks, approv
   await db.query("select set_config('request.jwt.claim.sub','',false)");
   await db.exec("set role anon");
   await assert.rejects(db.query("select public.chess_art($1,$2,$3)",[id,second,connection]),/unavailable/);
+  const unapproved = (await one("select public.chess_player_snapshot($1,$2) as value",[second,connection])).value;
+  assert.equal(unapproved.hasArt,false);
+  assert.equal(unapproved.artVersion,null);
   await db.exec("reset role");
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[parent]);
   await db.exec("set role authenticated");
@@ -509,9 +783,52 @@ test("Chess database enforces ownership, private codes, connection locks, approv
   await db.query("select set_config('request.jwt.claim.sub','',false)");
   await db.exec("set role anon");
   assert.equal((await one("select public.chess_art($1,$2,$3) as value",[id,second,connection])).value.pieces,encoded);
+  const approved = (await one("select public.chess_player_snapshot($1,$2) as value",[second,connection])).value;
+  assert.equal(approved.hasArt,true);
+  assert.equal(approved.artVersion,job);
   await db.exec("reset role");
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[parent]);
+  await db.query("update public.chess_sessions set state=$2 where id=$1",[id,next]);
   await db.exec("set role authenticated");
+  await db.query("select public.chess_create_code($1,1,$2,$3,$4,$5)",
+    [id,hash(second),hash(code),"d".repeat(160),"e".repeat(24)]);
+  await db.query("select public.chess_save_close($1)",[id]);
+  const savedGames = (await one("select public.chess_saved_games() as value")).value;
+  assert.equal(savedGames.length,1);
+  assert.equal(savedGames[0].id,id);
+  assert.equal(savedGames[0].player_count,2);
+  const savedHours=(Date.parse(savedGames[0].saved_until)-Date.now())/3600000;
+  assert.ok(savedHours>191.9 && savedHours<=192.01);
+  assert.equal((await one("select public.chess_host_snapshot(null) as value")).value,null);
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[other]);
+  await db.exec("set role authenticated");
+  assert.equal((await one("select public.chess_saved_games() as value")).value.length,0);
+  await assert.rejects(db.query("select public.chess_reactivate($1,$2)",[id,[hash("f".repeat(64)),hash("1".repeat(64))]]),/not found or expired/);
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub','',false)");
+  await db.exec("set role anon");
+  await assert.rejects(db.query("select public.chess_player_snapshot($1,$2)",[second,connection]),/saved/);
+  assert.equal((await one("select public.chess_redeem_code($1) as value",[code])).value.status,"invalid");
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[parent]);
+  const extraId=(await one("select public.chess_create($1,$2,$3,0,'Space') as id",
+    [parent,state,[hash("d".repeat(64)),hash("e".repeat(64))]])).id;
+  await db.exec("set role authenticated");
+  const fresh = ["f".repeat(64),"1".repeat(64)];
+  await assert.rejects(db.query("select public.chess_reactivate($1,$2)",[id,fresh.map(hash)]),/active Chess game/);
+  await db.query("select public.chess_end($1)",[extraId]);
+  await assert.rejects(db.query("select public.chess_reactivate($1,$2)",[id,[hash(playerToken),hash(second)]]),/must be new/);
+  await db.query("select public.chess_reactivate($1,$2)",[id,fresh.map(hash)]);
+  const resumed=(await one("select public.chess_host_snapshot($1) as value",[id])).value;
+  assert.deepEqual(resumed.state,next);
+  assert.equal(resumed.invitationVersion,1);
+  assert.equal(resumed.artApproved,true);
+  assert.equal((await one("select public.chess_saved_games() as value")).value.length,0);
+  await db.exec("reset role;set role anon");
+  await assert.rejects(db.query("select public.chess_player_snapshot($1,$2)",[second,connection]),/not found/);
+  assert.deepEqual((await one("select public.chess_player_snapshot($1,$2) as value",[fresh[1],connection])).value.state,next);
+  await db.exec("reset role;set role authenticated");
   await db.query("select public.chess_end($1)",[id]);
   await db.exec("reset role");
   assert.equal((await one("select count(*)::integer as n from public.chess_codes where session_id=$1",[id])).n,0);
@@ -526,7 +843,23 @@ test("Chess database enforces ownership, private codes, connection locks, approv
     [parent,{...state,phase:"playing"},[hash(playerToken),hash(second)]])).id;
   await db.exec("set role authenticated");
   assert.equal((await one("select public.chess_host_end_sessions(true) as value")).value,false);
+  await db.query("select public.chess_save_close($1)",[activeId]);
+  const newActive=(await one("select public.chess_saved_games() as value")).value;
+  assert.equal(newActive[0].id,activeId);
+  await db.exec("reset role");
+  const otherActive=(await one("select public.chess_create($1,$2,$3,0,'Ocean') as id",
+    [parent,{...state,phase:"playing"},[hash("2".repeat(64)),hash("3".repeat(64))]])).id;
+  await db.exec("set role authenticated");
   const cleanup=(await one("select public.chess_host_end_sessions(false) as value")).value;
   assert.deepEqual(cleanup,{story:0,game:0,draw:0,chess:1});
-  assert.equal((await one("select public.chess_host_snapshot($1) as value",[activeId])).value.ended,true);
+  assert.equal((await one("select public.chess_host_snapshot($1) as value",[otherActive])).value.ended,true);
+  assert.equal((await one("select public.chess_saved_games() as value")).value[0].id,activeId);
+  await db.exec("reset role");
+  await db.query("update public.chess_sessions set saved_until=clock_timestamp()-interval '1 second', expires_at=clock_timestamp()-interval '1 second' where id=$1",[activeId]);
+  await db.exec("set role authenticated");
+  assert.equal((await one("select public.chess_saved_games() as value")).value.length,0);
+  await assert.rejects(db.query("select public.chess_reactivate($1,$2)",[activeId,["4".repeat(64),"5".repeat(64)].map(hash)]),/not found or expired/);
+  await db.exec("reset role");
+  await db.query("select public.purge_expired_chess()");
+  assert.equal((await one("select count(*)::integer as n from public.chess_sessions")).n,0);
 });

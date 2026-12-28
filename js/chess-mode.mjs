@@ -7,7 +7,7 @@ const host = studio || hostPlayer;
 const common = window.StoryBridge;
 let client;
 let current = null, userId = "", credentials = null, busy = false, syncing = false;
-let selected = "", inspected = "", flipped = false, artUrl = "", backgroundUrl = "", artKey = "", artLoading = false;
+let selected = "", inspected = "", flipped = false, backgroundUrl = "", artKey = "", artLoading = false;
 let disconnected = false;
 let scene = null, sceneFailed = false, sceneLoading = false;
 let invitationCreators = [], codeBusy = false;
@@ -89,12 +89,10 @@ async function refresh() {
     if (!current || current.id !== next.id) {
       selected = ""; inspected = "";
       flipped = next.state.fen?.split(" ")[1] === "b";
-      if (artUrl) URL.revokeObjectURL(artUrl);
       if (backgroundUrl) URL.revokeObjectURL(backgroundUrl);
-      artUrl = ""; backgroundUrl = ""; artKey = "";
+      backgroundUrl = ""; artKey = "";
       $("chess-themed").checked = true;
       if (studio) {
-        $("chess-art-preview").removeAttribute("src"); $("chess-art-preview").classList.add("hidden");
         $("chess-background-preview").removeAttribute("src"); $("chess-background-preview").classList.add("hidden");
         $("chess-host-controls").classList.remove("hidden");
       }
@@ -204,33 +202,25 @@ const pieceShapes = {
   n: "M17 46c1-8 3-14 8-18l-7-4 5-8 8-7 12 4 5 9-3 8-7-4 1 11 5 9z",
   p: "M32 11a9 9 0 0 1 5 16c2 5 5 10 8 19H19c3-9 6-14 8-19a9 9 0 0 1 5-16z"
 };
-function pieceVisual(piece, themed) {
-  let visual;
-  if (themed) {
-    visual = document.createElement("span");
-    visual.className = "chess-sprite";
-    visual.style.backgroundImage = `url("${artUrl}")`;
-    visual.style.backgroundPosition = ("kqrbnp".indexOf(piece.type) * 20) + "% " + (piece.color === "w" ? "0%" : "100%");
-  } else {
-    const namespace = "http://www.w3.org/2000/svg";
-    visual = document.createElementNS(namespace, "svg");
-    visual.setAttribute("class", "chess-piece-icon " + (piece.color === "w" ? "white" : "black"));
-    visual.setAttribute("viewBox", "0 0 64 64");
-    for (const shape of [pieceShapes[piece.type], "M18 45h28l3 5v4H15v-4z", "M13 54h38v5H13z"]) {
-      const path = document.createElementNS(namespace, "path");
-      path.setAttribute("d", shape); visual.appendChild(path);
-    }
-    if (piece.type === "n" || piece.type === "b") {
-      const detail = document.createElementNS(namespace, "path");
-      detail.setAttribute("class", "chess-piece-detail");
-      detail.setAttribute("d", piece.type === "n" ? "M30 19h1" : "M29 17l7 7");
-      visual.appendChild(detail);
-    }
+function pieceVisual(piece) {
+  const namespace = "http://www.w3.org/2000/svg";
+  const visual = document.createElementNS(namespace, "svg");
+  visual.setAttribute("class", "chess-piece-icon " + (piece.color === "w" ? "white" : "black"));
+  visual.setAttribute("viewBox", "0 0 64 64");
+  for (const shape of [pieceShapes[piece.type], "M18 45h28l3 5v4H15v-4z", "M13 54h38v5H13z"]) {
+    const path = document.createElementNS(namespace, "path");
+    path.setAttribute("d", shape); visual.appendChild(path);
+  }
+  if (piece.type === "n" || piece.type === "b") {
+    const detail = document.createElementNS(namespace, "path");
+    detail.setAttribute("class", "chess-piece-detail");
+    detail.setAttribute("d", piece.type === "n" ? "M30 19h1" : "M29 17l7 7");
+    visual.appendChild(detail);
   }
   visual.setAttribute("aria-hidden", "true");
   return visual;
 }
-function renderCaptured(engine, themed) {
+function renderCaptured(engine) {
   const captured = {w: [], b: []};
   engine.history({verbose: true}).forEach(move => {
     if (!move.captured) return;
@@ -238,7 +228,7 @@ function renderCaptured(engine, themed) {
     const item = document.createElement("li");
     item.setAttribute("aria-label", (color === "w" ? "White " : "Black ") + pieceNames[piece.type]);
     item.title = (color === "w" ? "White " : "Black ") + pieceNames[piece.type];
-    item.appendChild(pieceVisual(piece, themed));
+    item.appendChild(pieceVisual(piece));
     captured[color].push(item);
   });
   $("chess-captured-white").replaceChildren(...captured.w);
@@ -253,7 +243,8 @@ function render() {
     $("chess-create-button").disabled = true;
   }
   const state = current.state;
-  $("chess-arena").style.backgroundImage = backgroundUrl && $("chess-themed").checked &&
+  const artReady = Boolean(backgroundUrl && artKey === current.id + ":" + (current.artVersion || "approved"));
+  $("chess-arena").style.backgroundImage = artReady && $("chess-themed").checked &&
     (current.artApproved || !host) ? `url("${backgroundUrl}")` : "";
   $("chess-game-title").textContent = current.ended ? "Game ended" : "Chess - " + current.theme;
   if (current.ended) {
@@ -286,8 +277,7 @@ function render() {
   $("chess-own-player").textContent = current.slot === null ? "You are spectating" :
     state.names[current.slot] + " - " + (state.teams.w.includes(current.slot) ? "White team" : "Black team");
   renderTeams(state, slot);
-  const themed = Boolean(artUrl && $("chess-themed").checked && (current.artApproved || !host));
-  renderCaptured(engine, themed);
+  renderCaptured(engine);
   const files = flipped ? "hgfedcba" : "abcdefgh";
   const ranks = flipped ? "12345678" : "87654321";
   const legal = selected && canMove() ? engine.moves({square: selected, verbose: true}).map(move => move.to) : [];
@@ -305,7 +295,7 @@ function render() {
     const coordinate = document.createElement("span");
     coordinate.className = "chess-coordinate"; coordinate.textContent = square; coordinate.setAttribute("aria-hidden", "true");
     if (piece) {
-      const visual = pieceVisual(piece, themed), badge = document.createElement("span");
+      const visual = pieceVisual(piece), badge = document.createElement("span");
       badge.className = "chess-badge" + (piece.color === "b" ? " black" : ""); badge.textContent = piece.type.toUpperCase();
       badge.setAttribute("aria-hidden", "true");
       button.append(visual, badge);
@@ -325,8 +315,7 @@ function render() {
     try {
       scene.update({position: engine.board().flat().filter(Boolean), selected,
         legal: $("chess-hints").checked ? [...new Set(legal)] : [], lastMove, side: flipped ? "b" : "w",
-        theme: current.theme || "", artwork: $("chess-themed").checked && (!host || current.artApproved) ? artUrl : "",
-        background: $("chess-themed").checked && (!host || current.artApproved) ? backgroundUrl : ""});
+        theme: current.theme || ""});
     } catch (error) { fallbackScene(error); }
   }
   $("chess-moves").replaceChildren(...state.moves.map((move, index) => {
@@ -341,17 +330,19 @@ function render() {
   $("chess-decline-draw").classList.toggle("hidden", !opposingOffer);
   $("chess-decline-draw").disabled = !canMove();
   $("chess-resign").disabled = !canMove();
-  $("chess-themed").disabled = !artUrl || (host && !current.artApproved);
+  $("chess-themed").disabled = !artReady || (host && !current.artApproved);
   if (studio) {
+    $("chess-background-preview").alt = current.artApproved ? "Approved themed chess background" : "Unapproved themed chess background";
+    $("chess-background-preview").classList.toggle("hidden", !artReady);
     $("chess-start").disabled = busy || codeBusy || state.phase !== "lobby" || current.generating;
     $("chess-save").disabled = busy || codeBusy || state.phase !== "playing";
     $("chess-generate-art").disabled = busy || state.phase !== "lobby" || current.generating;
     $("chess-art-review").classList.toggle("hidden", state.phase !== "lobby");
     $("chess-approve-art").classList.toggle("hidden", !current.hasArt || current.artApproved || state.phase !== "lobby");
-    $("chess-approve-art").disabled = busy || current.generating || !artUrl;
-    $("chess-art-status").textContent = current.generating ? "Generating artwork; wait before starting." :
-      current.artApproved ? "Themed artwork approved. Classic pieces remain available." :
-        current.hasArt ? "Review the sheet. If pieces are cropped, unclear or unsuitable, do not approve; use classic pieces or regenerate." : "Classic pieces are ready.";
+    $("chess-approve-art").disabled = busy || current.generating || !artReady;
+    $("chess-art-status").textContent = current.generating ? "Generating background; wait before starting." :
+      current.artApproved ? "Background approved." :
+        current.hasArt ? "Review the background. If it is unsuitable, do not approve; regenerate or continue without it." : "Classic pieces are ready.";
     renderInvitations();
   }
 }
@@ -364,26 +355,21 @@ async function loadArt() {
     const artwork = await rpc("chess_art", {p_id: id, p_token: host ? null : credentials.token,
       p_connection: host ? null : credentials.connection});
     if (current?.id !== id) return;
-    if (!artwork || typeof artwork.pieces !== "string" || artwork.pieces.length > 2900000 ||
-        typeof artwork.background !== "string" || artwork.background.length > 2900000) throw new Error("Invalid Chess artwork response.");
+    if (!artwork || typeof artwork.background !== "string" || artwork.background.length > 2900000) throw new Error("Invalid Chess background response.");
     function imageUrl(encoded) {
       const bytes = Uint8Array.from(atob(encoded.replace(/\s/g,"")), character => character.charCodeAt(0));
       return URL.createObjectURL(new Blob([bytes], {type: "image/jpeg"}));
     }
-    const url = imageUrl(artwork.pieces), backdrop = imageUrl(artwork.background);
+    const backdrop = imageUrl(artwork.background);
     try {
-      const image = new Image(); image.src = url; await image.decode();
-      if (image.width !== 1536 || image.height !== 1024) throw new Error("The artwork dimensions do not match the chess-piece layout. Use classic pieces or regenerate.");
       const background = new Image(); background.src = backdrop; await background.decode();
-    } catch (error) { URL.revokeObjectURL(url); URL.revokeObjectURL(backdrop); throw error; }
+    } catch (error) { URL.revokeObjectURL(backdrop); throw error; }
     if (current?.id !== id || current.ended || (current.artVersion && key !== current.id + ":" + current.artVersion)) {
-      URL.revokeObjectURL(url); URL.revokeObjectURL(backdrop); return;
+      URL.revokeObjectURL(backdrop); return;
     }
-    if (artUrl) URL.revokeObjectURL(artUrl);
     if (backgroundUrl) URL.revokeObjectURL(backgroundUrl);
-    artUrl = url; backgroundUrl = backdrop; artKey = key;
+    backgroundUrl = backdrop; artKey = key;
     if (studio) {
-      $("chess-art-preview").src = url; $("chess-art-preview").classList.remove("hidden");
       $("chess-background-preview").src = backdrop; $("chess-background-preview").classList.remove("hidden");
     }
     render();
@@ -730,11 +716,11 @@ if (studio) {
       current = null; $("chess-invitations").dataset.game = ""; }, "Chess game ended.");
   });
   $("chess-generate-art").addEventListener("click", () => {
-    if (!current || !window.confirm("Generate a themed piece sheet and arena with OpenAI? This requests two paid images. Review both before approving.")) return;
-    perform(() => invoke({type: "art", id: current.id}), "Artwork generated. Review it before approving.");
+    if (!current || !window.confirm("Generate a themed background with OpenAI? Review it before approving.")) return;
+    perform(() => invoke({type: "art", id: current.id}), "Background generated. Review it before approving.");
   });
   $("chess-approve-art").addEventListener("click", () => perform(() =>
-    rpc("chess_approve_art", {p_id: current.id, p_version: current.artVersion}), "Themed pieces approved."));
+    rpc("chess_approve_art", {p_id: current.id, p_version: current.artVersion}), "Background approved."));
 } else $("chess-retry").addEventListener("click", refresh);
 $("chess-hints").addEventListener("change", () => { if (current) render(); });
 $("chess-themed").addEventListener("change", () => { if (current) render(); });
@@ -763,7 +749,7 @@ async function initializeScene() {
   if (sceneLoading || scene || sceneFailed) return;
   sceneLoading = true;
   try {
-    const {createChessScene} = await import("./chess-scene.mjs?v=10");
+    const {createChessScene} = await import("./chess-scene.mjs?v=11");
     scene = createChessScene($("chess-scene"), selectSquare, fallbackScene);
     if (current) render();
   } catch (error) { fallbackScene(error); }
@@ -821,12 +807,11 @@ async function initialize() {
 }
 window.addEventListener("pagehide", () => {
   scene?.dispose(); scene = null;
-  if (artUrl) URL.revokeObjectURL(artUrl);
   if (backgroundUrl) URL.revokeObjectURL(backgroundUrl);
 });
 window.addEventListener("pageshow", event => {
   if (event.persisted) {
-    artUrl = ""; backgroundUrl = ""; artKey = "";
+    backgroundUrl = ""; artKey = "";
     initializeScene(); refresh();
   }
 });

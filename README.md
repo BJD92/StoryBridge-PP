@@ -48,16 +48,13 @@ fivefold repetition/seventy-five moves, stalemate, insufficient material and
 checkmate finish automatically. Draw offers are answered on the opposing team's
 turn; an opposing move rejects the offer.
 
-Optional AI artwork uses the saved theme only, not player names. Each attempt
-requests two images (a six-column/two-row piece sheet and a decorative arena),
-with theme and image moderation. There are at most three attempts per game.
-The host reviews the complete artwork before approving; unapproved artwork is
-not returned to players. Image dimensions are checked before browser approval.
-AI can still produce incorrect piece order, cropping or confusing designs:
-do not approve them. Approved artwork decorates the modeled 3D pieces and
-scenery; 2D uses the cropped sprites with type/colour badges. These are not
-AI-generated 3D meshes. Approved artwork is selected by default; players can
-turn it off for classic pieces, and their choice is respected during that game.
+The optional AI background uses the saved theme only, not player names. Each
+attempt requests one image, with theme and image moderation. There are at most
+three attempts per game. The host reviews the background before approving;
+unapproved artwork is not returned to players. Do not approve unsuitable or
+copied images. The 2D and modeled 3D pieces remain classic. The approved
+background is selected by default; players can turn it off, and their choice is
+respected during that game. Older saved games retain their existing backgrounds.
 Actual AI artwork quality and physical iPad testing remain
 outstanding; mocked safety checks do not establish suitability for children.
 
@@ -78,6 +75,8 @@ checks below before publishing the Chess entry points.
    the existing 60-attempt/minute budget. The separate Chess redemption RPC is
    no longer exposed to players. Reapplying this upgrade is safe; do not apply
    an older shared-join migration over it afterward.
+   Apply the updated Chess schema before the background-only Edge Function:
+   older open pages must be refreshed before generating new backgrounds.
    The latter wraps existing host cleanup without replacing other modes' logic.
    With pg_cron enabled, apply `supabase/chess-retention.sql` and verify that
    `storybridge-chess-retention` is scheduled. It deletes expired/ended records
@@ -116,7 +115,7 @@ checks below before publishing the Chess entry points.
    rotation, pinning, reduced motion, 2D keyboard play, WebGL failure,
    reconnect and expired connections,
    game completion and host sign-out. With explicit paid-test approval, generate
-   and inspect an original theme, all twelve sprites and the arena on laptop and
+   and inspect an original background on laptop and
    a real iPad. Confirm that rejected/unapproved artwork never reaches players.
    Review the new Chess privacy notice and obtain appropriate legal/safeguarding
    advice before use with children.

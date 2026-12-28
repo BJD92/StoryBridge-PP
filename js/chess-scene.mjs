@@ -27,15 +27,14 @@ export function createChessScene(container, onSquare, onError) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
   const raycaster = new THREE.Raycaster();
-  const pieces = new THREE.Group(), scenery = new THREE.Group();
+  const pieces = new THREE.Group();
   const tiles = [], geometries = new Set(), materials = new Set(), labelTextures = new Set();
   const badgeMaterials = new Map(), fileLabels = [], rankLabels = [];
   const white = material(0xfff1d2, 0.15), black = material(0x202237, 0.25);
   const gold = material(0xe9b963, 0.6), pale = material(0xdde5d8), dark = material(0x36584e);
   const accents = {w: material(0x74bb98, 0.3), b: material(0x678bc3, 0.3)};
   let frame = 0, disposed = false, visible = true, angle = 0, targetAngle = 0, firstView = true;
-  let positionKey = "", themeKey = "", artworkKey = "", artworkGeneration = 0, lastTime = 0;
-  let baseTexture = null, backdropTexture = null, pieceTextures = [];
+  let positionKey = "", themeKey = "", lastTime = 0;
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   function material(color, metalness = 0) {
@@ -83,8 +82,7 @@ export function createChessScene(container, onSquare, onError) {
     group.rotation.y = color === "w" ? 0 : Math.PI;
     const height = {p: 0.7, n: 1, b: 1.1, r: 0.95, q: 1.25, k: 1.4}[type];
     body([[0,0],[0.32,0],[0.35,0.07],[0.3,0.15],[0.2,0.18],[0.18,0.24]], surface, group);
-    const mantle = body([[0.19,0],[0.23,0.08],[0.13,0.18],[0.1,height - 0.32],[0.2,height - 0.25]], accents[color], group, 0.24);
-    mantle.userData.type = type; mantle.userData.color = color;
+    body([[0.19,0],[0.23,0.08],[0.13,0.18],[0.1,height - 0.32],[0.2,height - 0.25]], accents[color], group, 0.24);
     if (type === "p") mesh(new THREE.SphereGeometry(0.26, 20, 14), surface, group, 0, height + 0.1);
     if (type === "k") {
       body([[0.21,0],[0.24,0.09],[0.15,0.2]], surface, group, height);
@@ -131,27 +129,9 @@ export function createChessScene(container, onSquare, onError) {
   function clearPieces() {
     pieces.traverse(object => {
       if (object.isMesh) { object.geometry.dispose(); geometries.delete(object.geometry); }
-      if (object.userData.themed) { object.material.dispose(); materials.delete(object.material); }
     });
     pieces.clear();
-    pieceTextures.forEach(texture => texture.dispose()); pieceTextures = [];
   }
-  function applyPieceTextures() {
-    pieces.traverse(object => {
-      if (!object.userData.type) return;
-      if (object.userData.themed) { object.material.dispose(); materials.delete(object.material); }
-      const color = object.userData.color;
-      if (!baseTexture) { object.material = accents[color]; object.userData.themed = false; return; }
-      const map = baseTexture.clone();
-      map.repeat.set(1/6, 1/2);
-      map.offset.set("kqrbnp".indexOf(object.userData.type)/6, color === "w" ? 1/2 : 0);
-      map.needsUpdate = true;
-      pieceTextures.push(map);
-      const surface = material(0xffffff,0.2); surface.map = map;
-      object.material = surface; object.userData.themed = true;
-    });
-  }
-  mesh(new THREE.CylinderGeometry(7,7.2,0.22,64),dark,scenery,0,-0.48,0);
   box(8.5,0.32,8.5,gold,scene,0,-0.02,0);
   for (let r=1;r<=8;r++) for (const f of "abcdefgh") {
     const square=f+r, location=boardPosition(square);
@@ -177,7 +157,7 @@ export function createChessScene(container, onSquare, onError) {
     fileLabels.push(coordinate("abcdefgh"[i],i-3.5,4.15));
     rankLabels.push(coordinate(String(i+1),-4.15,3.5-i));
   }
-  scene.add(pieces,scenery);
+  scene.add(pieces);
   scene.add(new THREE.HemisphereLight(0xdfeaff,0x45415c,2.4));
   const sun = new THREE.DirectionalLight(0xffe7c1,3.5);
   sun.position.set(-5,12,6); sun.castShadow=true;
@@ -248,7 +228,7 @@ export function createChessScene(container, onSquare, onError) {
   resize();
 
   return {
-    update({position, selected, legal, lastMove = [], side, theme, artwork, background}) {
+    update({position, selected, legal, lastMove = [], side, theme}) {
       if (disposed) return;
       targetAngle=nearestAngle(targetAngle,side);
       if (firstView) { angle=targetAngle; firstView=false; }
@@ -265,7 +245,7 @@ export function createChessScene(container, onSquare, onError) {
       const nextPosition=position.map(p=>p.square+p.color+p.type).join(",");
       if (positionKey!==nextPosition) {
         positionKey=nextPosition; clearPieces();
-        position.forEach(p=>piece(p.type,p.color,p.square)); applyPieceTextures();
+        position.forEach(p=>piece(p.type,p.color,p.square));
       }
       marker.visible=Boolean(selected);
       if (selected) { const p=boardPosition(selected); marker.position.set(p.x,0.25,p.z); }
@@ -279,40 +259,18 @@ export function createChessScene(container, onSquare, onError) {
         const p=boardPosition(square), highlight=new THREE.Mesh(hintGeometry,lastMoveMaterial);
         highlight.position.set(p.x,0.26,p.z); highlight.rotation.x=-Math.PI/2; lastMoveMarkers.add(highlight);
       });
-      const key=(artwork||"")+"|"+(background||"");
-      if (artworkKey!==key) {
-        artworkKey=key;
-        const generation=++artworkGeneration;
-        Promise.allSettled([artwork ? new THREE.TextureLoader().loadAsync(artwork) : null,
-          background ? new THREE.TextureLoader().loadAsync(background) : null]).then(results => {
-          const failed = results.find(result=>result.status==="rejected");
-          if (failed) {
-            results.forEach(result=>{ if (result.status==="fulfilled") result.value?.dispose(); });
-            throw failed.reason;
-          }
-          const [sheet,backdrop]=results.map(result=>result.value);
-          if (disposed || generation!==artworkGeneration) { sheet?.dispose(); backdrop?.dispose(); return; }
-          baseTexture?.dispose(); backdropTexture?.dispose();
-          pieceTextures.forEach(texture=>texture.dispose()); pieceTextures=[];
-          baseTexture=sheet; backdropTexture=backdrop;
-          if (sheet) sheet.colorSpace=THREE.SRGBColorSpace;
-          if (backdrop) backdrop.colorSpace=THREE.SRGBColorSpace;
-          scene.background=backdrop;
-          applyPieceTextures(); schedule();
-        }).catch(error => { if (!disposed && generation===artworkGeneration) onError(error); });
-      }
       schedule();
     },
     setVisible(value) { visible=value; if (!visible && frame) { cancelAnimationFrame(frame); frame=0; } else resize(); },
     dispose() {
       if (disposed) return;
-      disposed=true; artworkGeneration++;
+      disposed=true;
       if (frame) cancelAnimationFrame(frame);
       observer.disconnect(); document.removeEventListener("visibilitychange",visibility); motion.removeEventListener("change",schedule);
       renderer.domElement.removeEventListener("pointerup",pointer); renderer.domElement.removeEventListener("webglcontextlost",contextLost);
       clearPieces(); geometries.forEach(value=>value.dispose()); materials.forEach(value=>value.dispose());
       labelTextures.forEach(value=>value.dispose());
-      baseTexture?.dispose(); backdropTexture?.dispose(); sun.shadow.dispose(); renderer.dispose(); renderer.domElement.remove();
+      sun.shadow.dispose(); renderer.dispose(); renderer.domElement.remove();
     }
   };
 }

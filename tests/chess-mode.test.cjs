@@ -224,7 +224,7 @@ test("Chess artwork defaults on for each game and keeps the player's choice duri
   assert.equal(controls["chess-themed"].checked,true);
 });
 
-test("loading or replacing Chess artwork does not override the player's classic-piece choice", async () => {
+test("loading or replacing a Chess background preserves the player's display choice", async () => {
   const vm = require("node:vm");
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
   const start = source.indexOf("async function loadArt()"), end = source.indexOf("function promote()", start);
@@ -232,11 +232,11 @@ test("loading or replacing Chess artwork does not override the player's classic-
   const preview = {classList:{remove(){}}};
   let created = 0, renders = 0;
   const context = {current:{id:"game-1", artVersion:"v1", artApproved:false}, host:true, studio:true,
-    artKey:"", artLoading:false, artUrl:"", backgroundUrl:"", credentials:null,
+    artKey:"", artLoading:false, backgroundUrl:"", credentials:null,
     $:id=>id==="chess-themed"?checkbox:preview, Uint8Array, Blob, atob:()=>"x",
     URL:{createObjectURL:()=>"blob:"+(++created), revokeObjectURL(){}},
     Image:class {constructor(){this.width=1536;this.height=1024;} async decode(){}},
-    async rpc(){return {pieces:"eA==",background:"eA=="};}, render(){renders++;},
+    async rpc(){return {background:"eA=="};}, render(){renders++;},
     errorMessage(error){throw error;}};
   vm.runInNewContext(source.slice(start, end), context);
   await context.loadArt();
@@ -249,6 +249,31 @@ test("loading or replacing Chess artwork does not override the player's classic-
   await context.loadArt();
   assert.equal(checkbox.checked,false);
   assert.equal(renders,2);
+});
+
+test("a stale background cannot replace the background awaiting review", async () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const start = source.indexOf("async function loadArt()"), end = source.indexOf("function promote()", start);
+  let finishDecode, renders=0;
+  const revoked=[];
+  const context = {current:{id:"game-1", artVersion:"v1", artApproved:false}, host:true, studio:true,
+    artKey:"game-1:old", artLoading:false, backgroundUrl:"blob:old", credentials:null,
+    $:()=>({classList:{remove(){}}}), Uint8Array, Blob, atob:()=>"x",
+    URL:{createObjectURL:()=>"blob:stale", revokeObjectURL:url=>revoked.push(url)},
+    Image:class {decode(){return new Promise(resolve=>{finishDecode=resolve;});}},
+    async rpc(){return {background:"eA=="};}, render(){renders++;},
+    errorMessage(error){throw error;}};
+  vm.runInNewContext(source.slice(start, end), context);
+  const loading=context.loadArt();
+  await new Promise(resolve=>setImmediate(resolve));
+  context.current.artVersion="v2";
+  finishDecode();
+  await loading;
+  assert.equal(context.backgroundUrl,"blob:old");
+  assert.equal(context.artKey,"game-1:old");
+  assert.deepEqual(revoked,["blob:stale"]);
+  assert.equal(renders,0);
 });
 
 test("Chess player team cards show five slots per team, preserving order and the active player", async () => {
@@ -320,12 +345,11 @@ test("captured pieces survive a restored game, including en passant and promoted
   const promotion = new Chess();
   for (const move of ["a4", "h5", "a5", "h4", "a6", "h3", "axb7", "hxg2", "bxa8=Q", "gxh1=Q", "Qxh1"]) promotion.move(move);
   const restored = engineFor({moves: promotion.history(), fen: promotion.fen()});
-  context.renderCaptured(restored, true);
+  context.renderCaptured(restored);
   assert.deepEqual(elements["chess-captured-white"].children.map(item => item.attributes["aria-label"]), ["White pawn", "White rook"]);
   assert.deepEqual(elements["chess-captured-black"].children.map(item => item.attributes["aria-label"]), ["Black pawn", "Black rook", "Black queen"]);
   const queen = elements["chess-captured-black"].children[2].children[0];
-  assert.equal(queen.className, "chess-sprite");
-  assert.equal(queen.style.backgroundPosition, "20% 100%");
+  assert.equal(queen.attributes.class, "chess-piece-icon black");
   context.renderCaptured(new Chess(), false);
   assert.equal(elements["chess-captured-white"].children.length, 0);
   assert.equal(elements["chess-captured-black"].children.length, 0);
@@ -664,7 +688,7 @@ test("AI artwork is blocked on failed moderation and claims are released", async
   assert.equal(generated,0); assert.equal(released,1);
 });
 
-test("AI preparation requests and moderates two images using only the saved theme", async () => {
+test("AI preparation requests and moderates one background using only the saved theme", async () => {
   const {createHandler}=await handlerModule;
   let images=0,checks=0,stored=false;
   const encoded=Buffer.from([255,216,255,217]).toString("base64");
@@ -676,18 +700,41 @@ test("AI preparation requests and moderates two images using only the saved them
         assert.doesNotMatch(options.body,/11111111|22222222|PLAYER SECRET/);
         if(url.endsWith("moderations")){checks++;return Response.json({results:[{flagged:false}]});}
         if(url.endsWith("images/generations")){
-          assert.equal(JSON.parse(options.body).model,"gpt-image-2.5-flare");
+          const imageRequest=JSON.parse(options.body);
+          assert.equal(imageRequest.model,"gpt-image-2.5-flare");
+          assert.match(imageRequest.prompt,/background/);
+          assert.match(imageRequest.prompt,/An original cosmic garden/);
+          assert.doesNotMatch(imageRequest.prompt,/sprite sheet/);
           images++;return Response.json({data:[{b64_json:encoded}]});
         }
       }
       if(url.endsWith("chess_store_art")){
-        const args=JSON.parse(options.body); assert.equal(args.p_base64,encoded);assert.equal(args.p_background,encoded);
+        const args=JSON.parse(options.body); assert.equal(args.p_base64,encoded);assert.equal(args.p_background,null);
         stored=true;return Response.json(null);
       }
       throw new Error("Unexpected request");
     }});
   const result=await handle(request({type:"art",id:gameId}));
-  assert.equal(result.status,200);assert.equal(images,2);assert.equal(checks,3);assert.equal(stored,true);
+  assert.equal(result.status,200);assert.equal(images,1);assert.equal(checks,2);assert.equal(stored,true);
+});
+
+test("an unsafe generated Chess background is never stored", async () => {
+  const {createHandler}=await handlerModule;
+  let checks=0, stored=false, released=false;
+  const encoded=Buffer.from([255,216,255,217]).toString("base64");
+  const handle=createHandler({url:"https://database.invalid",anonKey:"public",serviceKey:"test",openAIKey:"test",
+    newId:()=>gameId,fetchImpl:async url=>{
+      if(url.endsWith("/auth/v1/user"))return Response.json({id:parent});
+      if(url.endsWith("chess_claim_art"))return Response.json("Forest");
+      if(url.endsWith("moderations"))return Response.json({results:[{flagged:++checks===2}]});
+      if(url.endsWith("images/generations"))return Response.json({data:[{b64_json:encoded}]});
+      if(url.endsWith("chess_store_art")){stored=true;return Response.json(null);}
+      if(url.endsWith("chess_release_art")){released=true;return Response.json(null);}
+      throw new Error("Unexpected request");
+    }});
+  assert.equal((await handle(request({type:"art",id:gameId}))).status,422);
+  assert.equal(stored,false);
+  assert.equal(released,true);
 });
 
 test("Chess artwork reports provider rejection categories and releases the generation job", async () => {
@@ -747,8 +794,11 @@ test("Chess database enforces ownership, private codes, connection locks, approv
   await db.query("select public.chess_create_code($1,1,$2,$3,$4,$5)",
     [id,hash(second),hash(code),"d".repeat(160),"e".repeat(24)]);
   await db.exec("reset role;set role anon");
+  await assert.rejects(db.query("select public.chess_redeem_code($1)",[code]),/permission denied/);
+  await db.exec("reset role");
   assert.equal((await one("select public.chess_redeem_code($1) as value",[code])).value.status,"ok");
   assert.equal((await one("select public.chess_redeem_code($1) as value",[code])).value.status,"invalid");
+  await db.exec("set role anon");
   assert.equal((await one("select public.chess_player_snapshot($1,$2) as value",[second,connection])).value.slot,1);
   await assert.rejects(db.query("select public.chess_player_snapshot($1,$2)",[second,"f".repeat(64)]),/already connected/);
   await db.exec("reset role;set role authenticated");
@@ -767,8 +817,9 @@ test("Chess database enforces ownership, private codes, connection locks, approv
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[parent]);
   await db.query("update public.chess_sessions set state=$2 where id=$1",[id,state]);
   const job = crypto.randomUUID(), encoded=Buffer.from([255,216,255,217]).toString("base64");
+  const legacyBackground=Buffer.from([255,216,255,0,217]).toString("base64");
   await db.query("select public.chess_claim_art($1,$2,$3)",[id,parent,job]);
-  await db.query("select public.chess_store_art($1,$2,$3,$4,$4)",[id,parent,job,encoded]);
+  await db.query("select public.chess_store_art($1,$2,$3,$4,$5)",[id,parent,job,encoded,legacyBackground]);
   await db.query("select set_config('request.jwt.claim.sub','',false)");
   await db.exec("set role anon");
   await assert.rejects(db.query("select public.chess_art($1,$2,$3)",[id,second,connection]),/unavailable/);
@@ -782,10 +833,31 @@ test("Chess database enforces ownership, private codes, connection locks, approv
   await db.exec("reset role");
   await db.query("select set_config('request.jwt.claim.sub','',false)");
   await db.exec("set role anon");
-  assert.equal((await one("select public.chess_art($1,$2,$3) as value",[id,second,connection])).value.pieces,encoded);
+  const legacyArt = (await one("select public.chess_art($1,$2,$3) as value",[id,second,connection])).value;
+  assert.equal(legacyArt.pieces,encoded);
+  assert.equal(legacyArt.background,legacyBackground);
   const approved = (await one("select public.chess_player_snapshot($1,$2) as value",[second,connection])).value;
   assert.equal(approved.hasArt,true);
   assert.equal(approved.artVersion,job);
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[parent]);
+  const backgroundJob = crypto.randomUUID();
+  await db.query("select public.chess_claim_art($1,$2,$3)",[id,parent,backgroundJob]);
+  await db.query("select public.chess_store_art($1,$2,$3,$4,null)",[id,parent,backgroundJob,encoded]);
+  assert.equal((await one("select backdrop is null as single_image from public.chess_sessions where id=$1",[id])).single_image,true);
+  await db.query("select set_config('request.jwt.claim.sub','',false)");
+  await db.exec("set role anon");
+  await assert.rejects(db.query("select public.chess_art($1,$2,$3)",[id,second,connection]),/unavailable/);
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[parent]);
+  await db.exec("set role authenticated");
+  await db.query("select public.chess_approve_art($1,$2)",[id,backgroundJob]);
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub','',false)");
+  await db.exec("set role anon");
+  const backgroundArt = (await one("select public.chess_art($1,$2,$3) as value",[id,second,connection])).value;
+  assert.equal(backgroundArt.background,encoded);
+  assert.equal(backgroundArt.pieces,null);
   await db.exec("reset role");
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[parent]);
   await db.query("update public.chess_sessions set state=$2 where id=$1",[id,next]);
@@ -809,8 +881,8 @@ test("Chess database enforces ownership, private codes, connection locks, approv
   await db.query("select set_config('request.jwt.claim.sub','',false)");
   await db.exec("set role anon");
   await assert.rejects(db.query("select public.chess_player_snapshot($1,$2)",[second,connection]),/saved/);
-  assert.equal((await one("select public.chess_redeem_code($1) as value",[code])).value.status,"invalid");
   await db.exec("reset role");
+  assert.equal((await one("select public.chess_redeem_code($1) as value",[code])).value.status,"invalid");
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[parent]);
   const extraId=(await one("select public.chess_create($1,$2,$3,0,'Space') as id",
     [parent,state,[hash("d".repeat(64)),hash("e".repeat(64))]])).id;

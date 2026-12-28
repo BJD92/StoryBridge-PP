@@ -9,6 +9,10 @@
 .chess-check { display: inline-flex; align-items: center; gap: 8px; padding: 10px 0; }
 .chess-check input { width: 20px; height: 20px; }
 .chess-name-fields, .chess-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.chess-name-fields > div { min-width: 0; }
+.chess-main .game-player-setup .field-label { display: flex; margin: 0 0 8px; }
+.chess-name-fields input[type="text"] { height: 48px; }
+.chess-main .game-host-player-choice { display: flex; margin: 8px 0 0; }
 .chess-teams section { padding: 10px 14px; border: 1px solid #7465a9; border-radius: 14px; background: linear-gradient(135deg, #302451, #252b55); }
 .chess-teams h3 { margin: 0 0 6px; color: #ffe28a; font-size: 14px; }
 .chess-teams ol { padding-left: 20px; margin: 0; font-size: 13px; overflow-wrap: anywhere; }

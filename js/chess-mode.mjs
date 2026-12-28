@@ -366,22 +366,26 @@ function renderInvitations() {
 }
 function namesForm() {
   const count = Number($("chess-count").value);
-  const old = Array.from($("chess-names").querySelectorAll("input")).map(input => input.value);
+  const old = Array.from($("chess-names").querySelectorAll('input[type="text"]')).map(input => input.value);
+  const hostChoice = $("chess-host-choice");
   $("chess-names").replaceChildren(...Array.from({length: count}, (_, index) => {
-    const label = document.createElement("label"), input = document.createElement("input");
-    label.textContent = "Player " + (index + 1) + (index === 0 && $("chess-host-plays").checked ? " (you)" : "");
+    const field = document.createElement("div"), label = document.createElement("label"), input = document.createElement("input");
+    label.className = "field-label"; label.htmlFor = "chess-player-name-" + index;
+    label.textContent = "Player " + (index + 1) + " name";
+    input.id = label.htmlFor; input.type = "text"; input.placeholder = "Enter a name";
     input.required = true; input.maxLength = 24; input.autocomplete = "off"; input.value = old[index] || "";
-    label.appendChild(input); return label;
+    field.append(label, input);
+    if (index === 0) field.appendChild(hostChoice);
+    return field;
   }));
 }
 if (host) {
   namesForm();
   $("chess-count").addEventListener("change", namesForm);
-  $("chess-host-plays").addEventListener("change", namesForm);
   $("chess-create").addEventListener("submit", async event => {
     event.preventDefault();
     if (busy) return;
-    const names = Array.from($("chess-names").querySelectorAll("input")).map(input => input.value.trim());
+    const names = Array.from($("chess-names").querySelectorAll('input[type="text"]')).map(input => input.value.trim());
     const preset = $("chess-theme").value, idea = $("chess-concept").value.trim();
     if (preset === "custom" && !idea) { message("Describe your original theme."); return; }
     const players = names.map(() => ({token: common.makeToken()}));

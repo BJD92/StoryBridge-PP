@@ -6,6 +6,63 @@ const crypto = require("node:crypto");
 const rules = import("../js/chess-rules.mjs");
 const handlerModule = import("../supabase/functions/chess-ai/handler.mjs");
 
+test("Chess player setup preserves names and host choice without submitting the checkbox as a player", async () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const start = source.indexOf("function namesForm()"), end = source.indexOf('  $("chess-start").addEventListener', start);
+  assert.ok(start >= 0 && end > start);
+  function node() {
+    return {
+      children: [], events: {}, value: "", parent: null,
+      append(...children) { for (const child of children) this.appendChild(child); },
+      appendChild(child) {
+        if (child.parent) child.parent.children = child.parent.children.filter(item => item !== child);
+        child.parent = this; this.children.push(child);
+      },
+      replaceChildren(...children) {
+        for (const child of this.children) child.parent = null;
+        this.children = []; this.append(...children);
+      },
+      querySelectorAll(selector) {
+        assert.equal(selector, 'input[type="text"]');
+        return this.children.flatMap(child => [
+          ...(child.type === "text" ? [child] : []), ...child.querySelectorAll(selector)
+        ]);
+      },
+      addEventListener(name, handler) { this.events[name] = handler; }
+    };
+  }
+  const elements = Object.fromEntries(["chess-count", "chess-names", "chess-host-choice", "chess-host-plays",
+    "chess-create", "chess-theme", "chess-concept", "chess-create-button", "chess-setup"].map(id => [id, node()]));
+  elements["chess-count"].value = "2";
+  elements["chess-host-plays"].type = "checkbox"; elements["chess-host-plays"].checked = true;
+  elements["chess-host-choice"].appendChild(elements["chess-host-plays"]);
+  elements["chess-theme"].value = "Forest";
+  const calls = [];
+  const context = {
+    document: {createElement: node}, $: id => elements[id], host: true, busy: false, current: null, userId: "host",
+    common: {makeToken: () => "token", hashToken: async () => "hash"},
+    localStorage: {setItem() {}, removeItem() {}}, errorMessage(error) { throw error; },
+    async perform(action) { await action(); }, async invoke(body) { calls.push(body); return {id: "game"}; }
+  };
+  vm.runInNewContext(source.slice(start, end) + "\n}", context);
+  const names = () => elements["chess-names"].querySelectorAll('input[type="text"]');
+  names()[0].value = "  Robin  "; names()[1].value = "Sage";
+  elements["chess-count"].value = "4"; elements["chess-count"].events.change();
+  assert.equal(names().length, 4);
+  assert.equal(names()[0].value, "  Robin  "); assert.equal(names()[1].value, "Sage");
+  assert.equal(elements["chess-host-choice"].parent, elements["chess-names"].children[0]);
+  assert.equal(elements["chess-host-plays"].checked, true);
+  elements["chess-count"].value = "2"; elements["chess-count"].events.change();
+  await elements["chess-create"].events.submit({preventDefault() {}});
+  assert.deepEqual(Array.from(calls[0].names), ["Robin", "Sage"]);
+  assert.equal(calls[0].hostSlot, 0);
+  elements["chess-host-plays"].checked = false;
+  await elements["chess-create"].events.submit({preventDefault() {}});
+  assert.deepEqual(Array.from(calls[1].names), ["Robin", "Sage"]);
+  assert.equal(calls[1].hostSlot, null);
+});
+
 test("Chess invitations use the shared code controls and preserve displayed codes across reloads", async () => {
   const vm = require("node:vm");
   const source=fs.readFileSync(path.join(__dirname,"..","js","chess-mode.mjs"),"utf8");

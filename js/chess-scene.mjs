@@ -66,7 +66,7 @@ export function createChessScene(container, onSquare, onError) {
     context.lineWidth = 4;
     context.beginPath(); context.arc(32,32,28,0,Math.PI*2); context.fill(); context.stroke();
     context.fillStyle = context.strokeStyle; context.font = "bold 39px sans-serif";
-    context.textAlign = "center"; context.textBaseline = "middle"; context.fillText(type.toUpperCase(),32,34);
+    context.textAlign = "center"; context.textBaseline = "middle"; context.fillText(type === "k" ? "\u{1f451}" : type === "n" ? "K" : type.toUpperCase(),32,34);
     const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
     labelTextures.add(texture);
     const surface = new THREE.SpriteMaterial({map:texture,depthTest:false});
@@ -154,7 +154,7 @@ export function createChessScene(container, onSquare, onError) {
     return label;
   }
   for (let i=0;i<8;i++) {
-    fileLabels.push(coordinate("abcdefgh"[i],i-3.5,4.15));
+    fileLabels.push(coordinate("ABCDEFGH"[i],i-3.5,4.15));
     rankLabels.push(coordinate(String(i+1),-4.15,3.5-i));
   }
   scene.add(pieces);

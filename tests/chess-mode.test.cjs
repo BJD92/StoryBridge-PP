@@ -127,6 +127,15 @@ test("the separate Chess host-player screen requires host sign-in and handles no
   assert.equal(messages.at(-1), "Sign in through mode selection to use Chess Studio.");
 });
 
+test("the Chess host opens and returns from player view in the same tab", () => {
+  const host = fs.readFileSync(path.join(__dirname, "..", "chess-host.html"), "utf8");
+  const player = fs.readFileSync(path.join(__dirname, "..", "chess-player.html"), "utf8");
+  const link = host.match(/<a\b[^>]*href="chess-player\.html\?host=1"[^>]*>/);
+  assert.ok(link);
+  assert.doesNotMatch(link[0], /target=/);
+  assert.match(player, /<a id="chess-return-studio"[^>]*href="chess-host\.html"/);
+});
+
 test("in-game Chess status appears directly below the board-view guidance", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "chess-player.html"), "utf8");
   assert.match(html, /id="chess-view-status"[^>]*>[^<]*<\/p>\s*<div id="chess-game-status"><\/div>/);
@@ -193,6 +202,7 @@ test("move confirmation defaults on but can be disabled or used without dialog s
   controls["chess-confirm-moves"].checked=true;
   assert.equal(await context.confirmMove(move),false);
   assert.equal(confirms,1);
+  assert.equal(controls["chess-move-confirm-message"].textContent, "Move pawn from E2 to E4?");
   for (const page of ["chess-host.html","chess-player.html"]) {
     const html = fs.readFileSync(path.join(__dirname,"..",page),"utf8");
     assert.match(html,/id="chess-confirm-moves" type="checkbox" checked/);
@@ -279,7 +289,7 @@ test("a stale background cannot replace the background awaiting review", async (
 test("Chess player team cards show five slots per team, preserving order and the active player", async () => {
   const vm = require("node:vm");
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
-  const start = source.indexOf("function renderTeams("), end = source.indexOf("function render()", start);
+  const start = source.indexOf("function playerConnection("), end = source.indexOf("function render()", start);
   assert.ok(start >= 0 && end > start);
   function node() {
     return {children: [], className: "", textContent: "",
@@ -290,7 +300,7 @@ test("Chess player team cards show five slots per team, preserving order and the
   }
   const container = node();
   const {createGame, activeSlot, nextTeamSlot, play} = await rules;
-  const context = {document: {createElement: node}, $: () => container, studio: false,
+  const context = {document: {createElement: node}, $: () => container, studio: false, hostPlayer: false, disconnected: false,
     current: {slot: 0}, nextTeamSlot, symbols: {w: {p: "W"}, b: {p: "B"}}};
   vm.runInNewContext(source.slice(start, end), context);
   for (const count of [2, 4, 6, 8, 10]) {
@@ -316,6 +326,56 @@ test("Chess player team cards show five slots per team, preserving order and the
     context.renderTeams(state, activeSlot(state));
     assert.equal(container.children.flatMap(team => team.children[1].children).filter(card => card.className.includes("is-current")).length, 0);
   }
+  const state = createGame(["Host", "Player"], max => max - 1);
+  context.hostPlayer = true;
+  context.current.connected = [{slot:1,connected:false}, {slot:0,connected:false}];
+  context.renderTeams(state, activeSlot(state));
+  assert.equal(container.children[0].children[1].children[0].children[2].textContent, "Connected");
+  assert.equal(container.children[1].children[1].children[0].children[2].textContent, "Waiting");
+  context.disconnected = true;
+  context.renderTeams(state, activeSlot(state));
+  assert.equal(container.children[1].children[1].children[0].children[2].textContent, "Unknown");
+});
+
+test("host player start requires every other player and hides outside the lobby", () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const start = source.indexOf("function playerConnection("), end = source.indexOf("function renderTeams(", start);
+  const button = {hidden:true, disabled:true, classList:{toggle(name, value) {
+    assert.equal(name,"hidden"); button.hidden=value;
+  }}};
+  const context = {$:()=>button, busy:false, disconnected:false,
+    current:{slot:0, ended:false, generating:false, state:{phase:"lobby",names:["Host","Player"]},
+      connected:[{slot:1,connected:false},{slot:0,connected:false}]}};
+  vm.runInNewContext(source.slice(start,end),context);
+  context.renderHostPlayerStart();
+  assert.equal(button.hidden,true);
+  assert.equal(button.disabled,true);
+  context.current.connected[0].connected=true;
+  context.renderHostPlayerStart();
+  assert.equal(button.hidden,false);
+  assert.equal(button.disabled,false);
+  context.current.generating=true;
+  context.renderHostPlayerStart();
+  assert.equal(button.disabled,true);
+  context.current.generating=false;
+  context.disconnected=true;
+  context.renderHostPlayerStart();
+  assert.equal(button.hidden,true);
+  context.disconnected=false;
+  context.current.connected=[];
+  context.renderHostPlayerStart();
+  assert.equal(button.hidden,true);
+  context.current.connected=[{slot:1,connected:true}];
+  context.current.slot=null;
+  context.renderHostPlayerStart();
+  assert.equal(button.hidden,true);
+  context.current.connected.push({slot:0,connected:true});
+  context.renderHostPlayerStart();
+  assert.equal(button.disabled,false);
+  context.current.state.phase="playing";
+  context.renderHostPlayerStart();
+  assert.equal(button.hidden,true);
 });
 
 test("captured pieces survive a restored game, including en passant and promoted pieces", async () => {
@@ -371,6 +431,42 @@ test("classic 2D pieces have six distinct shapes in both colours", () => {
     assert.ok(pieces.every(piece => piece.attributes.class === "chess-piece-icon " + label &&
       piece.attributes.viewBox === "0 0 64 64" && piece.attributes["aria-hidden"] === "true"));
   }
+});
+
+test("king badges show a crown and knight badges show K on both boards", () => {
+  const vm = require("node:vm");
+  const mode = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const start = mode.indexOf("  const squares = [];"), end = mode.indexOf("  const focused =", start);
+  assert.ok(start >= 0 && end > start);
+  function node() {
+    return {children: [], attributes: {}, append(...children) { this.children.push(...children); },
+      appendChild(child) { this.children.push(child); }, setAttribute(key, value) { this.attributes[key] = value; },
+      addEventListener() {}};
+  }
+  const context = {
+    document: {createElement: node}, files: "eg", ranks: "81", selected: "", legal: [], lastMove: [],
+    engine: {get(square) { return {type: square[0] === "e" ? "k" : "n", color: square[1] === "8" ? "b" : "w"}; }},
+    pieceNames: {k: "king", n: "knight"}, pieceVisual: node,
+    $: () => ({checked: false})
+  };
+  vm.runInNewContext(mode.slice(start, end) + "\nthis.squares = squares;", context);
+  assert.deepEqual(Array.from(context.squares, square => [square.attributes["aria-label"], square.children[1].textContent]), [
+    ["E8: Black king", "👑"], ["G8: Black knight", "K"],
+    ["E1: White king", "👑"], ["G1: White knight", "K"]
+  ]);
+  assert.ok(context.squares.every(square => square.children[1].attributes["aria-hidden"] === "true"));
+
+  const scene = fs.readFileSync(path.join(__dirname, "..", "js", "chess-scene.mjs"), "utf8");
+  const badgeStart = scene.indexOf("  function badgeMaterial("), badgeEnd = scene.indexOf("  function piece(", badgeStart);
+  assert.ok(badgeStart >= 0 && badgeEnd > badgeStart);
+  const labels = [];
+  const canvasContext = {beginPath() {}, arc() {}, fill() {}, stroke() {}, fillText(text) { labels.push(text); }};
+  const sceneContext = {document: {createElement: () => ({getContext: () => canvasContext})},
+    THREE: {CanvasTexture: class {}, SpriteMaterial: class {}, SRGBColorSpace: "srgb"},
+    badgeMaterials: new Map(), labelTextures: new Set(), materials: new Set()};
+  vm.runInNewContext(scene.slice(badgeStart, badgeEnd), sceneContext);
+  for (const color of ["w", "b"]) for (const type of ["k", "n"]) sceneContext.badgeMaterial(type, color);
+  assert.deepEqual(labels, ["👑", "K", "👑", "K"]);
 });
 
 test("Chess generates missing codes for every player, including the host, and preserves them across reloads", async () => {

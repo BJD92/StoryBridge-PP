@@ -6,7 +6,10 @@ Chess is a separate host/player mode. It supports 2, 4, 6, 8 or 10 players,
 randomly split into equal White/Black teams with a fixed random order per team.
 Standard chess sides alternate; each team's players rotate in that team's order.
 The host can spectate or play as player 1, counted in the total, and can open
-their own authenticated player screen from Chess Studio. Generate player codes
+their own authenticated player screen from Chess Studio in the same tab and
+return using the button at the top. In the host player screen, team cards show
+connection status and Start game appears once everyone required has connected.
+Generate player codes
 in the lobby, including an optional code for the playing host; existing displayed
 codes are preserved until individually replaced. The game starts only after all
 other players have connected and the host selects Start. Only the active
@@ -21,7 +24,8 @@ updated shared scripts together and reload already-open pages.
 
 The locally hosted Three.js 0.169.0 renderer provides real modeled pieces,
 a raised board, lighting and themed scenery. Piece letters help identify the
-models, and 3D coordinates follow the visible left and bottom edges. Every
+models; a crown identifies the king and K identifies the knight. Grid letters are
+capitalized, and 3D coordinates follow the visible left and bottom edges. Every
 screen smoothly turns toward the active team's side. Pin view holds a chosen
 side; Flip board also pins it.
 Reduced motion turns instantly. Turn off 3D board for the accessible 2D square

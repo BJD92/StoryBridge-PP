@@ -11,14 +11,14 @@
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <link rel="stylesheet" href="game-player.css?v=board-spacing1">
   <link rel="stylesheet" href="game-host.css?v=player-grid1">
-  <link rel="stylesheet" href="chess-mode.css?v=12">
+  <link rel="stylesheet" href="chess-mode.css?v=13">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chess1"></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="js/common.js?v=chess2" defer></script>
   <script src="js/invitation-share.js?v=2" defer></script>
-  <script type="module" src="js/chess-mode.mjs?v=13"></script>
+  <script type="module" src="js/chess-mode.mjs?v=15"></script>
 </head>
 <body class="dark-theme chess-page" data-chess-role="host">
   <header class="topbar game-host-header">
@@ -96,7 +96,7 @@
       <section class="panel game-host-panel">
       <div class="panel-heading"><div><h2>Your Chess game</h2><p class="subcopy">Guide the game and invite your players.</p></div></div>
       <div id="chess-teams" class="chess-teams"></div>
-      <a class="button button-outline chess-open-host-player" href="chess-player.html?host=1" target="_blank" rel="noopener">Open my player screen</a>
+      <a class="button button-outline chess-open-host-player" href="chess-player.html?host=1">Open my player screen</a>
       <div id="chess-host-controls" class="chess-host-controls">
         <section class="share-card game-share-card">
         <h3>Invite your players</h3>
@@ -139,7 +139,7 @@
       </div>
       <p id="chess-view-status" class="tiny-note" role="status">The board follows the active team's side. Pin it to keep your view.</p>
       <p id="chess-piece-help" class="tiny-note" role="status"></p>
-      <p class="tiny-note">Tap a piece, then its destination. For keyboard or screen-reader play, use the 2D board. K/Q/R/B/N/P identify pieces.</p>
+      <p class="tiny-note">Tap a piece, then its destination. For keyboard or screen-reader play, use the 2D board. A crown identifies the king and K identifies the knight.</p>
       <div id="chess-arena" class="chess-game-arena">
         <section class="chess-captured" aria-label="Captured white pieces">
           <h3>White pieces taken</h3><ul id="chess-captured-white"></ul><p>None yet</p>

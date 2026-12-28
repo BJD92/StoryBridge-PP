@@ -146,6 +146,21 @@ async function refresh() {
 }
 function canMove() { return Boolean(current && !current.ended && current.state.phase === "playing" &&
   current.slot === activeSlot(current.state) && !busy && !disconnected); }
+function playerConnection(index) {
+  if (disconnected || !Array.isArray(current.connected)) return "Unknown";
+  if (index === current.slot) return "Connected";
+  const player = current.connected.find(entry => entry?.slot === index);
+  return typeof player?.connected !== "boolean" ? "Unknown" : player.connected ? "Connected" : "Waiting";
+}
+function allPlayersConnected() {
+  return current.state.names.every((_, index) => playerConnection(index) === "Connected");
+}
+function renderHostPlayerStart() {
+  const start = $("chess-player-start");
+  const ready = current && !current.ended && current.state.phase === "lobby" && allPlayersConnected();
+  start.classList.toggle("hidden", !ready);
+  start.disabled = !ready || busy || disconnected || current.generating;
+}
 function renderTeams(state, active) {
   const teams = ["w", "b"].map((color, team) => {
     const section = document.createElement("section"), title = document.createElement("h3"), list = document.createElement("ol");
@@ -168,6 +183,13 @@ function renderTeams(state, active) {
         name.textContent = state.names[index] + (index === current.slot ? " (you)" : "");
         name.title = name.textContent;
         item.append(piece, name);
+        if (hostPlayer) {
+          const connection = document.createElement("span");
+          connection.className = "chess-player-connection";
+          connection.textContent = playerConnection(index);
+          if (connection.textContent === "Connected") connection.className += " is-connected";
+          item.appendChild(connection);
+        }
         if (isActive) {
           const badge = document.createElement("span");
           badge.className = "game-score-badge"; badge.textContent = "Current turn";
@@ -260,6 +282,7 @@ function render() {
     $("chess-scene").classList.add("hidden");
     ["chess-draw","chess-offer-draw","chess-decline-draw","chess-resign"].forEach(id => { $(id).disabled = true; });
     if (studio) $("chess-host-controls").classList.add("hidden");
+    if (hostPlayer) renderHostPlayerStart();
     return;
   }
   const engine = engineFor(state);
@@ -271,7 +294,10 @@ function render() {
   if (!$("chess-pin").checked) flipped = engine.turn() === "b";
   const slot = activeSlot(state);
   $("chess-turn").textContent = disconnected ? "Connection interrupted. Moves are disabled until the next successful refresh." :
-    state.phase === "finished" ? state.result : state.phase === "lobby" ? "Waiting for your host to start. Team order is fixed." :
+    state.phase === "finished" ? state.result : state.phase === "lobby" ?
+      (hostPlayer ? current.generating ? "Waiting for background generation." :
+        allPlayersConnected() ? "All players connected. Start the game." : "Waiting for players to connect." :
+        "Waiting for your host to start. Team order is fixed.") :
       (engine.turn() === "w" ? "White" : "Black") + ": " + state.names[slot] + "'s turn" +
         (current.slot === slot ? " - your move!" : "") + (engine.isCheck() ? " - check!" : "");
   $("chess-own-player").textContent = current.slot === null ? "You are spectating" :
@@ -288,15 +314,15 @@ function render() {
     button.className = "chess-square" + ((file.charCodeAt(0) + Number(rank)) % 2 === 0 ? " dark" : "") +
       (lastMove.includes(square) ? " last-move" : "") + (selected === square ? " selected" : "") +
       ($("chess-hints").checked && legal.includes(square) ? " legal" : "");
-    button.setAttribute("aria-label", square + (piece ? ": " + (piece.color === "w" ? "White " : "Black ") + pieceNames[piece.type] : ": empty") +
+    button.setAttribute("aria-label", square.toUpperCase() + (piece ? ": " + (piece.color === "w" ? "White " : "Black ") + pieceNames[piece.type] : ": empty") +
       ($("chess-hints").checked && legal.includes(square) ? ", legal destination" : "") +
       (lastMove.includes(square) ? ", last move" : ""));
     button.setAttribute("aria-pressed", String(selected === square));
     const coordinate = document.createElement("span");
-    coordinate.className = "chess-coordinate"; coordinate.textContent = square; coordinate.setAttribute("aria-hidden", "true");
+    coordinate.className = "chess-coordinate"; coordinate.textContent = square.toUpperCase(); coordinate.setAttribute("aria-hidden", "true");
     if (piece) {
       const visual = pieceVisual(piece), badge = document.createElement("span");
-      badge.className = "chess-badge" + (piece.color === "b" ? " black" : ""); badge.textContent = piece.type.toUpperCase();
+      badge.className = "chess-badge" + (piece.color === "b" ? " black" : ""); badge.textContent = piece.type === "k" ? "\u{1f451}" : piece.type === "n" ? "K" : piece.type.toUpperCase();
       badge.setAttribute("aria-hidden", "true");
       button.append(visual, badge);
     }
@@ -304,9 +330,9 @@ function render() {
     button.addEventListener("click", () => selectSquare(square));
     squares.push(button);
   }
-  const focused = document.activeElement?.getAttribute("aria-label")?.slice(0,2);
+  const focused = document.activeElement?.getAttribute("aria-label")?.slice(0,2).toLowerCase();
   $("chess-board").replaceChildren(...squares);
-  if (focused && /^[a-h][1-8]$/.test(focused)) squares.find(square => square.getAttribute("aria-label").startsWith(focused + ":"))?.focus({preventScroll: true});
+  if (focused && /^[a-h][1-8]$/.test(focused)) squares.find(square => square.getAttribute("aria-label").startsWith(focused.toUpperCase() + ":"))?.focus({preventScroll: true});
   const show3D = Boolean(scene && $("chess-3d").checked && !sceneFailed);
   $("chess-board").classList.toggle("chess-board-accessible", show3D);
   $("chess-scene").classList.toggle("hidden", !show3D);
@@ -331,6 +357,7 @@ function render() {
   $("chess-decline-draw").disabled = !canMove();
   $("chess-resign").disabled = !canMove();
   $("chess-themed").disabled = !artReady || (host && !current.artApproved);
+  if (hostPlayer) renderHostPlayerStart();
   if (studio) {
     $("chess-background-preview").alt = current.artApproved ? "Approved themed chess background" : "Unapproved themed chess background";
     $("chess-background-preview").classList.toggle("hidden", !artReady);
@@ -386,7 +413,7 @@ function promote() {
 function confirmMove(move) {
   if (!$("chess-confirm-moves").checked) return Promise.resolve(true);
   const dialog = $("chess-move-confirm");
-  $("chess-move-confirm-message").textContent = "Move " + pieceNames[move.piece] + " from " + move.from + " to " + move.to +
+  $("chess-move-confirm-message").textContent = "Move " + pieceNames[move.piece] + " from " + move.from.toUpperCase() + " to " + move.to.toUpperCase() +
     (move.captured ? ", capturing the " + pieceNames[move.captured] : "") + "?";
   if (typeof dialog.showModal !== "function") return Promise.resolve(window.confirm($("chess-move-confirm-message").textContent));
   dialog.returnValue = "cancel";
@@ -721,7 +748,14 @@ if (studio) {
   });
   $("chess-approve-art").addEventListener("click", () => perform(() =>
     rpc("chess_approve_art", {p_id: current.id, p_version: current.artVersion}), "Background approved."));
-} else $("chess-retry").addEventListener("click", refresh);
+} else {
+  $("chess-retry").addEventListener("click", refresh);
+  if (hostPlayer) $("chess-player-start").addEventListener("click", () => {
+    if (!current || current.ended || current.state.phase !== "lobby" || busy || disconnected ||
+        current.generating || !allPlayersConnected()) return;
+    perform(() => rpc("chess_start", {p_id: current.id}), "Game started.");
+  });
+}
 $("chess-hints").addEventListener("change", () => { if (current) render(); });
 $("chess-themed").addEventListener("change", () => { if (current) render(); });
 $("chess-flip").addEventListener("click", () => {
@@ -749,7 +783,7 @@ async function initializeScene() {
   if (sceneLoading || scene || sceneFailed) return;
   sceneLoading = true;
   try {
-    const {createChessScene} = await import("./chess-scene.mjs?v=11");
+    const {createChessScene} = await import("./chess-scene.mjs?v=13");
     scene = createChessScene($("chess-scene"), selectSquare, fallbackScene);
     if (current) render();
   } catch (error) { fallbackScene(error); }

@@ -27,6 +27,8 @@
 .game-player-page .chess-team-players .game-score-card { display: flex; min-height: 68px; }
 .chess-team-players .game-score-name { white-space: normal; overflow-wrap: anywhere; }
 .chess-team-players .chess-team-piece { color: #fff; font-size: 24px; }
+.chess-player-connection { font-size: 10px; line-height: 1.2; text-align: center; color: #ffe28a; }
+.chess-player-connection.is-connected { color: #8dffb4; }
 .chess-turn { font-size: 1.2rem; font-weight: 600; }
 .chess-board-controls, .chess-main .form-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 10px 0; }
 .chess-board-controls { font-size: 13px; }

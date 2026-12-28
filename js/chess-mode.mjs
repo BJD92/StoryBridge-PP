@@ -1,7 +1,9 @@
 import { activeSlot, engineFor } from "./chess-rules.mjs";
 
 const $ = id => document.getElementById(id);
-const host = document.body.dataset.chessRole === "host";
+const studio = document.body.dataset.chessRole === "host";
+const hostPlayer = !studio && new URLSearchParams(window.location.search).get("host") === "1";
+const host = studio || hostPlayer;
 const common = window.StoryBridge;
 let client;
 let current = null, userId = "", credentials = null, busy = false, syncing = false;
@@ -13,6 +15,11 @@ const symbols = {w: {k: "\u2654", q: "\u2655", r: "\u2656", b: "\u2657", n: "\u2
   b: {k: "\u265a", q: "\u265b", r: "\u265c", b: "\u265d", n: "\u265e", p: "\u265f"}};
 
 function message(text) { $("chess-status").textContent = text; }
+function placePlayerStatus(inGame) {
+  if (studio) return;
+  const status = $("chess-status"), container = $(inGame ? "chess-game-status" : "chess-connection-status");
+  if (status.parentElement !== container) container.appendChild(status);
+}
 function errorMessage(error) {
   console.error("Chess action failed", error);
   message(error.message || "Couldn't confirm this action. Check your connection and refresh.");
@@ -51,10 +58,16 @@ async function refresh() {
       await rpc("chess_player_snapshot", {p_token: credentials.token, p_connection: credentials.connection});
     if (!data && host) {
       current = null;
-      $("chess-setup").classList.remove("hidden");
-      $("chess-setup").open = true;
-      $("chess-create-button").disabled = false;
-      document.querySelector("main").classList.remove("has-game");
+      if (studio) {
+        $("chess-setup").classList.remove("hidden");
+        $("chess-setup").open = true;
+        $("chess-create-button").disabled = false;
+        document.querySelector("main").classList.remove("has-game");
+      } else {
+        placePlayerStatus(false);
+        message("No active Chess game. Return to Chess Studio to create one.");
+        $("chess-retry").classList.add("hidden");
+      }
       $("chess-game").classList.add("hidden");
       scene?.setVisible(false);
       return;
@@ -66,16 +79,16 @@ async function refresh() {
       if (backgroundUrl) URL.revokeObjectURL(backgroundUrl);
       artUrl = ""; backgroundUrl = ""; artKey = ""; autoTheme = "";
       $("chess-themed").checked = false;
-      if (host) {
+      if (studio) {
         $("chess-art-preview").removeAttribute("src"); $("chess-art-preview").classList.add("hidden");
         $("chess-background-preview").removeAttribute("src"); $("chess-background-preview").classList.add("hidden");
         $("chess-host-controls").classList.remove("hidden");
       }
     }
     if (current && (next.id !== current.id || next.revision !== current.revision)) selected = "";
-    if (!host && (!current || disconnected)) message("");
+    if (!studio && (!current || disconnected)) message("");
     current = next;
-    if (host && !current.ended && !localStorage.getItem("storybridge.chess.host." + current.id)) {
+    if (studio && !current.ended && !localStorage.getItem("storybridge.chess.host." + current.id)) {
       const pendingKey = "storybridge.chess.pending." + userId, saved = localStorage.getItem(pendingKey);
       if (saved) {
         const players = JSON.parse(saved);
@@ -91,21 +104,64 @@ async function refresh() {
       }
     }
     disconnected = false;
-    if (!host) $("chess-retry").classList.add("hidden");
+    if (!studio) $("chess-retry").classList.add("hidden");
     render();
     if (current.hasArt) loadArt();
   } catch (error) {
     disconnected = true;
-    if (!host) $("chess-retry").classList.remove("hidden");
+    if (!studio) $("chess-retry").classList.remove("hidden");
     if (current) render();
     errorMessage(error);
   } finally { syncing = false; }
 }
 function canMove() { return Boolean(current && !current.ended && current.state.phase === "playing" &&
   current.slot === activeSlot(current.state) && !busy && !disconnected); }
+function renderTeams(state, active) {
+  const teams = ["w", "b"].map((color, team) => {
+    const section = document.createElement("section"), title = document.createElement("h3"), list = document.createElement("ol");
+    const colorName = color === "w" ? "White" : "Black";
+    title.textContent = (studio ? colorName + " team" : "Team " + (team + 1) + " - " + colorName) +
+      (state.teams[color].includes(current.slot) ? " (your team)" : "");
+    if (!studio) list.className = "chess-team-players";
+    state.teams[color].forEach(index => {
+      const item = document.createElement("li"), isActive = state.phase === "playing" && active === index;
+      if (studio) {
+        item.textContent = state.names[index] + (current.slot === index ? " (you)" : "") +
+          (current.connected ? (index === current.slot || current.connected[index]?.connected ? " - connected" : " - waiting") : "");
+        if (isActive) item.className = "active";
+      } else {
+        item.className = "game-score-card" + (isActive ? " is-current" : "");
+        const piece = document.createElement("span"), name = document.createElement("strong");
+        piece.className = "game-piece game-score-avatar chess-team-piece";
+        piece.textContent = symbols[color].p; piece.setAttribute("aria-hidden", "true");
+        name.className = "game-score-name" + (index === current.slot ? " is-own-player" : "");
+        name.textContent = state.names[index] + (index === current.slot ? " (you)" : "");
+        name.title = name.textContent;
+        item.append(piece, name);
+        if (isActive) {
+          const badge = document.createElement("span");
+          badge.className = "game-score-badge"; badge.textContent = "Current turn";
+          item.appendChild(badge);
+        }
+      }
+      list.appendChild(item);
+    });
+    if (!studio) {
+      for (let index = state.teams[color].length; index < 5; index++) {
+        const item = document.createElement("li");
+        item.className = "game-score-card is-empty"; item.textContent = "Player Slot";
+        list.appendChild(item);
+      }
+    }
+    section.append(title, list);
+    return section;
+  });
+  $("chess-teams").replaceChildren(...teams);
+}
 function render() {
+  placePlayerStatus(true);
   $("chess-game").classList.remove("hidden");
-  if (host) {
+  if (studio) {
     document.querySelector("main").classList.add("has-game");
     $("chess-setup").classList.remove("hidden");
     $("chess-create-button").disabled = true;
@@ -123,7 +179,7 @@ function render() {
     scene?.setVisible(false);
     $("chess-scene").classList.add("hidden");
     ["chess-draw","chess-offer-draw","chess-decline-draw","chess-resign"].forEach(id => { $(id).disabled = true; });
-    if (host) $("chess-host-controls").classList.add("hidden");
+    if (studio) $("chess-host-controls").classList.add("hidden");
     return;
   }
   const engine = engineFor(state);
@@ -135,21 +191,7 @@ function render() {
         (current.slot === slot ? " - your move!" : "") + (engine.isCheck() ? " - check!" : "");
   $("chess-own-player").textContent = current.slot === null ? "You are spectating" :
     state.names[current.slot] + " - " + (state.teams.w.includes(current.slot) ? "White team" : "Black team");
-  const teams = ["w", "b"].map(color => {
-    const section = document.createElement("section"), title = document.createElement("h3"), list = document.createElement("ol");
-    title.textContent = (color === "w" ? "White team" : "Black team") +
-      (state.teams[color].includes(current.slot) ? " (your team)" : "");
-    state.teams[color].forEach(index => {
-      const item = document.createElement("li");
-      item.textContent = state.names[index] + (current.slot === index ? " (you)" : "") +
-        (host && current.connected ? (index === current.slot || current.connected[index]?.connected ? " - connected" : " - waiting") : "");
-      if (state.phase === "playing" && slot === index) item.className = "active";
-      list.appendChild(item);
-    });
-    section.append(title, list);
-    return section;
-  });
-  $("chess-teams").replaceChildren(...teams);
+  renderTeams(state, slot);
   const files = flipped ? "hgfedcba" : "abcdefgh";
   const ranks = flipped ? "12345678" : "87654321";
   const legal = selected && canMove() ? engine.moves({square: selected, verbose: true}).map(move => move.to) : [];
@@ -205,13 +247,13 @@ function render() {
   }));
   $("chess-draw").disabled = !canMove() || (!engine.isThreefoldRepetition() && !engine.isDrawByFiftyMoves());
   const opposingOffer = state.drawOffer && state.drawOffer !== engine.turn();
-  $("chess-offer-draw").textContent = opposingOffer ? "Accept draw" : state.drawOffer ? "Draw offered; make your move" : "Offer draw";
+  $("chess-offer-draw").textContent = opposingOffer ? "Accept Draw" : state.drawOffer ? "Draw offered; make your move" : "Offer Draw";
   $("chess-offer-draw").disabled = !canMove() || Boolean(state.drawOffer && !opposingOffer);
   $("chess-decline-draw").classList.toggle("hidden", !opposingOffer);
   $("chess-decline-draw").disabled = !canMove();
   $("chess-resign").disabled = !canMove();
   $("chess-themed").disabled = !artUrl || (host && !current.artApproved);
-  if (host) {
+  if (studio) {
     $("chess-start").disabled = busy || state.phase !== "lobby" || current.generating;
     $("chess-generate-art").disabled = busy || state.phase !== "lobby" || current.generating;
     $("chess-art-review").classList.toggle("hidden", state.phase !== "lobby");
@@ -253,7 +295,7 @@ async function loadArt() {
     if (artUrl) URL.revokeObjectURL(artUrl);
     if (backgroundUrl) URL.revokeObjectURL(backgroundUrl);
     artUrl = url; backgroundUrl = backdrop; artKey = key;
-    if (host) {
+    if (studio) {
       $("chess-art-preview").src = url; $("chess-art-preview").classList.remove("hidden");
       $("chess-background-preview").src = backdrop; $("chess-background-preview").classList.remove("hidden");
     }
@@ -379,7 +421,7 @@ function namesForm() {
     return field;
   }));
 }
-if (host) {
+if (studio) {
   namesForm();
   $("chess-count").addEventListener("change", namesForm);
   $("chess-create").addEventListener("submit", async event => {
@@ -470,6 +512,10 @@ $("chess-decline-draw").addEventListener("click", () => drawAction("decline_draw
 async function initialize() {
   if (!common) throw new Error("Chess tools could not load. Refresh the page and check your connection.");
   client = common.getClient();
+  if (hostPlayer) {
+    $("chess-join-another").classList.add("hidden");
+    $("chess-return-studio").classList.remove("hidden");
+  }
   if (host) {
     const result = await client.auth.getUser();
     if (result.error || !result.data.user) {
@@ -477,8 +523,8 @@ async function initialize() {
     }
     userId = result.data.user.id;
     common.updateConnectionStatus(true);
-    $("chess-create-button").disabled = false;
-    message("Create a game or continue your active Chess game.");
+    if (studio) $("chess-create-button").disabled = false;
+    message(studio ? "Create a game or continue your active Chess game." : "Connecting to your Chess game...");
   } else {
     const rejected = common.rejectPrivatePlayerLink(), player = common.readCodePlayer(true);
     if (rejected || !player || player.mode !== "chess") {
@@ -491,7 +537,7 @@ async function initialize() {
     credentials = {token: player.token, connection};
   }
   await refresh();
-  if (host && current) $("chess-setup").open = false;
+  if (studio && current) $("chess-setup").open = false;
   await initializeScene();
   window.setInterval(() => { if (!document.hidden && (!host || userId)) refresh(); }, 3000);
 }

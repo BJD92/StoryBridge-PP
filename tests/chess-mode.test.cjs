@@ -40,7 +40,7 @@ test("Chess player setup preserves names and host choice without submitting the 
   elements["chess-theme"].value = "Forest";
   const calls = [];
   const context = {
-    document: {createElement: node}, $: id => elements[id], host: true, busy: false, current: null, userId: "host",
+    document: {createElement: node}, $: id => elements[id], studio: true, busy: false, current: null, userId: "host",
     common: {makeToken: () => "token", hashToken: async () => "hash"},
     localStorage: {setItem() {}, removeItem() {}}, errorMessage(error) { throw error; },
     async perform(action) { await action(); }, async invoke(body) { calls.push(body); return {id: "game"}; }
@@ -61,6 +61,87 @@ test("Chess player setup preserves names and host choice without submitting the 
   await elements["chess-create"].events.submit({preventDefault() {}});
   assert.deepEqual(Array.from(calls[1].names), ["Robin", "Sage"]);
   assert.equal(calls[1].hostSlot, null);
+});
+
+test("the separate Chess host-player screen requires host sign-in and handles no active game", async () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const initStart = source.indexOf("async function initialize()"), initEnd = source.indexOf('window.addEventListener("pagehide"', initStart);
+  const refreshStart = source.indexOf("async function refresh()"), refreshEnd = source.indexOf("function canMove()", refreshStart);
+  const statusStart = source.indexOf("function placePlayerStatus("), statusEnd = source.indexOf("function errorMessage(", statusStart);
+  assert.ok(initStart >= 0 && initEnd > initStart && refreshStart >= 0 && refreshEnd > refreshStart && statusStart >= 0 && statusEnd > statusStart);
+  const elements = Object.fromEntries(["chess-join-another", "chess-return-studio", "chess-retry", "chess-game",
+    "chess-status", "chess-game-status", "chess-connection-status"].map(id =>
+    [id, {classList: {add() {}, remove() {}}}]));
+  for (const id of ["chess-game-status", "chess-connection-status"]) {
+    elements[id].appendChild = child => { child.parentElement = elements[id]; };
+  }
+  const messages = [], calls = [];
+  let signedIn = true;
+  const client = {
+    auth: {async getUser() { return {data: {user: signedIn ? {id: "host"} : null}}; }},
+    async rpc(name, args) { calls.push({name, args}); return {data: null}; }
+  };
+  const context = {
+    $: id => { assert.ok(elements[id], `Unexpected studio element: ${id}`); return elements[id]; },
+    studio: false, hostPlayer: true, host: true, common: {getClient: () => client, updateConnectionStatus() {}},
+    client: null, current: null, userId: "", credentials: null, syncing: false, busy: false, scene: null,
+    document: {hidden: false}, window: {setInterval() {}}, message: text => messages.push(text),
+    async rpc(name, args) { return (await client.rpc(name, args)).data; },
+    async initializeScene() {}, errorMessage(error) { throw error; }
+  };
+  vm.runInNewContext(source.slice(statusStart, statusEnd) + source.slice(refreshStart, refreshEnd) + source.slice(initStart, initEnd), context);
+  context.placePlayerStatus(true);
+  assert.equal(elements["chess-status"].parentElement, elements["chess-game-status"]);
+  await context.initialize();
+  assert.equal(context.userId, "host");
+  assert.equal(calls[0].name, "chess_host_snapshot");
+  assert.equal(messages.at(-1), "No active Chess game. Return to Chess Studio to create one.");
+  assert.equal(elements["chess-status"].parentElement, elements["chess-connection-status"]);
+  calls.length = 0; signedIn = false;
+  await context.initialize();
+  assert.equal(calls.length, 0);
+  assert.equal(messages.at(-1), "Sign in through mode selection to use Chess Studio.");
+});
+
+test("Chess player team cards show five slots per team, preserving order and the active player", async () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const start = source.indexOf("function renderTeams("), end = source.indexOf("function render()", start);
+  assert.ok(start >= 0 && end > start);
+  function node() {
+    return {children: [], className: "", textContent: "",
+      append(...children) { this.children.push(...children); },
+      appendChild(child) { this.children.push(child); },
+      replaceChildren(...children) { this.children = children; },
+      setAttribute() {}};
+  }
+  const container = node();
+  const context = {document: {createElement: node}, $: () => container, studio: false,
+    current: {slot: 0}, symbols: {w: {p: "W"}, b: {p: "B"}}};
+  vm.runInNewContext(source.slice(start, end), context);
+  const {createGame, activeSlot, play} = await rules;
+  for (const count of [2, 4, 6, 8, 10]) {
+    let state = createGame(Array.from({length: count}, (_, index) => "Player " + index), max => max - 1);
+    state.phase = "playing";
+    context.renderTeams(state, activeSlot(state));
+    for (const [team, color] of ["w", "b"].entries()) {
+      const [heading, list] = container.children[team].children;
+      assert.match(heading.textContent, new RegExp("^Team " + (team + 1)));
+      assert.equal(list.children.length, 5);
+      assert.deepEqual(list.children.slice(0, count / 2).map(card => card.children[1].textContent),
+        state.teams[color].map(index => state.names[index] + (index === 0 ? " (you)" : "")));
+      assert.equal(list.children.filter(card => card.className.includes("is-empty")).length, 5 - count / 2);
+      assert.equal(list.children.filter(card => card.className.includes("is-current")).length, team === 0 ? 1 : 0);
+    }
+    state = play(state, activeSlot(state), {type: "move", from: "e2", to: "e4"});
+    context.renderTeams(state, activeSlot(state));
+    assert.equal(container.children[0].children[1].children.filter(card => card.className.includes("is-current")).length, 0);
+    assert.equal(container.children[1].children[1].children.filter(card => card.className.includes("is-current")).length, 1);
+    state.phase = "finished";
+    context.renderTeams(state, activeSlot(state));
+    assert.equal(container.children.flatMap(team => team.children[1].children).filter(card => card.className.includes("is-current")).length, 0);
+  }
 });
 
 test("Chess invitations use the shared code controls and preserve displayed codes across reloads", async () => {

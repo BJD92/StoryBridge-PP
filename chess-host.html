@@ -11,12 +11,12 @@
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <link rel="stylesheet" href="game-player.css?v=board-spacing1">
   <link rel="stylesheet" href="game-host.css?v=player-grid1">
-  <link rel="stylesheet" href="chess-mode.css?v=3">
+  <link rel="stylesheet" href="chess-mode.css?v=6">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chess1"></script>
   <script src="js/common.js?v=chess2" defer></script>
   <script src="js/invitation-share.js?v=2" defer></script>
-  <script type="module" src="js/chess-mode.mjs?v=3"></script>
+  <script type="module" src="js/chess-mode.mjs?v=6"></script>
 </head>
 <body class="dark-theme chess-page" data-chess-role="host">
   <header class="topbar game-host-header">
@@ -62,7 +62,7 @@
         <textarea id="chess-concept" maxlength="400" rows="3" placeholder="An original magical garden with friendly woodland chess pieces"></textarea>
         <p>Use fictional nicknames. Don't enter personal information, brands or existing fictional characters. Player names are not sent to AI.</p>
         <h2 class="setup-step-heading">3. Create your game</h2>
-        <p class="tiny-note">End your active game before creating another. You can play directly in the live player view.</p>
+        <p class="tiny-note">End your active game before creating another. Open your own player screen when your game is ready.</p>
         <button class="button button-primary" id="chess-create-button" type="submit" disabled>Create Chess game</button>
       </form>
     </details>
@@ -70,6 +70,7 @@
       <section class="panel game-host-panel">
       <div class="panel-heading"><div><h2>Your Chess game</h2><p class="subcopy">Guide the game and invite your players.</p></div></div>
       <div id="chess-teams" class="chess-teams"></div>
+      <a class="button button-outline chess-open-host-player" href="chess-player.html?host=1" target="_blank" rel="noopener">Open my player screen</a>
       <div id="chess-host-controls" class="chess-host-controls">
         <section class="share-card game-share-card">
         <h3>Invite your players</h3>
@@ -115,10 +116,10 @@
         <div id="chess-board" class="chess-board" role="group" aria-label="Chess board"></div>
       </div></div>
       <div class="form-actions">
-        <button id="chess-draw" type="button" class="button button-outline">Claim draw</button>
-        <button id="chess-offer-draw" type="button" class="button button-outline">Offer draw</button>
+        <button id="chess-draw" type="button" class="button button-outline">Claim Draw</button>
+        <button id="chess-offer-draw" type="button" class="button button-outline">Offer Draw</button>
         <button id="chess-decline-draw" type="button" class="button button-outline hidden">Decline draw</button>
-        <button id="chess-resign" type="button" class="button button-outline">Resign for my team</button>
+        <button id="chess-resign" type="button" class="button button-outline">Resign</button>
       </div>
       <p class="tiny-note">Only your team's active player can move or resign.</p>
       <details><summary>Move history</summary><ol id="chess-moves"></ol></details>

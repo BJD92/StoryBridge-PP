@@ -9,6 +9,8 @@
 .chess-check { display: inline-flex; align-items: center; gap: 8px; padding: 10px 0; }
 .chess-check input { width: 20px; height: 20px; }
 .chess-name-fields, .chess-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.chess-main .game-management { gap: 32px; }
+.chess-open-host-player { margin-top: 20px; }
 .chess-name-fields > div { min-width: 0; }
 .chess-main .game-player-setup .field-label { display: flex; margin: 0 0 8px; }
 .chess-name-fields input[type="text"] { height: 48px; }
@@ -17,6 +19,10 @@
 .chess-teams h3 { margin: 0 0 6px; color: #ffe28a; font-size: 14px; }
 .chess-teams ol { padding-left: 20px; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .chess-teams .active { font-weight: 700; color: #ffc875; }
+.game-player-page .chess-team-players { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 0; list-style: none; }
+.game-player-page .chess-team-players .game-score-card { display: flex; min-height: 68px; }
+.chess-team-players .game-score-name { white-space: normal; overflow-wrap: anywhere; }
+.chess-team-players .chess-team-piece { color: #fff; font-size: 24px; }
 .chess-turn { font-size: 1.2rem; font-weight: 600; }
 .chess-board-controls, .chess-main .form-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 10px 0; }
 .chess-board-controls { font-size: 13px; }
@@ -30,7 +36,8 @@
 .chess-play-layout { grid-template-columns: minmax(130px, 180px) minmax(0, 1fr); }
 .game-player-page .chess-play-info { width: auto; padding: 12px; }
 .game-player-page .chess-play-info .game-controls { width: 100%; align-items: stretch; justify-content: flex-start; }
-.chess-play-info .button { padding: 10px; font-size: 13px; }
+.chess-instructions { margin: 4px 0 0; }
+.game-player-page .chess-play-info .game-controls .button { width: min(100%, 96px); aspect-ratio: 1; padding: 10px; border-radius: 12px; font-size: 13px; }
 .chess-square { position: relative; display: grid; place-items: center; min-width: 0; padding: 2px; border: 0; border-radius: 0; background: var(--chess-light); color: #13151a; touch-action: manipulation; }
 .chess-square.dark { background: var(--chess-dark); }
 .chess-square.selected { box-shadow: inset 0 0 0 4px #e87c24; }
@@ -44,7 +51,8 @@
 .chess-badge { position: absolute; right: 2px; top: 2px; border: 1px solid #292632; border-radius: 3px; font-weight: 700; font-size: 12px; padding: 1px 3px; z-index: 2; background: #fff; color: #171320; }
 .chess-badge.black { background: #171320; color: #fff; border-color: #fff; }
 .chess-invitations .game-invitation { overflow-wrap: anywhere; }
-.chess-invitations .game-invitation + .game-invitation { border-top: 1px solid #ffffff30; margin-top: 12px; padding-top: 12px; }
+.chess-invitations { margin: 20px 0; }
+.chess-invitations .game-invitation + .game-invitation { border-top: 1px solid #ffffff30; margin-top: 20px; padding-top: 20px; }
 .chess-invitations strong { display: block; margin-bottom: 6px; }
 .chess-invitations .join-code-value { font-size: 18px; }
 .chess-invitations p { font-size: 11px; }
@@ -52,6 +60,7 @@
 .chess-main dialog { max-width: min(90vw, 480px); }
 @media (max-width: 600px) {
   .chess-name-fields { grid-template-columns: 1fr; }
+  .game-player-page .chess-teams { grid-template-columns: 1fr; }
   .chess-play-layout { grid-template-columns: minmax(0, 1fr); }
   .game-player-page .chess-play-info .game-controls { flex-direction: row; flex-wrap: wrap; }
 }

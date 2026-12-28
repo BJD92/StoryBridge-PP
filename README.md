@@ -5,7 +5,8 @@
 Chess is a separate host/player mode. It supports 2, 4, 6, 8 or 10 players,
 randomly split into equal White/Black teams with a fixed random order per team.
 Standard chess sides alternate; each team's players rotate in that team's order.
-The host can spectate or play as player 1, counted in the total. Only the active
+The host can spectate or play as player 1, counted in the total, and can open
+their own authenticated player screen from Chess Studio. Only the active
 player can move, offer/accept a draw or resign for their team. No clock, undo or
 chat is included. The Studio and connected player page reuse Game mode's layouts,
 theme, controls and invitation styling. All players enter their code on

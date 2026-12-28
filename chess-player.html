@@ -10,26 +10,28 @@
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <link rel="stylesheet" href="game-player.css?v=board-spacing1">
-  <link rel="stylesheet" href="chess-mode.css?v=2">
+  <link rel="stylesheet" href="chess-mode.css?v=6">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chess1"></script>
   <script src="js/common.js?v=chess2" defer></script>
-  <script type="module" src="js/chess-mode.mjs?v=2"></script>
+  <script type="module" src="js/chess-mode.mjs?v=6"></script>
 </head>
 <body class="dark-theme game-player-page chess-page" data-chess-role="player">
   <header class="topbar">
     <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt="" aria-hidden="true"><span>StoryBridge<small>Chess Master - Adventure Board</small></span></a>
     <div class="top-actions game-player-actions">
       <a class="button button-outline game-help-button" href="how-to-play.html?mode=chess" target="_blank" rel="noopener">How to play</a>
-      <a class="button button-outline" href="player.html?join=1">Join another adventure</a>
+      <a id="chess-join-another" class="button button-outline" href="player.html?join=1">Join another adventure</a>
+      <a id="chess-return-studio" class="button button-outline hidden" href="chess-host.html">Back to Chess Studio</a>
     </div>
   </header>
   <main class="game-player-main chess-main">
     <section class="panel game-player-panel chess-player-panel">
-    <p id="chess-status" class="form-message" role="status" aria-live="polite">Connecting to your game...</p>
+    <div id="chess-connection-status"><p id="chess-status" class="form-message" role="status" aria-live="polite">Connecting to your game...</p></div>
     <button id="chess-retry" class="button button-outline" type="button">Retry connection</button>
     <section id="chess-game" class="hidden" aria-labelledby="chess-game-title">
       <h2 id="chess-game-title">Your Chess game</h2>
+      <p class="tiny-note chess-instructions">Tap a piece, then its destination. Use 2D for keyboard or screen-reader play.</p>
       <p id="chess-turn" class="chess-turn" role="status" aria-live="polite"></p>
       <div id="chess-own-player" class="game-own-player"></div>
       <div class="chess-board-controls">
@@ -42,12 +44,12 @@
       <p id="chess-view-status" class="tiny-note" role="status">The board follows the active team's side. Pin it to keep your view.</p>
       <div class="game-play-layout chess-play-layout">
       <aside class="game-play-info chess-play-info" aria-label="Game controls">
-        <p class="tiny-note">Tap a piece, then its destination. Use 2D for keyboard or screen-reader play.</p>
+        <div id="chess-game-status"></div>
         <div class="game-controls">
-        <button id="chess-draw" type="button" class="button button-outline">Claim draw</button>
-        <button id="chess-offer-draw" type="button" class="button button-outline">Offer draw</button>
+        <button id="chess-draw" type="button" class="button button-outline">Claim Draw</button>
+        <button id="chess-offer-draw" type="button" class="button button-outline">Offer Draw</button>
         <button id="chess-decline-draw" type="button" class="button button-outline hidden">Decline draw</button>
-        <button id="chess-resign" type="button" class="button button-outline">Resign for my team</button>
+        <button id="chess-resign" type="button" class="button button-outline">Resign</button>
         </div>
       </aside>
       <div class="game-play-board">

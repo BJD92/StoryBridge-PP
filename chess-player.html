@@ -6,16 +6,18 @@
   <meta name="referrer" content="no-referrer">
   <title>StoryBridge - Play Chess</title>
   <link rel="icon" href="storybridge-mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=buttons1-chess1">
+  <link rel="stylesheet" href="styles.css?v=mode-polish1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
-  <link rel="stylesheet" href="game-player.css?v=board-spacing1">
-  <link rel="stylesheet" href="chess-mode.css?v=14">
+  <link rel="stylesheet" href="game-player.css?v=mode-polish1">
+  <link rel="stylesheet" href="chess-mode.css?v=15">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chess1"></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
-  <script src="js/common.js?v=chess2" defer></script>
-  <script type="module" src="js/chess-mode.mjs?v=17"></script>
+  <script src="js/common.js?v=mode-polish1" defer></script>
+  <script src="js/mode-interface.js?v=1" defer></script>
+  <script src="js/player-tips.js?v=1" defer></script>
+  <script type="module" src="js/chess-mode.mjs?v=18"></script>
 </head>
 <body class="dark-theme game-player-page chess-page" data-chess-role="player">
   <header class="topbar">
@@ -39,14 +41,28 @@
       <p class="tiny-note chess-instructions">Tap a piece, then its destination. Use 2D for keyboard or screen-reader play. A crown identifies the king and K identifies the knight.</p>
       <p id="chess-turn" class="chess-turn" role="status" aria-live="polite"></p>
       <div id="chess-own-player" class="game-own-player"></div>
-      <div class="chess-board-controls">
+      <div class="player-tips" id="player-tips" data-mode="chess" hidden>
+        <details id="player-tips-details">
+          <summary>First Game Tips</summary>
+          <ul>
+            <li>Wait for your name to be highlighted, then choose one of your team's pieces and a legal square.</li>
+            <li>Discuss moves with teammates. Confirm Moves lets you check before sending your move.</li>
+            <li>Open Board Settings to pin or flip the view, change hints, or use the 2D board.</li>
+            <li>Practice pauses the live game. Everyone solves independently; mistakes do not change the match.</li>
+            <li>If the connection fails, wait for a successful refresh before trying another move.</li>
+          </ul>
+          <button id="player-tips-dismiss" class="button button-outline" type="button">Got It</button>
+        </details>
+        <p id="player-tips-error" class="player-tips-error" role="status"></p>
+      </div>
+      <details class="mode-settings"><summary>Board Settings</summary><div class="chess-board-controls">
         <label class="chess-check"><input id="chess-hints" type="checkbox" checked> Highlight Legal Moves</label>
         <label class="chess-check"><input id="chess-confirm-moves" type="checkbox" checked> Confirm Moves</label>
         <label class="chess-check"><input id="chess-themed" type="checkbox" checked disabled title="Available after the background is approved"> Approved Background</label>
         <label class="chess-check"><input id="chess-3d" type="checkbox" checked> 3D Board</label>
         <label class="chess-check"><input id="chess-pin" type="checkbox"> Pin View</label>
         <button id="chess-flip" class="button button-outline" type="button">Flip Board</button>
-      </div>
+      </div></details>
       <p id="chess-view-status" class="tiny-note" role="status">The board follows the active team's side. Pin it to keep your view.</p>
       <div id="chess-game-status"></div>
       <p id="chess-piece-help" class="tiny-note" role="status"></p>
@@ -100,7 +116,9 @@
         </div>
       </div>
       </div>
-      <div id="chess-teams" class="chess-teams game-scoreboard"></div>
+      <details class="mode-settings chess-team-details"><summary>Teams and Players</summary>
+        <div id="chess-teams" class="chess-teams game-scoreboard"></div>
+      </details>
       <p class="tiny-note">Only the active player can move. Talk with teammates by your usual call or in person; no chat, clocks or undo.</p>
       <details><summary>Move history</summary><ol id="chess-moves"></ol></details>
     </section>

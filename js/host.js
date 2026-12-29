@@ -1398,7 +1398,7 @@
     $("mode-chooser").classList.toggle("hidden", !isAuthenticated || storyModeSelected);
     $("studio").classList.toggle("hidden", !isAuthenticated || !storyModeSelected);
     $("reset-fields").classList.toggle("hidden", !isAuthenticated || !storyModeSelected);
-    $("sign-out").classList.toggle("hidden", !isAuthenticated || storyModeSelected);
+    $("sign-out").classList.toggle("hidden", !isAuthenticated);
     $("return-modes").classList.toggle("hidden", !isAuthenticated || !storyModeSelected);
   }
 
@@ -3035,8 +3035,7 @@
           !sessions.some(function (session) { return session.id === currentSession.id; })) {
         throw new Error("The current adventure could not be verified. Refresh and try again.");
       }
-      if (sessions.length && !window.confirm("Returning to game mode selection will end all " + sessions.length +
-          " active Story Master adventure(s) for every player. Story adventures cannot be saved and closed. Continue?")) return;
+      if (sessions.length && await window.StoryBridge.chooseModeSwitch("Story", sessions.length, false) !== "end") return;
       if (currentSession && sessions.some(function (session) { return session.id === currentSession.id; })) {
         var id = currentSession.id;
         endingSession = false;
@@ -3075,6 +3074,7 @@
       returningToModes = false;
       $("return-modes").disabled = false;
       $("create-session").disabled = false;
+      if (storyModeSelected) $("return-modes").focus();
       if (currentSession) renderDiscussionNotes(currentSession);
     }
   }

@@ -6,6 +6,46 @@ const crypto = require("node:crypto");
 const rules = import("../js/chess-rules.mjs");
 const handlerModule = import("../supabase/functions/chess-ai/handler.mjs");
 
+test("Chess mode switching requires an explicit decision and successful server cleanup", async () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const start = source.indexOf("async function switchChessMode("), end = source.indexOf("function savedPlayers()", start);
+  for (const scenario of ["stay", "save", "end", "failed", "empty", "lobby", "busy", "remaining"]) {
+    const calls = [], removed = [], errors = [];
+    let snapshotCount = 0, navigated = false, canSave;
+    const context = {
+      busy: scenario === "busy", codeBusy: false, syncing: false,
+      message(text) { errors.push(text); }, errorMessage(error) { errors.push(error.message); },
+      refresh: async () => {}, localStorage: { removeItem(key) { removed.push(key); } },
+      common: { async chooseModeSwitch(mode, count, eligible) {
+        assert.equal(mode, "Chess"); assert.equal(count, 1); canSave = eligible;
+        return scenario === "stay" || scenario === "lobby" ? "stay" : scenario === "end" ? "end" : "save";
+      } },
+      window: { location: { assign(url) { assert.equal(url, "host.html"); navigated = true; } } },
+      async rpc(name) {
+        calls.push(name);
+        if (name === "chess_host_snapshot") {
+          snapshotCount++;
+          return scenario === "empty" || (snapshotCount > 1 && scenario !== "remaining") ? null :
+            { id: "game", ended: false, state: { phase: scenario === "lobby" ? "lobby" : "playing" } };
+        }
+        if (scenario === "failed") throw new Error("Save failed");
+        return {};
+      },
+    };
+    vm.runInNewContext(source.slice(start, end) + "\nthis.switchMode = switchChessMode;", context);
+    await context.switchMode({ preventDefault() {} });
+    assert.equal(navigated, ["save", "end", "empty"].includes(scenario), scenario);
+    assert.equal(removed.length, ["save", "end", "remaining"].includes(scenario) ? 1 : 0, scenario);
+    if (scenario === "lobby") assert.equal(canSave, false);
+    if (scenario === "failed") assert.match(errors[0], /Save failed/);
+    if (scenario === "remaining") assert.match(errors[0], /Another Chess game/);
+    if (scenario === "busy") assert.deepEqual(calls, []);
+    if (scenario === "save") assert.deepEqual(calls, ["chess_host_snapshot", "chess_save_close", "chess_host_snapshot"]);
+    if (scenario === "end") assert.deepEqual(calls, ["chess_host_snapshot", "chess_end", "chess_host_snapshot"]);
+  }
+});
+
 test("Chess player setup preserves names and host choice without submitting the checkbox as a player", async () => {
   const vm = require("node:vm");
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
@@ -389,6 +429,7 @@ test("Chess artwork defaults on for each game and keeps the player's choice duri
   const context = {$: id => controls[id], host:true, studio:false, credentials:null, current:null, busy:false, syncing:false,
     disconnected:false, flipped:false, artUrl:"", backgroundUrl:"", artKey:"", selected:"", userId:"",
     URL:{revokeObjectURL(){}}, async rpc(){return next;}, validateSnapshot:value=>value,
+    window: {},
     replayIndex:null, practiceId:"", updateTurnAnnouncement(){},
     render(){}, message(){}, errorMessage(error){throw error;}};
   vm.runInNewContext(source.slice(start, end), context);

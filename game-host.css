@@ -79,9 +79,6 @@
 .game-board-placeholder { padding: 18px; color: var(--muted); }
 .game-live-view .game-board-viewport { max-height: none; box-shadow: var(--shadow); }
 #host-map-retry { margin-bottom: 10px; }
-@media (min-width: 900px) and (min-height: 600px) and (orientation: landscape) {
-  .game-host-panel { max-height: max(360px, calc(calc(100vh / var(--site-scale, 1)) - 230px)); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
-}
 @media (max-width: 720px) {
   .game-management { grid-template-columns: minmax(0, 1fr); }
 }

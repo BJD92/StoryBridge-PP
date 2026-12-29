@@ -87,7 +87,9 @@
 .game-player-page .game-players { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
 .game-player-page .game-score-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 5px 3px; border: 1px solid #7465a9; border-radius: 14px; background: linear-gradient(135deg, #302451, #252b55); box-shadow: 0 6px 16px #0b092d40; }
 .game-player-page .game-score-card.is-current, .game-player-page .game-score-card.is-winner { border-color: #ffda7a; box-shadow: 0 0 0 2px #ffda7a55, 0 6px 16px #0b092d40; }
-.game-player-page .game-score-card.is-empty { color: #b6b4c3; border-color: #68677b; background: #373847; box-shadow: none; font-size: 11px; text-align: center; }
+.game-player-page .game-score-card.is-empty { display: none; }
+.game-player-page .game-play-info .game-players { grid-template-columns: minmax(0, 1fr); }
+.game-player-page .game-play-info .game-score-name { font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
 .game-score-placeholder { filter: grayscale(1) brightness(1.8); opacity: .85; font-size: 25px; line-height: 1; }
 .game-player-page .game-score-avatar { flex: 0 0 34px; width: 34px; height: 34px; border: 2px solid #ffe4a0; background-color: #49356d; font-size: 22px; }
 .game-player-page .game-score-avatar.game-character-piece { font-size: 20px; }

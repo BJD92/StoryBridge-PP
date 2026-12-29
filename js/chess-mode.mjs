@@ -94,6 +94,7 @@ async function refresh() {
       return;
     }
     const next = validateSnapshot(data);
+    if (!studio) window.StoryBridgePlayerTips?.update(!next.ended);
     if (!studio) updateTurnAnnouncement(current, next);
     if (!current || current.id !== next.id || next.state.phase !== "finished" ||
         current.state.phase !== "finished" || current.revision !== next.revision) replayIndex = null;
@@ -299,6 +300,19 @@ function render() {
     $("chess-create-button").disabled = true;
   }
   const state = current.state;
+  if (studio) {
+    const connected = state.names.filter((_, index) => playerConnection(index) === "Connected").length;
+    $("chess-checkin-summary").textContent = disconnected ? "Player connections unknown. Check your connection." :
+      connected + " of " + state.names.length + " players connected. Private codes and connection controls are below.";
+    $("chess-next-step").textContent = current.ended ? "The game has ended. Create a new game when ready." :
+      disconnected ? "Reconnect before changing the game." :
+      busy || current.generating ? "Wait for the current action to finish and check its status." :
+      state.practice ? "Players can solve the lesson independently. Choose End Practice to return to the game." :
+      state.phase === "finished" ? "Review the moves or prepare a rematch. End the game when everyone is ready." :
+      state.phase === "lobby" ? connected === state.names.length ? "All players are connected. Choose Start Game." :
+        "Share private codes and wait for every player to connect, then start the game." :
+      "Follow the highlighted player's turn. Use Play as Host to join your team, or guide the players from here.";
+  }
   const artReady = Boolean(backgroundUrl && artKey === current.id + ":" + (current.artVersion || "approved"));
   $("chess-arena").style.backgroundImage = artReady && $("chess-themed").checked &&
     (current.artApproved || !host) ? `url("${backgroundUrl}")` : "";
@@ -538,6 +552,24 @@ async function perform(action, success) {
     await refresh();
     if (current) render();
   }
+}
+async function switchChessMode(event) {
+  event.preventDefault();
+  if (busy || codeBusy || syncing) { message("Wait for the current action to finish before switching modes."); return; }
+  busy = true;
+  try {
+    const snapshot = await rpc("chess_host_snapshot", {p_id: null});
+    if (snapshot && !snapshot.ended) {
+      const decision = await common.chooseModeSwitch("Chess", 1, snapshot.state.phase === "playing");
+      if (decision === "stay") return;
+      if (decision === "save" && snapshot.state.phase !== "playing") throw new Error("This Chess game cannot be saved yet.");
+      await rpc(decision === "save" ? "chess_save_close" : "chess_end", {p_id: snapshot.id});
+      localStorage.removeItem("storybridge.chess.host." + snapshot.id);
+      if (await rpc("chess_host_snapshot", {p_id: null})) throw new Error("Another Chess game is active. Check it before switching modes.");
+    }
+    window.location.assign("host.html");
+  } catch (error) { errorMessage(error); }
+  finally { busy = false; await refresh(); }
 }
 function savedPlayers() {
   const value = localStorage.getItem("storybridge.chess.host." + current.id);
@@ -796,6 +828,15 @@ if (studio) {
     $("chess-create-button").disabled = Boolean(current && !current.ended);
   });
   $("chess-start").addEventListener("click", () => perform(() => rpc("chess_start", {p_id: current.id}), "Game started."));
+  $("chess-return-modes").addEventListener("click", switchChessMode);
+  $("chess-sign-out").addEventListener("click", async () => {
+    if (busy || codeBusy || syncing) { message("Wait for the current action to finish before signing out."); return; }
+    if (!common.confirmHostSignOut()) return;
+    busy = true;
+    try { await common.signOutHost(client); window.location.assign("host.html"); }
+    catch (error) { errorMessage(error); }
+    finally { busy = false; if (current) render(); }
+  });
   $("chess-save").addEventListener("click", () => {
     if (!current || busy || codeBusy || current.state.phase !== "playing" ||
         !window.confirm("Save this Chess game for eight days and disconnect everyone? New player codes will be needed to resume.")) return;

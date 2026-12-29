@@ -59,7 +59,7 @@ test("tips stay dismissible and report when browser storage is unavailable", () 
   assert.equal(app.errors.length, 2);
 });
 
-function app(small = true) {
+function app(small = true, hasModeMenu = false) {
   let document;
   class Node {
     constructor(tag) {
@@ -92,7 +92,10 @@ function app(small = true) {
     focus() { document.activeElement = this; }
     matches() { return this.tagName === "INPUT"; }
     getBoundingClientRect() { return this.rect; }
-    querySelector(selector) { return selector === ".game-player-actions" ? null : primary; }
+    querySelector(selector) {
+      if (selector === ".mode-menu") return this.children.find(node => node.className === "mode-menu") || null;
+      return selector === ".game-player-actions" ? null : primary;
+    }
     querySelectorAll() { return [language, service]; }
     scrollBy(options) {
       this.scrolled = (this.scrolled || 0) + options.top;
@@ -105,6 +108,11 @@ function app(small = true) {
   const service = new Node("SECTION");
   service.hidden = true;
   toolbar.append(primary, language, service);
+  if (hasModeMenu) {
+    const menu = new Node("DETAILS");
+    menu.className = "mode-menu";
+    toolbar.appendChild(menu);
+  }
   const parent = new Node("DIV");
   const note = new Node("P");
   note.textContent = "Choose a name and a different token for every player before creating the game. To play along, select the Game Master option for Player 1.";
@@ -149,6 +157,13 @@ function app(small = true) {
   });
   return { toolbar, primary, language, service, parent, note, warning, field, scroller, profile, document, window };
 }
+
+test("persistent mode menus are not wrapped in a second small-screen menu", () => {
+  const state = app(true, true);
+  assert.equal(state.toolbar.children.filter(node => node.className === "mode-menu").length, 1);
+  assert.equal(state.toolbar.children.some(node => node.className === "small-screen-menu"), false);
+  assert.equal(state.language.parentElement, state.toolbar);
+});
 
 test("small menus reuse existing actions and restore their original desktop positions", () => {
   const state = app();

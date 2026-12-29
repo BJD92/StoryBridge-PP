@@ -510,12 +510,12 @@
       $("draw-prepare").setAttribute("aria-busy", "false");
     }
   }
-  async function manage(action, id) {
+  async function manage(action, id, confirmed) {
     id = id || current.id;
     var prompt = action === "end" ? "End and discard this drawing for everyone?" : action === "save" ?
       "Save and close this drawing for eight days? Players will disconnect and need new codes when it is reopened." :
       "Skip the current player's turn without colouring their remaining areas?";
-    if (!window.confirm(prompt)) return;
+    if (!confirmed && !window.confirm(prompt)) return;
     if (action === "save") await rpc("draw_save_close", { p_session_id: id });
     else await rpc("draw_host_action", { p_session_id: id, p_action: action });
     if (action === "end" || action === "save") {
@@ -567,6 +567,13 @@
     message("Pending creation details discarded.");
   }); });
   var updateConceptCount = window.StoryBridge.bindCharacterCounter($("draw-concept"), $("draw-concept-count"));
+  $("draw-reset-fields").addEventListener("click", function () {
+    if (busy) return;
+    $("draw-concept").value = "";
+    document.querySelectorAll('#draw-player-fields input[type="text"]').forEach(function (input) { input.value = ""; });
+    updateConceptCount();
+    message("Setup text cleared. The active drawing and selected settings are unchanged.");
+  });
   $("draw-player-count").addEventListener("change", playerFields);
   $("draw-theme").addEventListener("change", function () { selectTheme($("draw-theme").value); });
   $("draw-concept").addEventListener("input", updateIdeaTheme);
@@ -653,7 +660,24 @@
   }); });
   $("draw-return").addEventListener("click", function () { run(async function () {
     var active = await window.StoryBridge.activeModeSessions(client, "draw", user.id);
-    if (active.length) throw new Error("Save and Close or end your current drawing before returning to mode selection. Finish or discard picture preparation before saving; download finished pictures before ending.");
+    if (active.length) {
+      var canSave = active.length === 1 && current && current.id === active[0].id &&
+        current.state.phase !== "finished" && (current.state.phase !== "setup" ||
+          (preparationStatus && preparationStatus.stage === "none"));
+      var decision = await window.StoryBridge.chooseModeSwitch("Draw", active.length, Boolean(canSave));
+      if (decision === "stay") return;
+      try {
+        if (decision === "save") {
+          if (!canSave) throw new Error("The drawing changed. Review it before saving.");
+          await manage("save", current.id, true);
+        } else for (var session of active) await manage("end", session.id, true);
+        if ((await window.StoryBridge.activeModeSessions(client, "draw", user.id)).length) {
+          throw new Error("Another drawing is active. Check it before switching modes.");
+        }
+      } catch (value) {
+        throw new Error("Couldn't change modes. Some drawings may already have saved or ended. " + value.message);
+      }
+    }
     navigate("host.html");
   }); });
   async function init() {

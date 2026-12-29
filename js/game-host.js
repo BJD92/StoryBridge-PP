@@ -1091,11 +1091,12 @@
       document.querySelector(".game-host-main").classList.remove("has-game");
     }
   }
-  async function saveAndClose() {
-    if (busy || !current) return;
+  async function saveAndClose(switching) {
+    switching = switching === true;
+    if ((busy && !switching) || !current) return false;
     var id = current.id;
-    if (!await confirmGame("Save and close?", "Save your progress and disconnect everyone? Reactivate within eight days and share new player codes to continue.", "Save and close")) return;
-    if (busy || !current || current.id !== id) return;
+    if (!switching && !await confirmGame("Save and close?", "Save your progress and disconnect everyone? Reactivate within eight days and share new player codes to continue.", "Save and close")) return false;
+    if ((busy && !switching) || !current || current.id !== id) return false;
     setBusy(true);
     try {
       var host = readTokens(id).find(function (player) { return player.host; });
@@ -1109,7 +1110,8 @@
         throw new Error("The adventure was saved and closed, but its old credentials couldn't be cleared from this browser.");
       }
       message("Adventure saved and closed. Reactivate it within eight days to continue with new player codes.");
-    } catch (error) { showError(error); } finally { setBusy(false); }
+      return true;
+    } catch (error) { showError(error); return false; } finally { if (!switching) setBusy(false); }
   }
   async function reactivateGame(id) {
     if (busy) return;
@@ -1185,9 +1187,16 @@
     setBusy(true);
     try {
       var sessions = await window.StoryBridge.activeModeSessions(client, "game", user.id);
-      if (sessions.length && !await confirmGame("Return to mode selection?", "Returning to game mode selection will end all " + sessions.length +
-          " active Game Master game(s) for everyone and remove their maps, cards and player credentials. " +
-          "To keep an eligible game, cancel and choose Save and Close first.", "End games and return")) return;
+      if (sessions.length) {
+        var canSave = sessions.length === 1 && current && current.id === sessions[0].id &&
+          ["roll", "challenge", "card", "offer", "route"].includes(current.state.phase);
+        var decision = await window.StoryBridge.chooseModeSwitch("Game", sessions.length, Boolean(canSave));
+        if (decision === "stay") return;
+        if (decision === "save") {
+          if (!canSave || !await saveAndClose(true)) return;
+          sessions = [];
+        }
+      }
       for (var session of sessions) {
         if (!await finishGame(session.id)) {
           throw new Error("A game ended, but its saved links couldn't be cleared from this browser.");
@@ -1201,7 +1210,7 @@
       showError(new Error("Couldn't change modes. Some games may already have ended. " +
         (error.message || "Check your connection and try again.")));
       try { await loadList(); } catch (refreshError) { console.error("Could not refresh game list", refreshError); }
-    } finally { setBusy(false); }
+    } finally { setBusy(false); $("game-return-modes").focus(); }
   }
   $("game-end").addEventListener("click", function () { if (current) endGame(current.id); });
   $("game-over").addEventListener("cancel", function (event) { event.preventDefault(); });
@@ -1268,6 +1277,10 @@
     } finally { setBusy(false); }
   }
   $("game-return-modes").addEventListener("click", returnToModes);
+  $("game-sign-out").addEventListener("click", function () {
+    if (busy) { message("Wait for the current action to finish before signing out."); return; }
+    if (window.StoryBridge.confirmHostSignOut()) signOut(false).catch(showError);
+  });
   var updateConceptCount = window.StoryBridge.bindCharacterCounter($("game-concept"), $("game-concept-count"));
   $("game-confirm").addEventListener("keydown", function (event) {
     if (event.key === "Escape") {

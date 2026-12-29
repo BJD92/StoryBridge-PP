@@ -823,18 +823,30 @@ test("creating a drawing is blocked even if the existing drawing is not open",as
   assert.match(error.message,/Save or end your current drawing/);
 });
 
-test("returning from Draw explains how to preserve or finish an active drawing",async()=>{
+test("Draw switching stays on cancellation, saves eligible work, and verifies server cleanup before navigation",async()=>{
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8");
-  let handler,pending,error,navigated=false,active=[{id:"drawing"}];
+  let handler,pending,error,navigated=false,active=[{id:"drawing"}],decision="stay",canSave;
+  const actions=[];
   const context={$:()=>({addEventListener(_name,fn){handler=fn;}}),client:{},user:{id:"host"},
-    window:{StoryBridge:{activeModeSessions:async()=>active}},
+    current:{id:"drawing",state:{phase:"roll"}},preparationStatus:{stage:"none"},
+    async manage(action,id,confirmed){assert.equal(confirmed,true);actions.push([action,id]);active=[];},
+    window:{StoryBridge:{activeModeSessions:async()=>active,
+      chooseModeSwitch:async(mode,count,eligible)=>{assert.equal(mode,"Draw");assert.equal(count,1);canSave=Boolean(eligible);return decision;}}},
     run(fn){pending=fn().catch(value=>{error=value;});},navigate(){navigated=true;}};
   vm.runInNewContext(source.slice(source.indexOf('  $("draw-return").addEventListener'),
     source.indexOf("  async function init()")),context);
   handler();await pending;
-  assert.match(error.message,/Save and Close or end your current drawing/);
-  assert.match(error.message,/Finish or discard picture preparation.*download finished pictures/);
+  assert.equal(error,undefined);
+  assert.equal(canSave,true);
+  assert.deepEqual(actions,[]);
   assert.equal(navigated,false);
+  context.current.state.phase="setup";context.preparationStatus=null;handler();await pending;assert.equal(canSave,false);
+  context.preparationStatus={stage:"ready"};handler();await pending;assert.equal(canSave,false);
+  context.preparationStatus={stage:"none"};decision="save";handler();await pending;
+  assert.deepEqual(actions,[["save","drawing"]]);assert.equal(navigated,true);
+  navigated=false;active=[{id:"drawing"}];decision="end";
+  context.manage=async()=>{throw new Error("End failed");};
+  handler();await pending;assert.match(error.message,/End failed/);assert.equal(navigated,false);
   active=[];handler();await pending;assert.equal(navigated,true);
 });
 

@@ -150,7 +150,7 @@ function lifecycleApp(failStorage = false) {
     }},
     console: { error() {} },
   };
-  vm.runInNewContext(extract("  async function saveAndClose()", "  async function finishGame(id)") +
+  vm.runInNewContext(extract("  async function saveAndClose(switching)", "  async function finishGame(id)") +
     "\nthis.saveAndClose = saveAndClose; this.reactivateGame = reactivateGame;", context);
   return { context, stored, calls, players };
 }
@@ -171,6 +171,21 @@ test("Save and Close waits for server confirmation before clearing player creden
   assert.equal(failed.context.current.id, "game");
   assert.equal(failed.calls.some(call => call[0] === "close"), false);
   assert.equal(failed.context.error, "Save failed");
+});
+
+test("Save and Close click events still ask for confirmation; cancelled or failed saves return false", async () => {
+  const { context, calls } = lifecycleApp();
+  let asked = 0;
+  context.confirmGame = async () => { asked++; return false; };
+  assert.equal(await context.saveAndClose({ type: "click" }), false);
+  assert.equal(asked, 1);
+  assert.equal(calls.length, 0);
+  context.busy = true;
+  context.confirmGame = async () => { throw new Error("Switch should not ask again"); };
+  context.client.rpc = async () => ({ error: { message: "Save failed" } });
+  assert.equal(await context.saveAndClose(true), false);
+  assert.equal(context.busy, true);
+  assert.equal(context.current.id, "game");
 });
 
 test("reactivation stores rotated credentials before opening the unchanged adventure and generating every player's code", async () => {

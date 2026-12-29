@@ -602,8 +602,7 @@
       var query = client.from(mode === "story" ? "adventure_sessions" : mode === "draw" ? "draw_sessions" : "game_sessions")
         .select(mode === "story" ? "id,generated_story" : "id")
         .eq("parent_id", ownerId).eq("ended", false);
-      if (mode === "game") query = query.gt("expires_at", new Date().toISOString());
-      if (mode === "draw") query = query.is("saved_until", null).gt("expires_at", new Date().toISOString());
+      if (mode === "game" || mode === "draw") query = query.is("saved_until", null).gt("expires_at", new Date().toISOString());
       var result = await query.order("id").range(offset, offset + pageSize - 1);
       if (result.error) throw result.error;
       if (!Array.isArray(result.data) || result.data.some(function (row) { return !row || typeof row.id !== "string"; })) {
@@ -616,8 +615,61 @@
 
   function confirmHostSignOut() {
     return window.confirm("Signing out ends all active Story, Game, Draw and Chess sessions. " +
-      "Story adventures cannot be saved. To keep an eligible Game or Draw session, cancel and use Save and Close in that studio. " +
+      "Story adventures cannot be saved. To keep an eligible Game, Draw or Chess session, cancel and use Save and Close in that studio. " +
       "Existing saved games and drawings are kept. Sign out?");
+  }
+
+  function chooseModeAction(title, description, actions) {
+    if (document.querySelector(".mode-action-dialog[open]")) return Promise.resolve("stay");
+    var focused = document.activeElement;
+    var dialog = document.createElement("dialog");
+    dialog.className = "mode-action-dialog";
+    dialog.setAttribute("aria-labelledby", "mode-action-title");
+    dialog.setAttribute("aria-describedby", "mode-action-description");
+    var heading = document.createElement("h2");
+    heading.id = "mode-action-title"; heading.textContent = title;
+    var text = document.createElement("p");
+    text.id = "mode-action-description"; text.textContent = description;
+    var form = document.createElement("form");
+    form.method = "dialog"; form.className = "mode-action-buttons";
+    actions.forEach(function (action, index) {
+      var button = document.createElement("button");
+      button.type = "submit"; button.value = action.value; button.textContent = action.label;
+      button.className = "button " + (action.danger ? "button-danger" : action.primary ? "button-primary" : "button-outline");
+      button.autofocus = index === 0;
+      form.appendChild(button);
+    });
+    dialog.append(heading, text, form);
+    document.body.appendChild(dialog);
+    dialog.returnValue = "stay";
+    return new Promise(function (resolve, reject) {
+      dialog.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape") return;
+        event.preventDefault(); event.stopPropagation(); dialog.close("stay");
+      });
+      dialog.addEventListener("close", function () {
+        var value = dialog.returnValue;
+        dialog.remove();
+        if (focused && focused.isConnected) focused.focus({ preventScroll: true });
+        resolve(actions.some(function (action) { return action.value === value; }) ? value : "stay");
+      }, { once: true });
+      try { dialog.showModal(); }
+      catch (error) { dialog.remove(); reject(error); }
+    });
+  }
+
+  function chooseModeSwitch(mode, count, canSave) {
+    var actions = [{ value: "stay", label: "Stay" }];
+    if (canSave) actions.push({ value: "save", label: "Save and Switch", primary: true });
+    actions.push({ value: "end", label: "End and Switch", danger: true });
+    return chooseModeAction("Switch modes?", "You have " + count + " active " + mode + " session" +
+      (count === 1 ? "" : "s") + ". Ending closes the session for every player. " +
+      (mode === "Draw" ? "Download a finished picture before ending. " : "") +
+      (canSave ? "Saving keeps progress for eight days and disconnects players; new codes are needed to resume." :
+        mode === "Story" ? "Story sessions cannot be saved." : count > 1 ?
+          "To save progress, stay and save eligible sessions individually first." :
+          "This session cannot be saved right now. Stay to finish preparation or review its status."),
+      actions);
   }
 
   async function signOutHost(client, idleCheck) {
@@ -723,6 +775,8 @@
   }
 
   window.StoryBridge = {
+    chooseModeAction: chooseModeAction,
+    chooseModeSwitch: chooseModeSwitch,
     bindCharacterCounter: bindCharacterCounter,
     chapterGenerating: chapterGenerating,
     standardGenerationInterrupted: standardGenerationInterrupted,

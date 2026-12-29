@@ -6,14 +6,15 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge - Host Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=buttons1-mode-descriptions1">
+  <link rel="stylesheet" href="styles.css?v=mode-polish1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chess1"></script>
-  <script src="js/common.js?v=chess2" defer></script>
+  <script src="js/common.js?v=mode-polish1" defer></script>
+  <script src="js/mode-interface.js?v=1" defer></script>
   <script src="js/site-reviews.js?v=5" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
   <script src="js/personal-chat.js?v=game-review1" defer></script>
@@ -22,7 +23,7 @@
   <script src="js/vendor/pdf-lib/pdf-lib.min.js?v=1.17.1" defer></script>
   <script src="js/vendor/pdf-lib/fontkit.umd.js?v=1.1.1" defer></script>
   <script src="js/story-keepsake.js?v=1" defer></script>
-  <script src="js/host.js?v=keepsake1" defer></script>
+  <script src="js/host.js?v=mode-polish1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -107,7 +108,7 @@
       <p class="eyebrow">Host Studio</p>
       <h1 id="mode-title">Choose your adventure</h1>
       <p class="lead">Pick the way your group would like to play.</p>
-      <p class="tiny-note">Signing out ends active sessions in every mode, including Chess. Story and Chess cannot be saved; use Save and Close for eligible Game or Draw sessions first. Saves expire eight days after saving. Automatic sign-out can also end inactive sessions.</p>
+      <p class="tiny-note">Signing out ends unsaved sessions in every mode. Story cannot be saved; use Save and Close for eligible Game, Draw or Chess sessions first. Saves expire eight days after saving. Automatic sign-out can also end inactive sessions.</p>
       <p class="form-message" id="mode-message" role="status" aria-live="polite"></p>
       <button class="button button-primary button-wide auth-switch" id="choose-story-mode" type="button" aria-describedby="story-mode-description">Story Master</button>
       <p class="mode-description" id="story-mode-description">Create an interactive story together.</p>
@@ -213,10 +214,12 @@
               <label class="field-label" for="concept">What's the adventure about?<small>Up to 4,000 characters</small></label>
               <textarea id="concept" maxlength="4000" aria-describedby="concept-count" required>A tiny dragon has lost the moonstone that lights up the forest.</textarea>
               <p class="character-count" id="concept-count">63 / 4,000 characters</p>
+              <details class="mode-settings"><summary>AI Use, Safety and Privacy</summary>
               <p class="tiny-note">Player and character names, character details, story ideas, discussion notes and scenes are sent to OpenAI to create the adventure. Use first names or nicknames; don't include surnames, schools, addresses, contact details, passwords or health information. Sensitive details are not automatically removed. AI usage and image-generation charges apply.</p>
               <p class="tiny-note">Standard adventure chapters receive an extra AI quality check and may be regenerated once. Each later chapter also creates an AI recap from shared scenes and choices. These requests add time and AI charges. AI can miss mistakes; please review the story.</p>
               <p class="tiny-note">To help characters look consistent, an earlier published AI story picture may be sent back to OpenAI as a reference for later pictures. This adds image-input charges; appearances may still change. No player photos are used.</p>
               <p class="tiny-note">⚠️ Story ideas and generated stories are checked for inappropriate content. Anything flagged is saved, reported to our support team for review, and repeated reports may lead to your Story Master account being suspended.</p>
+              </details>
             </div>
             <p class="tiny-note" id="story-copyright-disclaimer"><strong>Copyright Disclaimer:</strong> Use original characters and unbranded scenes; famous characters, logos, copied artwork and named-artist imitation may be blocked. AI safety checks and generated content can make mistakes and do not guarantee legal clearance.</p>
             <details open data-quick-options>
@@ -540,6 +543,6 @@
     </section>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="js/small-screen.js?v=2" defer></script>
+  <script src="js/small-screen.js?v=3" defer></script>
 </body>
 </html>

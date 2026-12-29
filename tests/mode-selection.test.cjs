@@ -110,7 +110,7 @@ test("sign-in offers a mode choice without interrupting an already selected Stor
   assert.equal(element("host-how-to-play")["data-reference-title"], "How to Play: Story Master");
   assert.equal(new URL(element("host-how-to-play").href).searchParams.get("from"), "studio");
   assert.equal(new URL(element("host-how-to-play").href).searchParams.get("v"), "chess2");
-  assert.equal(element("sign-out").hidden, true);
+  assert.equal(element("sign-out").hidden, false);
   assert.equal(element("return-modes").hidden, false);
   context.signIn();
   assert.equal(new URL(element("host-how-to-play").href).searchParams.get("mode"), "story");
@@ -267,6 +267,7 @@ test("active-session lookup uses only the requested mode and reads every page", 
   assert.deepEqual(calls.filter(call => call[0] === "table").map(call => call[1]), ["game_sessions", "game_sessions"]);
   assert.ok(calls.some(call => call[0] === "eq" && call[1] === "parent_id" && call[2] === "owner"));
   assert.ok(calls.some(call => call[0] === "gt" && call[1] === "expires_at"));
+  assert.ok(calls.some(call => call[0] === "is" && call[1] === "saved_until" && call[2] === null));
   assert.deepEqual(calls.filter(call => call[0] === "range"), [["range", 0, 49], ["range", 50, 99]]);
   calls.length = 0;
   assert.equal((await window.StoryBridge.activeModeSessions(client, "draw", "owner")).length, 51);
@@ -356,7 +357,7 @@ function modeSwitcher(mode, options = {}) {
   let confirms = 0;
   let navigated = false;
   function element(id) {
-    if (!elements.has(id)) elements.set(id, { disabled: false });
+    if (!elements.has(id)) elements.set(id, { disabled: false, focus() {} });
     return elements.get(id);
   }
   const sessions = options.sessions || [{ id: "one" }, { id: "two" }];
@@ -373,6 +374,7 @@ function modeSwitcher(mode, options = {}) {
     storyModeSelected: true, returningToModes: false, endingSession: false, sessionListBusy: false, updatingStory: false,
     characterBusy: false, choiceBusy: false, discussionBusy: false, challengeControlBusy: false,
     twistBusy: false, imageResumeBusy: false, busy: false,
+    current: options.current ? { id: "one", state: { phase: options.phase || "roll" } } : null,
     setBusy(value) { context.busy = value; },
     setAuthenticated() { navigated = true; },
     async startNewSession() { ended.push("one"); context.currentSession = null; return { cleanupNote: "" }; },
@@ -382,12 +384,19 @@ function modeSwitcher(mode, options = {}) {
     showError(error) { messages.push(error.message); }, loadActiveSessions() {},
     async loadList() {},
     async finishGame(id) { ended.push(id); return options.fail !== id; },
+    async saveAndClose(switching) { assert.equal(switching, true); context.saved = true; return options.saveSuccess !== false; },
     async confirmGame(_title, message) { confirms++; prompts.push(message); return options.confirm !== false; },
     console: { error() {} },
     window: {
       confirm(message) { confirms++; prompts.push(message); return options.confirm !== false; },
       location: { assign(url) { assert.equal(url, "host.html"); navigated = true; } },
       StoryBridge: {
+        async chooseModeSwitch(selected, count, canSave) {
+          confirms++; prompts.push(selected === "Story" ? "Story cannot be saved" :
+            canSave ? "Save and Switch" : "Save sessions individually first");
+          context.canSave = canSave;
+          return options.confirm === false ? "stay" : options.decision || "end";
+        },
         async activeModeSessions(_client, selected, owner) {
           queries.push([selected, owner]);
           return queries.length === 1 ? sessions : (options.remaining || []);
@@ -407,7 +416,7 @@ for (const mode of ["story", "game"]) {
     assert.deepEqual(app.ended, ["one", "two"]);
     assert.deepEqual(app.queries, [[mode, "owner"], [mode, "owner"]]);
     assert.equal(app.confirms, 1);
-    assert.match(app.prompts[0], mode === "story" ? /cannot be saved/ : /cancel.*Save and Close/);
+    assert.match(app.prompts[0], mode === "story" ? /cannot be saved/ : /Save sessions individually/);
     assert.equal(app.navigated, true);
   });
 
@@ -440,3 +449,27 @@ for (const mode of ["story", "game"]) {
     assert.match(app.messages[0], /Another .* active/);
   });
 }
+
+test("Game switch saves an eligible current game, verifies no active games remain and never ends it", async () => {
+  const app = modeSwitcher("game", { current: true, sessions: [{ id: "one" }], decision: "save" });
+  await app.context.run();
+  assert.equal(app.context.canSave, true);
+  assert.equal(app.context.saved, true);
+  assert.deepEqual(app.ended, []);
+  assert.equal(app.navigated, true);
+  const failed = modeSwitcher("game", { current: true, sessions: [{ id: "one" }], decision: "save", saveSuccess: false });
+  await failed.context.run();
+  assert.equal(failed.navigated, false);
+});
+
+test("Game switch does not offer saving setup, finished, unopened or multiple games", async () => {
+  for (const options of [{ current: true, phase: "setup" }, { current: true, phase: "finished" }, { current: false }]) {
+    const app = modeSwitcher("game", { ...options, sessions: [{ id: "one" }], confirm: false });
+    await app.context.run();
+    assert.equal(app.context.canSave, false);
+    assert.equal(app.navigated, false);
+  }
+  const multiple = modeSwitcher("game", { current: true, confirm: false });
+  await multiple.context.run();
+  assert.equal(multiple.context.canSave, false);
+});

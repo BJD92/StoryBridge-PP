@@ -555,7 +555,7 @@ old database logs and backups cannot be guaranteed to contain no remnants.
 Production HTTPS, key management and retention policies remain unfinished.
 Teacher prompt auditing and personal-information detection are not implemented.
 
-The studios and modes are named **Story Master**, **Game Master** and **Draw Master**.
+The studios and modes are named **Story Master**, **Game Master**, **Draw Master** and **Chess Master**.
 Each studio shows state-aware **Next step** guidance while an adventure is open;
 status and error messages remain the source of detail when an action cannot proceed.
 For this website-only update, publish `host.html`, `game-host.html`, `draw-host.html`,
@@ -564,9 +564,33 @@ For this website-only update, publish `host.html`, `game-host.html`, `draw-host.
 Reload open studios; no SQL or Edge Function changes are needed.
 The main-screen **Open Studio** button leads to the shared host sign-in and mode chooser.
 The chooser briefly describes Story, Game and Draw before the host selects a mode.
-Manual sign-out asks for confirmation because it ends active sessions in all three
-modes. Cancel and use Save and Close for eligible Game or Draw sessions first; Story
+Manual sign-out asks for confirmation because it ends unsaved sessions in all four
+modes. Cancel and use Save and Close for eligible Game, Draw or Chess sessions first; Story
 cannot be saved and closed. The mode-switch warning also explains the affected mode.
+**Mode Selection** now offers **Stay**, **Save and Switch** when the single open
+session is eligible, or **End and Switch**. Story only supports Stay/End.
+With multiple active sessions, stay and save eligible sessions individually first,
+or explicitly end all active sessions in that mode. Saved sessions are excluded.
+Navigation follows server confirmation and a check for remaining active sessions;
+failed saving/ending keeps the host in the studio. Draw picture preparation must
+finish or be discarded before saving; download finished pictures before ending.
+
+Desktop pages use their normal readable scale rather than blanket zoom. Studios
+scroll naturally; player boards retain their responsive fitted layouts.
+Secondary header actions are in **More**; **Clear Setup Text** is inside setup and
+does not end the session. Chess has Next Step/connection guidance, collapsed
+**Board Settings**, and the shared first-play tips. Game character discovery on
+the common code screen is optional, under **Game Mode Character Help**.
+Chess player settings, tips, team details and history scroll in the side ribbon;
+opening them does not push the board below the viewport. Setup AI-use disclosures
+are expandable without removing their safety/privacy information.
+Game tips, Board Guide and Players and Scores are in the side ribbon; unused
+score slots are hidden so smaller screens leave more room for the map.
+Draw tips and Players and Progress use the same ribbon pattern. Landscape player
+boards fit at 1024 x 600 and larger; very short screens can still scroll.
+Publish the eight host/player HTML pages, shared and affected mode styles,
+`js/common.js`, `js/mode-interface.js`, `js/small-screen.js` and the affected
+host/Chess controllers together; reload open pages. No database changes are needed.
 Publish `host.html`, `game-host.html`, `draw-host.html`, `js/common.js`, `js/host.js`,
 `js/game-host.js` and `js/draw-host.js` together for these reminders.
 Player screens give turn or waiting guidance and explain connection recovery. If a

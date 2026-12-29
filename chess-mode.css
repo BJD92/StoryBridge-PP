@@ -50,6 +50,20 @@
 .game-player-page .chess-play-info { align-self: start; width: 100%; max-height: none; overflow: visible; overflow-wrap: anywhere; padding: 12px; }
 .game-player-page .chess-play-info .game-controls { width: 100%; align-items: stretch; justify-content: flex-start; }
 .chess-instructions { margin: 4px 0 0; }
+.game-player-page #chess-game:not(.hidden) { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+.game-player-page #chess-game > h2 { flex: 0 0 auto; margin: 0 0 6px; }
+.game-player-page #chess-game > .chess-turn { flex: 0 0 auto; margin: 4px 0 8px; }
+.game-player-page .chess-play-layout { grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.game-player-page .chess-play-info { align-self: stretch; min-height: 0; max-height: 100%; overflow-y: auto; }
+.game-player-page .chess-game-arena { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.game-player-page .chess-viewport { width: auto; height: 100%; max-width: 100%; max-height: 100%; }
+.game-player-page .chess-captured { max-height: 100%; }
+.game-player-page .chess-team-details { flex: 0 0 auto; }
+.game-player-page .chess-play-info .game-controls .button { width: 100%; min-height: 44px; aspect-ratio: auto; padding: 10px 12px; font-size: 14px; }
+.game-player-page .chess-play-info .chess-board-controls { display: flex; flex-direction: column; align-items: stretch; }
+.game-player-page .chess-play-info .chess-board-controls label:not(.chess-check) { margin: 0; }
+.game-player-page .chess-play-info .chess-teams, .game-player-page .chess-play-info .chess-team-players { grid-template-columns: minmax(0, 1fr); }
+.game-player-page .chess-play-info .chess-team-players .is-empty { display: none; }
 .game-player-page .chess-play-info .game-controls .button { width: min(100%, 96px); aspect-ratio: 1; padding: 10px; border-radius: 12px; font-size: 13px; }
 .chess-square { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; padding: 2px; border: 0; border-radius: 0; background: var(--chess-light); color: #13151a; touch-action: manipulation; }
 .chess-square.dark { background: var(--chess-dark); }

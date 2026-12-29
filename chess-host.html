@@ -6,19 +6,20 @@
   <meta name="referrer" content="no-referrer">
   <title>StoryBridge - Chess Studio</title>
   <link rel="icon" href="storybridge-mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=buttons1-chess1">
+  <link rel="stylesheet" href="styles.css?v=mode-polish1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
-  <link rel="stylesheet" href="game-player.css?v=board-spacing1">
-  <link rel="stylesheet" href="game-host.css?v=player-grid1">
-  <link rel="stylesheet" href="chess-mode.css?v=14">
+  <link rel="stylesheet" href="game-player.css?v=mode-polish1">
+  <link rel="stylesheet" href="game-host.css?v=mode-polish1">
+  <link rel="stylesheet" href="chess-mode.css?v=15">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chess1"></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
-  <script src="js/common.js?v=chess2" defer></script>
+  <script src="js/common.js?v=mode-polish1" defer></script>
+  <script src="js/mode-interface.js?v=1" defer></script>
   <script src="js/invitation-share.js?v=2" defer></script>
-  <script type="module" src="js/chess-mode.mjs?v=17"></script>
+  <script type="module" src="js/chess-mode.mjs?v=18"></script>
 </head>
 <body class="dark-theme chess-page" data-chess-role="host">
   <header class="topbar game-host-header">
@@ -30,7 +31,8 @@
       <span class="secure-chip" id="host-connection-status" role="status" hidden><span data-connection-icon aria-hidden="true"></span> <span data-connection-label></span></span>
       <a class="button button-outline" href="how-to-play.html?from=chess-studio&amp;mode=chess&amp;v=chess3" data-reference-title="How to Play: Chess Master">How to play</a>
       <button class="button button-outline" id="chess-reset-fields" type="button" aria-label="Clear chess text fields" title="Clear the theme idea and player names">Reset</button>
-      <a class="button button-outline" href="host.html">Mode selection</a>
+      <a id="chess-return-modes" class="button button-outline" href="host.html">Mode selection</a>
+      <button id="chess-sign-out" class="button button-outline" type="button">Sign Out</button>
       <a class="button button-outline" href="language-device-help.html?from=chess-studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
       <section class="service-status" aria-label="Service status">
         <button class="service-status-trigger" id="service-status-summary" type="button" aria-haspopup="dialog" aria-controls="service-status-dialog" aria-label="Service Status: checking" hidden>Service Status</button>
@@ -95,6 +97,8 @@
     <section id="chess-game" class="game-management hidden" aria-label="Current chess game">
       <section class="panel game-host-panel">
       <div class="panel-heading"><div><h2>Your Chess game</h2><p class="subcopy">Guide the game and invite your players.</p></div></div>
+      <p class="host-next-step" role="status"><strong>Next Step:</strong> <span id="chess-next-step"></span></p>
+      <p id="chess-checkin-summary" class="tiny-note"></p>
       <div id="chess-teams" class="chess-teams"></div>
       <a class="button button-outline chess-open-host-player" href="chess-player.html?host=1">Open my player screen</a>
       <div id="chess-host-controls" class="chess-host-controls">
@@ -133,14 +137,14 @@
       <h2 id="chess-game-title">Your Chess game</h2>
       <p id="chess-turn" class="chess-turn" role="status" aria-live="polite"></p>
       <div id="chess-own-player" class="game-own-player"></div>
-      <div class="chess-board-controls">
+      <details class="mode-settings"><summary>Board Settings</summary><div class="chess-board-controls">
         <label class="chess-check"><input id="chess-hints" type="checkbox" checked> Highlight Legal Moves</label>
         <label class="chess-check"><input id="chess-confirm-moves" type="checkbox" checked> Confirm Moves</label>
         <label class="chess-check"><input id="chess-themed" type="checkbox" checked disabled title="Available after the background is approved"> Approved Background</label>
         <label class="chess-check"><input id="chess-3d" type="checkbox" checked> 3D Board</label>
         <label class="chess-check"><input id="chess-pin" type="checkbox"> Pin View</label>
         <button id="chess-flip" class="button button-outline" type="button">Flip Board</button>
-      </div>
+      </div></details>
       <p id="chess-view-status" class="tiny-note" role="status">The board follows the active team's side. Pin it to keep your view.</p>
       <p id="chess-piece-help" class="tiny-note" role="status"></p>
       <section id="chess-practice" aria-label="Guided practice">

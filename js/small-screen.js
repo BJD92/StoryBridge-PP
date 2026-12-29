@@ -7,7 +7,7 @@
   var help = [];
   var pendingFocus = false;
 
-  if (toolbar) {
+  if (toolbar && !toolbar.querySelector(".mode-menu")) {
     var destination = toolbar.querySelector(".game-player-actions") || toolbar;
     var secondary = Array.from(toolbar.querySelectorAll(
       'a[href^="language-device-help.html"], a[href^="../language-device-help.html"], .service-status, #sign-out, #draw-sign-out, ' +

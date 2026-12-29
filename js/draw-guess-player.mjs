@@ -1,4 +1,4 @@
-import {adoptSnapshot,colours,createBoard,renderScores,renderFeed} from "./draw-guess.mjs?v=1";
+import {adoptSnapshot,colours,createBoard,renderScores,renderFeed} from "./draw-guess.mjs?v=2";
 
 const $ = id => document.getElementById(id), common = window.StoryBridge;
 let client, token, connection, current = null, connected = false, busy = false, loading = false;
@@ -120,7 +120,8 @@ function render() {
   const host = studioId === current.id && !!studioOwner;
   $("guess-host-controls").classList.toggle("hidden",!host);
   $("guess-start").classList.toggle("hidden",state.phase !== "lobby");
-  $("guess-start").disabled = busy || loading || !connected || !current.checkin.every(player=>player.connected);
+  $("guess-start").disabled = busy || loading || !connected || !current.checkin.every(player=>player.connected) ||
+    (state.promptSource === "ai" && state.subjectPreparation !== "ready");
   $("guess-next").classList.toggle("hidden",state.phase !== "reveal");
   $("guess-next").disabled = busy || loading || !connected;
   $("guess-next").textContent = state.roundNumber === state.totalRounds ? "Finish Game" : "Next Round";

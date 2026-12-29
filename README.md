@@ -411,7 +411,7 @@ official status-provider origins for connections and same-origin reference frame
 Educational forms and backend account/game connections remain blocked.
 
 On screens at least 1024 by 600 CSS pixels with a primary mouse or trackpad,
-supported browsers use a compact 59.4% presentation at normal browser zoom. This
+supported browsers use a compact 64.4% presentation at normal browser zoom. This
 includes touch-capable laptops when their primary input is a mouse or trackpad.
 Smaller screens and touch-first devices keep their existing controls. Browser zoom
 and text-size controls remain available. Reset browser zoom to 100% to see the
@@ -531,7 +531,7 @@ Navigation follows server confirmation and a check for remaining active sessions
 failed saving/ending keeps the host in the studio. Draw picture preparation must
 finish or be discarded before saving; download finished pictures before ending.
 
-Mouse/trackpad screens at least 1024 x 600 use the restored compact 59.4% scale
+Mouse/trackpad screens at least 1024 x 600 use the compact 64.4% scale
 described above. Touch-first devices stay unscaled; embedded pages inherit their
 parent's scale without applying it twice. Studios
 still scroll naturally; player boards retain their responsive fitted layouts,
@@ -673,11 +673,36 @@ the shared one-use code redemption, Draw connections, ownership, presence and cl
 Existing Draw entry pages route a `state.game === "guess"` session to the new screens.
 
 Create 2-10 players and choose whether the host plays as Player 1 or spectates.
-The host must acknowledge `draw-guess-1` before creation. Codes are available in the lobby;
+The studio shares Colour by Numbers' collapsible settings, numbered setup steps,
+dropdown and player-name sizing, and the Draw Master option under Player 1.
+Active games appear above setup, ahead of saved drawings. Private invitations use
+the shared code-row layout and **Copy All Player Codes** control. Players use
+`player.html?join=1`; the shared Draw entry routes them to their game after redemption.
+The spoiler-free host and optional AI-subject update requires the backend upgrade below.
+The host acknowledges `draw-guess-1` for built-in subjects or `draw-guess-ai-1` for AI subjects. Codes are available in the lobby;
 the server requires every player to connect before starting. Each player draws once in shuffled
-order. Only the current artist receives three built-in prompt choices and chooses a subject.
-The host's private snapshot includes the chosen subject for supervision; other players do not.
+order. Only the current artist receives three prompt choices and chooses a subject.
+Playing hosts receive no selected answer through the Studio, even on their own artist turn;
+their player screen receives their own choices and answer normally. A spectating host
+can still see the selected subject for supervision, but never the three choices.
 Prompt choices and pre-reveal answers live in restricted tables, never in shared drawing state.
+
+Built-in subjects remain the default, including older drafts and games. Optional AI generation
+prepares all turns once at creation, using only the audience and turn count. No player names,
+codes, tokens or drawings are sent for generation. Strict structured output, distinct short
+English subjects/aliases and moderation are required before private subject sets become ready.
+Generated aliases belong to their round, not the shared built-in catalogue. The host receives
+only preparation status, never the generated lists. Start/Next still use the same server actions;
+there are no paid generation calls between turns.
+
+Preparation fails explicitly without advancing play or substituting built-in subjects.
+**Recover Last Creation** keeps the original creation details; **Retry AI Subjects** works
+in an already-open waiting room. Ready sets are reused without another paid request.
+An in-flight claim blocks concurrent generation for 120 seconds; failed/expired claims
+require an explicit retry. Each host has six preparation attempts per fixed one-hour window,
+separate from Colour by Numbers. Generation, moderation and explicit retries can incur charges
+even when unsuccessful. AI age suitability is not guaranteed: supervise drawings and guesses
+and reveal/skip or end unsuitable play.
 
 Freehand pointer input supports mouse and touch, coloured pens, four widths, a white eraser,
 undo and confirmed clear. Coordinates are normalized to 1000x650 and sampled to at most
@@ -704,25 +729,31 @@ end the round, including disconnected players. **There is no automatic round tim
 The host can confirm Reveal and Skip, preserving earned points, then choose Next Round.
 After the full rotation, Finish Game shows final scores.
 The host player has authenticated side-ribbon controls and a collapsed studio above the canvas.
+Player scores span the bottom beneath the canvas and guessing controls, with wrapping cards
+and scrolling for larger groups; the Host Studio retains its separate score list.
 
 Draw and Guess cannot be saved; existing Colour by Numbers saves remain unchanged.
-Ending any guess session, including cross-mode sign-out cleanup, deletes its private rounds,
+Ending any guess session, including cross-mode sign-out cleanup, deletes its private subject sets, rounds,
 guesses and sketches through the session trigger. Expired sessions use the existing
 `draw_cleanup()` schedule. The backend protections for active Draw groups include both games.
 
 ### Deploy Draw and Guess
 
 This is **not** a frontend-only release. Keep it local until deployment is requested.
-Back up and pause Draw play, then apply [`supabase/draw-guess.sql`](supabase/draw-guess.sql)
-after all existing Draw upgrades and `chess-shared-join.sql`. It is safe to apply twice.
+Back up and pause Draw play, then reapply the updated [`supabase/draw-guess.sql`](supabase/draw-guess.sql)
+after all existing Draw upgrades and `chess-shared-join.sql`, then apply
+[`supabase/draw-guess-ai-subjects.sql`](supabase/draw-guess-ai-subjects.sql). Both are safe to apply twice.
 It wraps existing Draw host/code actions and shared redemption without changing Colour by Numbers.
-If older migrations replacing those functions are reapplied, reapply this migration afterwards.
+If the base or older migrations are reapplied, apply the AI-subject upgrade last.
 Verify the existing `draw-mode-cleanup` schedule is enabled.
 
 Deploy `draw-guess` with JWT verification disabled as configured in
-[`supabase/config.toml`](supabase/config.toml). Redeploy `personal-chat` too: both functions now
-import [`supabase/functions/_shared/text-safety.mjs`](supabase/functions/_shared/text-safety.mjs).
-Use the existing `OPENAI_API_KEY`; no new generation credentials or prompt-generation calls are needed.
+[`supabase/config.toml`](supabase/config.toml). Both functions import
+[`supabase/functions/_shared/text-safety.mjs`](supabase/functions/_shared/text-safety.mjs);
+redeploy `personal-chat` too if that shared helper changes. This subject-generation update leaves it unchanged.
+Use the existing `OPENAI_API_KEY`, `SUPABASE_ANON_KEY` and optional `OPENAI_MODEL`
+(default `gpt-4.1-mini`, requiring strict structured-output support). AI subjects add a text-generation
+and moderation request; built-in subject selection makes no generation request.
 Never publish backend source, private backups or service keys in the frontend checkout.
 
 Publish the three new Draw pages, `draw-guess.css`, the three `js/draw-guess*.mjs` modules,

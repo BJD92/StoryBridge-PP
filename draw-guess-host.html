@@ -5,24 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StoryBridge - Draw and Guess Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=compact-scale1">
+  <link rel="stylesheet" href="styles.css?v=compact-scale2">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
-  <link rel="stylesheet" href="draw-guess.css?v=1">
+  <link rel="stylesheet" href="draw-mode.css?v=guess-studio1">
+  <link rel="stylesheet" href="draw-guess.css?v=guess-studio1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chess1"></script>
   <script src="js/common.js?v=site-cleanup1" defer></script>
   <script src="js/mode-interface.js?v=1" defer></script>
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
-  <script src="js/draw-guess-host.mjs?v=1" type="module"></script>
+  <script src="js/invitation-share.js?v=2" defer></script>
+  <script src="js/draw-guess-host.mjs?v=ai-subjects1" type="module"></script>
 </head>
-<body class="dark-theme guess-host-page">
+<body class="dark-theme draw-host-page guess-host-page">
   <header class="topbar">
     <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt=""><span>StoryBridge<small>Draw And Guess Studio</small></span></a>
     <div class="top-actions">
       <a class="button button-outline" href="how-to-play.html?from=draw-studio&amp;mode=draw&amp;v=draw-guess1" data-reference-title="How to Play: Draw and Guess">How To Play</a>
       <button class="button button-outline" id="guess-return" type="button">Mode Selection</button>
-      <button class="button button-outline" id="draw-sign-out" type="button">Sign Out</button>
+      <button class="button button-outline" id="draw-sign-out" type="button" title="Sign out and end all unsaved sessions across all modes">Sign Out</button>
       <a class="button button-outline" href="language-device-help.html?from=draw-studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
     </div>
   </header>
@@ -30,49 +32,75 @@
     <header class="reference-header"><h2 id="reference-title"></h2><button class="button button-outline" id="reference-back" type="button">Back To Studio</button></header>
     <iframe id="reference-frame" title="Reference page"></iframe>
   </dialog>
-  <main class="guess-main">
+  <main class="draw-main">
     <h1>Draw something. Guess together.</h1>
     <p class="lead">Secret subjects, a shared sketchpad and points for speedy guesses. No automatic round timer.</p>
+    <p class="tiny-note"><a class="button button-outline" href="draw-games.html">Choose A Draw Game</a></p>
     <p id="guess-status" role="status" aria-live="polite">Signing in...</p>
-    <section class="panel">
-      <h2>Your Draw games</h2>
+    <section class="panel active-sessions">
+      <h2>Your Draw Games</h2>
+      <p class="tiny-note">End the current Draw game before creating another. Draw and Guess cannot be saved; active games expire after five hours without interaction. Saved Colour by Numbers drawings are kept for eight days. Sign-out ends unsaved sessions in all modes.</p>
       <ul id="guess-sessions" class="active-session-list"></ul>
-      <p class="tiny-note">End the current Draw game before creating another. Draw and Guess cannot be saved; active games expire after five hours without interaction. <a href="draw-games.html">Choose a different Draw game.</a></p>
     </section>
-    <details class="panel guess-setup" id="guess-setup" open>
-      <summary>Game Setup</summary>
+    <div class="draw-workspace">
+    <details class="panel studio-settings draw-settings" id="guess-setup" open>
+      <summary><span>Draw And Guess Studio</span><small>Draw Master settings</small></summary>
       <form id="guess-create-form">
-        <div class="field-grid">
-          <div class="field"><label for="guess-audience">Prompt difficulty</label><select id="guess-audience"><option value="children">Children (5-15): Simple Subjects</option><option value="adult">Adults (16+): Mixed Subjects</option></select></div>
-          <div class="field"><label for="guess-player-count">How many players? (2-10)</label><input id="guess-player-count" type="number" min="2" max="10" step="1" value="2" required></div>
+        <button class="button button-outline" id="guess-reset-fields" type="button">Clear Setup Text</button>
+        <h2 class="setup-step-heading">1. Choose your audience</h2>
+        <p class="setup-step-note">Choose who the game is for.</p>
+        <div class="field-grid draw-audience-colours">
+          <div class="field"><label class="field-label" for="guess-audience">Who is the game for?</label><select id="guess-audience"><option value="children">Children (5-15)</option><option value="adult">Adults (16+)</option></select></div>
+          <p class="setup-step-note">Children receive simple subjects; adults receive a mix of simple and more detailed subjects.</p>
         </div>
-        <label class="guess-checkbox"><input id="guess-host-plays" type="checkbox" checked> I Will Play As Player 1</label>
-        <div id="guess-player-fields" class="field-grid"></div>
-        <p class="tiny-note">Everyone gets one artist turn. The artist privately chooses one of three built-in, age-appropriate subjects. Other players type guesses. Correct guesses earn 1,000 points minus 5 per second, minimum 100; the artist earns 100 per correct guess.</p>
-        <details><summary>Safety And Privacy</summary><p>Supervise children's play. Draw pictures without letters or numbers. Use first names or nicknames, not personal details. Typed guesses are sent to OpenAI for a safety check before sharing; checks can make mistakes. Incorrect guesses are shared with this group. Correct answers stay hidden until the turn ends. Guesses and sketches are deleted when the host ends the game or the session is cleaned up. The host can reveal and skip a stuck round or end an unsuitable game.</p><p><a href="terms.html" data-reference-title="Terms &amp; Privacy">Terms &amp; Privacy</a></p></details>
+        <div class="field-grid draw-audience-colours">
+          <div class="field"><label class="field-label" for="guess-subject-source">Drawing subjects</label><select id="guess-subject-source"><option value="builtin">Built-in subjects</option><option value="ai">AI-generated subjects</option></select></div>
+          <p class="setup-step-note">AI prepares three private choices per artist turn when you create the game. It takes longer and may add charges, even if preparation fails. No automatic paid retries.</p>
+        </div>
+        <h2 class="setup-step-heading">2. Add your players</h2>
+        <p class="setup-step-note">Enter a different name for every player. To play along, select the Draw Master option under Player 1.</p>
+        <section class="player-setup" aria-labelledby="guess-player-setup-title">
+          <h3 id="guess-player-setup-title">Who is playing?</h3>
+          <div class="field">
+            <label class="field-label" for="guess-player-count">Number of players</label>
+            <select id="guess-player-count"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select>
+          </div>
+          <div id="guess-player-fields"></div>
+          <p class="tiny-note">Use first names or nicknames, not full names. Names are not sent to AI.</p>
+        </section>
+        <h2 class="setup-step-heading">3. Create your game</h2>
+        <p class="setup-step-note">Create the game, share private player codes, then start when everyone is connected.</p>
+        <p class="tiny-note">Everyone gets one artist turn. The artist privately chooses one of three age-appropriate subjects. Other players type guesses. Correct guesses earn 1,000 points minus 5 per second, minimum 100; the artist earns 100 per correct guess. A playing host cannot inspect another artist's choices or answer in the Studio.</p>
+        <details class="mode-settings"><summary>AI Use, Safety And Privacy</summary><p>Supervise children's play. Draw pictures without letters or numbers. Use first names or nicknames, not personal details. Typed guesses are sent to OpenAI for a safety check before sharing; checks can make mistakes. Optional AI subjects use only the audience and number of turns, not names, drawings or private codes. Generated subjects are checked before use, but AI can still make mistakes or suggest unsuitable content. AI preparation and explicit retries may add charges; there is no automatic substitution with built-in subjects. Incorrect guesses are shared with this group. Correct answers stay hidden until the turn ends. A spectating host can see the selected answer for supervision; a playing host cannot. Guesses, sketches and generated subjects are deleted when the host ends the game or the session is cleaned up. The host can reveal and skip a stuck round or end an unsuitable game.</p><p><a href="terms.html" data-reference-title="Terms &amp; Privacy">Terms &amp; Privacy</a></p></details>
         <label class="guess-checkbox"><input id="guess-safety-consent" type="checkbox" required> I Understand The Safety And Privacy Notice And Will Supervise Children's Play</label>
-        <div class="guess-actions"><button class="button button-primary" id="guess-create" type="submit" disabled>Create Game</button><button class="button button-outline hidden" id="guess-recover" type="button">Retry Creation</button><button class="button button-outline hidden" id="guess-discard" type="button">Discard Pending Creation</button></div>
+        <div class="form-actions"><button class="button button-primary" id="guess-create" type="submit" disabled>Create Game</button><button class="button button-outline hidden" id="guess-recover" type="button">Recover Last Creation</button><button class="button button-outline hidden" id="guess-discard" type="button">Discard Pending Creation</button></div>
       </form>
     </details>
-    <section id="guess-management" class="hidden">
-      <div class="guess-host-toolbar panel">
-        <div><h2 id="guess-round">Waiting Room</h2><p id="guess-next-step"></p></div>
-        <div class="guess-actions">
+    <section id="guess-management" class="panel draw-management hidden">
+      <div class="guess-host-toolbar">
+        <div><h2 id="guess-round">Waiting Room</h2><p class="host-next-step" role="status"><strong>Next step:</strong> <span id="guess-next-step"></span></p></div>
+        <div class="draw-actions">
+          <button class="button button-outline hidden" id="guess-prepare-subjects" type="button" disabled>Retry AI Subjects</button>
           <button class="button button-primary" id="guess-start" type="button" disabled>Start Game</button>
           <button class="button button-primary" id="guess-next" type="button" disabled>Next Round</button>
           <button class="button button-outline" id="guess-reveal" type="button" disabled>Reveal And Skip</button>
-          <button class="button button-outline" id="guess-play" type="button" disabled>Open Host Player</button>
+          <button class="button button-outline" id="guess-play" type="button" disabled>Play As Host</button>
           <button class="button button-outline" id="guess-refresh" type="button">Reconnect</button>
           <button class="button button-outline" id="guess-end" type="button">End Game</button>
         </div>
       </div>
       <div class="guess-host-layout">
-        <section class="panel guess-invitations-panel"><h2>Players And Private Codes</h2><p class="tiny-note">Players enter a one-use code at Player Entry. A disconnected player needs a new code to rejoin. Keep codes private.</p><div id="guess-invitations"></div></section>
-        <section class="panel guess-preview-panel"><h2>Player View</h2><p id="guess-subject" class="tiny-note"></p><div class="guess-canvas-wrap"><canvas id="guess-canvas" aria-label="Live player drawing preview"></canvas></div></section>
-        <section class="panel"><h2>Players And Scores</h2><ul id="guess-scores" class="guess-scores"></ul></section>
-        <section class="panel"><h2>Shared Guesses</h2><ol id="guess-feed" class="guess-feed"></ol></section>
+        <section class="guess-preview-panel"><h3>Live Player View</h3><p id="guess-subject" class="tiny-note"></p><div class="guess-canvas-wrap"><canvas id="guess-canvas" aria-label="Live player drawing preview"></canvas></div></section>
+        <section><h3>Players And Scores</h3><ul id="guess-scores" class="guess-scores"></ul><h3>Shared Guesses</h3><ol id="guess-feed" class="guess-feed"></ol></section>
       </div>
+      <h3>Private Player Invitations</h3>
+      <p>Players use <a href="player.html?join=1">Join with a player code</a> and enter their own one-use code. A disconnected player needs a new code to rejoin. Only share the complete list with a trusted group: anyone who sees a code could use it as that player.</p>
+      <button class="button button-outline" id="guess-copy-all" type="button" data-invitation-list="guess-invitations" data-invitation-status="guess-share-status">Copy All Player Codes</button>
+      <p class="form-message" id="guess-share-status" role="status" aria-live="polite"></p>
+      <div id="guess-invitations" class="draw-invitations"></div>
     </section>
+    </div>
   </main>
+  <script src="js/small-screen.js?v=3" defer></script>
 </body>
 </html>

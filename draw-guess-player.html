@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StoryBridge - Draw and Guess</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=compact-scale1">
+  <link rel="stylesheet" href="styles.css?v=compact-scale2">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
-  <link rel="stylesheet" href="draw-guess.css?v=1">
+  <link rel="stylesheet" href="draw-guess.css?v=bottom-scores1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chess1"></script>
   <script src="js/common.js?v=site-cleanup1" defer></script>
   <script src="js/mode-interface.js?v=1" defer></script>
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
-  <script src="js/draw-guess-player.mjs?v=1" type="module"></script>
+  <script src="js/draw-guess-player.mjs?v=2" type="module"></script>
 </head>
 <body class="dark-theme guess-player-page">
   <header class="topbar">
@@ -63,7 +63,7 @@
           <details><summary>How It Works</summary><p>Artists choose one secret subject and draw without letters or numbers. Everyone else guesses. Faster correct guesses earn more points. Rounds have no automatic time limit; ask the host for a hint or to reveal and skip if you get stuck.</p></details>
         </aside>
         <div class="guess-canvas-wrap"><canvas id="guess-canvas" aria-label="Shared drawing canvas. Only the current artist can draw, using a finger or mouse."></canvas></div>
-        <aside class="guess-sidebar" aria-label="Guesses, players and scores">
+        <aside class="guess-sidebar" aria-label="Shared guesses and guessing controls">
           <form id="guess-form">
             <label for="guess-input">Your Guess</label>
             <input id="guess-input" type="text" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="What is the artist drawing?" required disabled>
@@ -73,9 +73,9 @@
           <button class="button button-outline hidden" id="guess-change-guess" type="button">Change My Guess</button>
           <p id="guess-feedback" role="status" aria-live="polite"></p>
           <h2>Shared Guesses</h2><ol id="guess-feed" class="guess-feed" aria-live="polite" aria-relevant="additions text"></ol>
-          <details class="guess-score-panel" open><summary>Players And Scores</summary><ul id="guess-scores" class="guess-scores"></ul></details>
         </aside>
       </div>
+      <details class="guess-score-panel" open><summary>Players And Scores</summary><ul id="guess-scores" class="guess-scores" aria-label="Player scores"></ul></details>
     </section>
   </main>
   <dialog class="guess-dialog" id="guess-prompt-dialog" aria-labelledby="guess-prompt-title">

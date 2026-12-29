@@ -18,12 +18,12 @@
 .draw-colour-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 4px; }
 .draw-colour-option { min-width: 0; min-height: 44px; aspect-ratio: 1; padding: 0; border: 1px solid #ffffff80; border-radius: 4px; cursor: pointer; }
 .draw-colour-option[aria-pressed="true"], .draw-colour-option:focus-visible { outline: 3px solid #ffdf89; outline-offset: 1px; }
-#draw-sessions .draw-session-info { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
-#draw-sessions .active-session-actions { flex: 0 0 auto; flex-wrap: wrap; max-width: 100%; }
-#draw-sessions .active-session-actions .button { min-height: 44px; margin: 0; }
-#draw-player-fields .participant-entry { min-width: 0; margin: 0; }
-#draw-player-fields .field-label { font-size: 10px; margin-bottom: 5px; }
-#draw-player-fields input[type="text"] { height: 44px; padding: 10px 12px; font-size: 16px; }
+:is(#draw-sessions, #guess-sessions) .draw-session-info { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+:is(#draw-sessions, #guess-sessions) .active-session-actions { flex: 0 0 auto; flex-wrap: wrap; max-width: 100%; }
+:is(#draw-sessions, #guess-sessions) .active-session-actions .button { min-height: 44px; margin: 0; }
+:is(#draw-player-fields, #guess-player-fields) .participant-entry { min-width: 0; margin: 0; }
+:is(#draw-player-fields, #guess-player-fields) .field-label { font-size: 10px; margin-bottom: 5px; }
+:is(#draw-player-fields, #guess-player-fields) input[type="text"] { height: 44px; padding: 10px 12px; font-size: 16px; }
 .draw-management { min-width: 0; padding: 18px; }
 .draw-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .draw-actions .button { min-height: 44px; }
@@ -82,7 +82,7 @@
 .draw-player-page .topbar { flex: 0 0 auto; }
 @media (pointer: coarse) {
   .draw-settings input[type="text"], .draw-settings input[type="number"], .draw-settings select { min-height: 44px; font-size: 16px; }
-  #draw-player-fields .field-label { font-size: 13px; }
+  :is(#draw-player-fields, #guess-player-fields) .field-label { font-size: 13px; }
 }
 @media (max-width: 1100px) {
   .draw-host-page .top-actions { gap: 8px; }

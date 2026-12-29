@@ -35,6 +35,7 @@ function invitationShareApp() {
     ["participant-links", "participant-share-status"],
     ["game-invitations", "game-share-status"],
     ["draw-invitations", "draw-share-status"],
+    ["guess-invitations", "guess-share-status"],
   ];
   function row(name, code, disabled = false) {
     const elements = {
@@ -73,7 +74,7 @@ test("bulk invitation copying includes every displayed name and code with the jo
     await button.click();
     assert.match(statuses[button.dataset.invitationStatus].textContent, /copied.*trusted group/i);
   }
-  assert.equal(copied.length, 3);
+  assert.equal(copied.length, 4);
   for (const text of copied) {
     assert.match(text, /https:\/\/example\.test\/player\.html\?join=1/);
     assert.match(text, /Ada: ABCDE-FGHJK\nPip: LMNPQ-RSTUV/);

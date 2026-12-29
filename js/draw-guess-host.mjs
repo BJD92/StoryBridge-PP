@@ -1,4 +1,4 @@
-import {adoptSnapshot,createBoard,renderScores,renderFeed} from "./draw-guess.mjs?v=1";
+import {adoptSnapshot,createBoard,renderScores,renderFeed} from "./draw-guess.mjs?v=2";
 
 const $ = id => document.getElementById(id);
 const common = window.StoryBridge;
@@ -23,17 +23,31 @@ function records(id) {
   return players;
 }
 function store(id,players) { localStorage.setItem("storybridge.draw-players."+id,JSON.stringify(players)); }
+function playerCode(player) {
+  return player && /^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/.test(player.joinCode || "") ? player.joinCode : "";
+}
 function playerFields() {
   const count = Number($("guess-player-count").value);
   if (!Number.isInteger(count) || count < 2 || count > 10) { message("Choose 2 to 10 players."); return; }
-  const previous = Array.from($("guess-player-fields").querySelectorAll("input")).map(input => input.value);
+  const previous = Array.from($("guess-player-fields").querySelectorAll('input[type="text"]')).map(input => input.value);
+  const hostChoice = $("guess-host-plays"), hostSelected = hostChoice ? hostChoice.checked : true;
   $("guess-player-fields").replaceChildren();
   for (let slot=0; slot<count; slot++) {
-    const field = document.createElement("div"), label = document.createElement("label"), input = document.createElement("input");
-    field.className = "field"; input.id = "guess-name-"+slot; input.type = "text"; input.maxLength = 32;
-    input.value = previous[slot] || ""; input.placeholder = "Player "+(slot+1);
-    label.htmlFor = input.id; label.textContent = "Player "+(slot+1)+" Name";
-    field.append(label,input); $("guess-player-fields").appendChild(field);
+    const row = document.createElement("div"), field = document.createElement("div"),
+      label = document.createElement("label"), input = document.createElement("input");
+    row.className = "field-grid participant-entry"; field.className = "field-grid-full";
+    input.id = "guess-name-"+slot; input.type = "text"; input.maxLength = 32; input.required = true;
+    input.value = previous[slot] || ""; input.placeholder = "Enter a name"; input.autocomplete = "off";
+    label.className = "field-label"; label.htmlFor = input.id; label.textContent = "Player "+(slot+1)+" name";
+    field.append(label,input); row.appendChild(field);
+    if (slot === 0) {
+      const hostLabel = document.createElement("label"), checkbox = document.createElement("input");
+      hostLabel.className = "game-host-player-choice"; checkbox.type = "checkbox";
+      checkbox.id = "guess-host-plays"; checkbox.checked = hostSelected;
+      hostLabel.append(checkbox,document.createTextNode("Player 1 is the Draw Master and will play too"));
+      row.appendChild(hostLabel);
+    }
+    $("guess-player-fields").appendChild(row);
   }
 }
 function pendingDraft() {
@@ -44,53 +58,68 @@ function pendingDraft() {
       !Array.isArray(draft.players) || draft.players.length < 2 || draft.players.length > 10 ||
       draft.players.some((player,slot) => player.slot !== slot || typeof player.name !== "string" ||
         !player.name.trim() || player.name.length > 32 || !/^[a-f0-9]{64}$/.test(player.token) ||
-        typeof player.host !== "boolean" || (slot !== 0 && player.host)))
+        typeof player.host !== "boolean" || (slot !== 0 && player.host)) ||
+      (draft.promptSource !== undefined && !["builtin","ai"].includes(draft.promptSource)))
     throw new Error("Pending creation details are invalid. Discard them before creating a game.");
   return draft;
 }
 function render() {
   $("guess-create").disabled = busy || loading || !user || !!current || sessions.some(session=>!session.saved_until);
-  for (const id of ["guess-recover","guess-discard"]) $(id).disabled = busy || loading || !user;
+  for (const id of ["guess-recover","guess-discard","guess-reset-fields"]) $(id).disabled = busy || loading || !user;
+  $("guess-sessions").querySelectorAll("button").forEach(button => { button.disabled = busy || loading || !user; });
   $("guess-management").classList.toggle("hidden",!current);
-  if (!current) return;
-  const state = current.state, players = records(current.id), ready = current.checkin.every(player => player.connected);
+  if (!current) {
+    $("guess-invitations").dataset.invitationsOpen = "false"; $("guess-copy-all").disabled = true;
+    return;
+  }
+  const state = current.state, players = records(current.id), ready = current.checkin.every(player => player.connected),
+    subjectsReady = state.promptSource !== "ai" || state.subjectPreparation === "ready";
   $("guess-round").textContent = state.phase === "lobby" ? "Waiting Room" : "Round "+state.roundNumber+" Of "+state.totalRounds;
   $("guess-next-step").textContent = !connected ? "Connection lost. Reconnect before continuing." :
-    state.phase === "lobby" ? (ready ? "Everyone is connected. Start the game!" : "Share codes and wait for every player to connect.") :
+    state.phase === "lobby" ? (!subjectsReady ? "Prepare AI subjects before starting. Explicit retries may add charges." :
+      ready ? "Everyone is connected. Start the game!" : "Share codes and wait for every player to connect.") :
     state.phase === "choosing" ? state.players[state.artist].name+" is choosing a secret subject." :
     state.phase === "drawing" ? state.players[state.artist].name+" is drawing. Wait for every other player to guess, or reveal and skip." :
     state.phase === "reveal" ? (state.answer ? "The subject was "+state.answer+"." : "This round was skipped before a subject was chosen.") :
     "Game complete! Check the scores, then end the game when everyone is ready.";
-  $("guess-subject").textContent = current.subject ? "Host Only: "+current.subject+". Players cannot see this subject." :
-    state.answer ? "Revealed Subject: "+state.answer : "This preview shows the same canvas players see. The three choices are private to the artist.";
+  $("guess-subject").textContent = current.subject ? "Spectator Only: "+current.subject+". Only the artist also sees this subject." :
+    state.answer ? "Revealed Subject: "+state.answer : "Spoiler-free preview. Choices are private to the artist; answers appear here only after reveal when you play.";
+  $("guess-prepare-subjects").classList.toggle("hidden",state.phase !== "lobby" || subjectsReady);
+  $("guess-prepare-subjects").disabled = busy || loading || !connected;
   $("guess-start").classList.toggle("hidden",state.phase !== "lobby");
-  $("guess-start").disabled = busy || loading || !connected || !ready;
+  $("guess-start").disabled = busy || loading || !connected || !ready || !subjectsReady;
   $("guess-next").classList.toggle("hidden",state.phase !== "reveal");
   $("guess-next").textContent = state.roundNumber === state.totalRounds ? "Finish Game" : "Next Round";
   $("guess-next").disabled = busy || loading || !connected;
   $("guess-reveal").classList.toggle("hidden",!["choosing","drawing"].includes(state.phase));
   $("guess-reveal").disabled = busy || loading || !connected;
+  $("guess-play").classList.toggle("hidden",embedded || !players[0]?.host || state.phase === "finished");
+  $("guess-play").textContent = "Play As "+state.players[0].name;
   $("guess-play").disabled = busy || loading || !connected || !players[0]?.host || state.phase === "finished";
   $("guess-refresh").disabled = $("guess-end").disabled = busy || loading;
   if (paintedRevision !== current.revision) { board.render(state.strokes); paintedRevision = current.revision; }
   renderScores($("guess-scores"),current); renderFeed($("guess-feed"),state);
+  const invitationsOpen = !busy && !loading && connected && state.phase !== "finished";
+  $("guess-invitations").dataset.invitationsOpen = String(invitationsOpen);
+  $("guess-invitations").dataset.expectedCount = String(state.players.length);
+  $("guess-copy-all").disabled = !invitationsOpen;
   const key = JSON.stringify([current.id,state.players.map(player=>player.name),players.map(player=>player.joinCode)]);
   if (invitationKey !== key) {
-    invitationKey = key; $("guess-invitations").replaceChildren();
+    invitationKey = key; $("guess-invitations").replaceChildren(); $("guess-share-status").textContent = "";
     state.players.forEach((player,slot) => {
       const row = document.createElement("div"), name = document.createElement("strong"), code = document.createElement("span"),
-        presence = document.createElement("small"), actions = document.createElement("div");
-      row.className = "guess-invitation"; name.textContent = player.name; code.className = "join-code-value";
-      code.textContent = players[slot]?.joinCode || "Use the creating browser to generate a code.";
-      presence.dataset.slot = String(slot); actions.className = "guess-actions";
-      for (const [label,action] of [["New Code",()=>createCode(slot)],["Copy Code",()=>copyCode(slot)]]) {
+        presence = document.createElement("small"), codeRow = document.createElement("div");
+      row.className = "draw-invitation"; name.textContent = player.name; code.className = "join-code-value";
+      code.textContent = playerCode(players[slot]) || (players[slot] ? "No code shown" : "Use the creating browser to generate a code.");
+      presence.dataset.slot = String(slot); codeRow.className = "join-code-row"; codeRow.appendChild(code);
+      for (const [label,action] of [["Copy Code",()=>copyCode(slot)],["New Code",()=>createCode(slot)]]) {
         const button = document.createElement("button");
         button.type = "button"; button.className = "button button-outline"; button.textContent = label;
         button.dataset.slot = String(slot); button.dataset.copy = String(label === "Copy Code");
         button.setAttribute("aria-label",label+" For "+player.name); button.addEventListener("click",()=>run(action));
-        actions.appendChild(button);
+        codeRow.appendChild(button);
       }
-      row.append(name,presence,code,actions); $("guess-invitations").appendChild(row);
+      row.append(name,presence,codeRow); $("guess-invitations").appendChild(row);
     });
   }
   $("guess-invitations").querySelectorAll("small[data-slot]").forEach(node => {
@@ -99,7 +128,7 @@ function render() {
   $("guess-invitations").querySelectorAll("button[data-slot]").forEach(button => {
     const player = players[Number(button.dataset.slot)];
     button.disabled = busy || loading || !connected || state.phase === "finished" || !player ||
-      (button.dataset.copy === "true" && !player.joinCode);
+      (button.dataset.copy === "true" && !playerCode(player));
   });
 }
 async function run(action) {
@@ -109,9 +138,16 @@ async function run(action) {
   finally { busy = false; render(); }
 }
 async function load(id) {
+  const changed = current?.id !== id;
   const value = await rpc("draw_guess_host_snapshot",{p_session_id:id});
   current = adoptSnapshot(current?.id === id ? current : null,value,"host");
   connected = true; render();
+  if (changed) $("guess-setup").open = false;
+  const query = new URLSearchParams(location.search);
+  if (query.get("session") === id) {
+    query.delete("session");
+    window.history.replaceState(null,"",location.pathname+(query.toString() ? "?"+query.toString() : "")+(location.hash || ""));
+  }
 }
 async function refresh() {
   if (!current || busy || loading || document.hidden) return;
@@ -128,24 +164,41 @@ async function list() {
   const result = await client.from("draw_sessions").select("id,state,saved_until,expires_at").eq("ended",false).order("created_at",{ascending:false});
   if (result.error) throw result.error;
   $("guess-sessions").replaceChildren();
-  sessions = result.data.filter(item => Date.parse(item.saved_until || item.expires_at) > Date.now());
+  sessions = result.data.filter(item => Date.parse(item.saved_until || item.expires_at) > Date.now())
+    .sort((a,b)=>Number(Boolean(a.saved_until))-Number(Boolean(b.saved_until)));
+  if (!sessions.length) {
+    const empty = document.createElement("li"); empty.className = "tiny-note";
+    empty.textContent = "No active or saved Draw games."; $("guess-sessions").appendChild(empty);
+  }
   for (const session of sessions) {
-    const row = document.createElement("li"), title = document.createElement("span"), open = document.createElement("a");
-    row.className = "active-session-item"; title.textContent = session.state.title+(session.saved_until ? " (Saved)" : " (Active)");
-    open.className = "button button-outline"; open.textContent = session.state.game === "guess" ? "Open Draw And Guess" : "Open Colour By Numbers";
-    open.href = (session.state.game === "guess" ? "draw-guess-host.html" : "draw-host.html")+"?session="+encodeURIComponent(session.id);
-    if (session.state.game === "guess") open.addEventListener("click",event => { event.preventDefault(); run(()=>load(session.id)); });
-    row.append(title,open); $("guess-sessions").appendChild(row);
+    const row = document.createElement("li"), info = document.createElement("div"), title = document.createElement("strong"),
+      meta = document.createElement("span"), actions = document.createElement("div"), open = document.createElement("button");
+    row.className = "active-session-item"; info.className = "draw-session-info"; actions.className = "active-session-actions";
+    title.textContent = session.state.title;
+    meta.textContent = session.saved_until ? "Saved until "+new Date(session.saved_until).toLocaleDateString() : "Active";
+    info.append(title,meta); open.type = "button"; open.className = "button button-outline"; open.textContent = "Open";
+    open.addEventListener("click",()=>run(()=>session.state.game === "guess" ? load(session.id) :
+      navigate("draw-host.html?session="+encodeURIComponent(session.id))));
+    actions.appendChild(open);
+    if (session.state.game === "guess") {
+      const endButton = document.createElement("button");
+      endButton.type = "button"; endButton.className = "button button-outline"; endButton.textContent = "End";
+      endButton.addEventListener("click",()=>run(()=>end(session.id))); actions.appendChild(endButton);
+    }
+    row.append(info,actions); $("guess-sessions").appendChild(row);
   }
 }
 async function create() {
   let draft = pendingDraft();
+  const retry = !!draft;
   if (!draft) {
     if (!$("guess-create-form").reportValidity()) return;
     const count = Number($("guess-player-count").value);
     if (!Number.isInteger(count) || count < 2 || count > 10) throw new Error("Choose 2 to 10 players.");
-    draft = {id:crypto.randomUUID(),audience:$("guess-audience").value,players:
-      Array.from($("guess-player-fields").querySelectorAll("input")).map((input,slot)=>({
+    const promptSource = $("guess-subject-source").value;
+    if (!["builtin","ai"].includes(promptSource)) throw new Error("Choose a subject source.");
+    draft = {id:crypto.randomUUID(),audience:$("guess-audience").value,promptSource,players:
+      Array.from($("guess-player-fields").querySelectorAll('input[type="text"]')).map((input,slot)=>({
         slot,name:input.value.trim() || "Player "+(slot+1),host:slot===0 && $("guess-host-plays").checked,token:common.makeToken(),
       }))};
     if (draft.players.length !== count) throw new Error("Check the player count and names before creating.");
@@ -154,14 +207,32 @@ async function create() {
   store(draft.id,draft.players);
   $("guess-recover").classList.remove("hidden"); $("guess-discard").classList.remove("hidden");
   const players = await Promise.all(draft.players.map(async player => ({name:player.name,host:player.host,token_hash:await common.hashToken(player.token)})));
-  const id = await rpc("draw_guess_create",{p_session_id:draft.id,p_audience:draft.audience,p_players:players,p_notice:"draw-guess-1"});
+  const ai = draft.promptSource === "ai";
+  const id = await rpc(ai ? "draw_guess_create_with_prompts" : "draw_guess_create",{
+    p_session_id:draft.id,p_audience:draft.audience,p_players:players,p_notice:ai ? "draw-guess-ai-1" : "draw-guess-1",
+    ...(ai ? {p_source:"ai"} : {}),
+  });
   if (id !== draft.id) throw new Error("The created game could not be confirmed. Retry this creation.");
+  if (ai) await prepareSubjects(id,retry);
   await load(id);
   localStorage.removeItem(draftKey); $("guess-recover").classList.add("hidden"); $("guess-discard").classList.add("hidden");
   $("guess-setup").open = false;
   await list();
   for (let slot=0; slot<draft.players.length; slot++) await createCode(slot);
   message("Game created. Share each private code; players can connect before you start.");
+}
+async function prepareSubjects(id,retry) {
+  message("Preparing private AI subjects. Please wait; do not start another request. Explicit retries may add charges.");
+  const result = await client.functions.invoke("draw-guess",{body:{action:"prepare-subjects",session:id,retry}});
+  if (result.error) {
+    let text = "AI subjects could not be confirmed. Reconnect or recover creation before retrying; retries may add charges.";
+    if (result.error.context instanceof Response) {
+      const details = await result.error.context.json();
+      if (typeof details.error === "string") text = details.error;
+    }
+    throw new Error(text);
+  }
+  if (result.data?.status !== "ready") throw new Error("AI subjects could not be confirmed. Reconnect before retrying.");
 }
 async function createCode(slot) {
   const players = records(current.id), player = players[slot];
@@ -173,7 +244,7 @@ async function createCode(slot) {
   message("Code created. Share it privately with "+current.state.players[slot].name+".");
 }
 async function copyCode(slot) {
-  const code = records(current.id)[slot]?.joinCode;
+  const code = playerCode(records(current.id)[slot]);
   if (!code) throw new Error("Create a code before copying it.");
   try { await navigator.clipboard.writeText(code); }
   catch (error) { console.error("Could not copy Draw and Guess code",error); throw new Error("Copy is unavailable. Select and copy the displayed code."); }
@@ -187,16 +258,17 @@ async function action(type) {
   await rpc("draw_guess_host_action",{p_session_id:id,p_action:type,p_round:round || null});
   await load(id); message(current.state.lastEvent);
 }
-async function end() {
+async function end(sessionId = current.id) {
   if (await common.chooseModeAction("End this game?","This disconnects all players and deletes the sketches and guesses. Scores cannot be recovered.",
       [{value:"stay",label:"Keep Playing"},{value:"end",label:"End Game",danger:true}]) !== "end") return;
-  const id = current.id, players = records(id);
+  const id = sessionId, players = records(id), wasCurrent = current?.id === id;
   await rpc("draw_guess_host_action",{p_session_id:id,p_action:"end"});
-  current = null; connected = false; paintedRevision = -1; invitationKey = "";
+  if (wasCurrent) { current = null; connected = false; paintedRevision = -1; invitationKey = ""; }
   for (const player of players) common.clearCodePlayer(player.token);
-  localStorage.removeItem("storybridge.draw-players."+id); await list(); $("guess-setup").open = true;
-  message("Game ended. You can create another game.");
-  if (embedded) navigate("draw-games.html");
+  localStorage.removeItem("storybridge.draw-players."+id); await list();
+  if (!current) $("guess-setup").open = true;
+  message(current ? "Game ended. Your open game is unchanged." : "Game ended. You can create another game.");
+  if (embedded && wasCurrent) navigate("draw-games.html");
 }
 async function play() {
   const player = records(current.id)[0];
@@ -208,7 +280,7 @@ async function play() {
   await createCode(0);
   const code = common.normalizeJoinCode(records(current.id)[0].joinCode);
   const joined = await rpc("redeem_storybridge_join_code",{p_code:code});
-  if (!joined || joined.status !== "ok" || joined.mode !== "draw") throw new Error("The host code could not be redeemed. Try Open Host Player again.");
+  if (!joined || joined.status !== "ok" || joined.mode !== "draw") throw new Error("The host code could not be redeemed. Try opening the host player again.");
   const token = await common.decryptJoinToken(code,joined.encrypted_token,joined.token_iv);
   if (token !== player.token) throw new Error("The host player credentials did not match.");
   common.activateCodePlayer({mode:"draw",token});
@@ -240,7 +312,12 @@ async function switchMode() {
   navigate("host.html");
 }
 $("guess-create-form").addEventListener("submit",event => { event.preventDefault(); run(create); });
-$("guess-player-count").addEventListener("input",playerFields);
+$("guess-player-count").addEventListener("change",playerFields);
+$("guess-reset-fields").addEventListener("click",()=>run(()=>{
+  if (pendingDraft()) throw new Error("Recover or discard the pending creation before clearing setup text.");
+  $("guess-player-fields").querySelectorAll('input[type="text"]').forEach(input=>{ input.value = ""; });
+  message("Player names cleared. Audience, player count and host-player settings are unchanged.");
+}));
 $("guess-recover").addEventListener("click",()=>run(create));
 $("guess-discard").addEventListener("click",()=>run(async ()=>{
   if (await common.chooseModeAction("Discard pending creation?","A game might already have been created. Check Your Draw Games before creating another.",
@@ -250,11 +327,15 @@ $("guess-discard").addEventListener("click",()=>run(async ()=>{
 }));
 for (const type of ["start","next","reveal"]) $("guess-"+type).addEventListener("click",()=>run(()=>action(type)));
 $("guess-refresh").addEventListener("click",()=>run(()=>load(current.id)));
+$("guess-prepare-subjects").addEventListener("click",()=>run(async ()=>{
+  await prepareSubjects(current.id,true); await load(current.id); message("Private AI subjects are ready. Start when everyone is connected.");
+}));
 $("guess-play").addEventListener("click",()=>run(play));
 $("guess-end").addEventListener("click",()=>run(end));
 $("guess-return").addEventListener("click",()=>run(switchMode));
 $("draw-sign-out").addEventListener("click",()=>run(async ()=>{ if (common.confirmHostSignOut()) await signOut(); }));
 async function init() {
+  if (embedded) document.body.classList.add("draw-embedded-studio");
   playerFields(); client = common.getClient();
   const auth = await client.auth.getSession();
   if (auth.error) throw auth.error;

@@ -42,7 +42,7 @@ export function validSnapshot(value, role = "player") {
   if (value.choices !== undefined && (value.slot !== state.artist || state.phase !== "choosing" ||
       !Array.isArray(value.choices) || value.choices.length !== 3 || !value.choices.every(text))) return false;
   if (value.subject !== undefined && (!text(value.subject) || state.phase !== "drawing" ||
-      (role !== "host" && value.slot !== state.artist))) return false;
+      (role === "host" ? state.players[0].host : value.slot !== state.artist))) return false;
   return true;
 }
 

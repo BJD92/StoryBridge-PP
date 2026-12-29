@@ -21,9 +21,9 @@
   --reading-font: "Noto Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-family: var(--reading-font);
 }
-@supports (zoom: .594) {
+@supports (zoom: .644) {
   @media (min-width: 1024px) and (min-height: 600px) and (hover: hover) and (pointer: fine) {
-    :root:not(.embedded-page) { --site-scale: .594; zoom: .594; }
+    :root:not(.embedded-page) { --site-scale: .644; zoom: .644; }
   }
 }
 * { box-sizing: border-box; }

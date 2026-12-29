@@ -58,3 +58,10 @@ test("production pages have valid local assets and no links to retired demo cont
   assert.match(host, /class="storybook hidden" id="preview-storybook"/);
   assert.ok(fs.existsSync(path.join(root, "education-dev", "server.cjs")));
 });
+
+test("public joining guidance does not recommend unsupported private adventure links", () => {
+  for (const name of ["personal.html", "host.html", "how-to-play.html"]) {
+    const html = fs.readFileSync(path.join(root, name), "utf8");
+    assert.doesNotMatch(html, /private codes or links|A private adventure link from the Host|Alternatively, share each player's private adventure link/, name);
+  }
+});

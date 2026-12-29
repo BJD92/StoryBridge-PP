@@ -1053,7 +1053,7 @@ test("the player board displays server turns and challenges", async () => {
   next.state.players[0].appearance = "boy";
   next.state.lastMove = { number: 1, slot: 0, position: 3, roll: 3 };
   next.state.phase = "challenge";
-  next.state.challenge = { text: "Which key?", answers: ["Gold", "Blue"] };
+  next.state.challenge = { text: "Which key?", answers: ["gold key", "blue key"] };
   let result = initial;
   const app = player({
     async rpc(name) { return { data: name === "game_player_art" ? "/9j/2Q==" : result, error: null }; },
@@ -1073,7 +1073,9 @@ test("the player board displays server turns and challenges", async () => {
   await tick();
   assert.equal(app.element("game-notice").open, true);
   assert.equal(app.element("game-notice-text").textContent, "Which key?");
-  assert.deepEqual(app.element("game-notice-answers").children.map(child => child.textContent), ["Gold", "Blue"]);
+  const answers = app.element("game-notice-answers").children;
+  assert.deepEqual(answers.map(child => child.textContent), ["gold key", "blue key"]);
+  assert.ok(answers.every(child => child.className.split(" ").includes("content-choice")));
   assert.equal(app.element("game-stones").children.length, 20);
   assert.equal(app.element("game-stones").children[2].children[0].children[2].children[0].textContent, "🦊");
   assert.match(app.element("game-stones").children[2]["aria-label"], /🦊 👦 Ada/);

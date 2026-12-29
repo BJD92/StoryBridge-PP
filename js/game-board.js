@@ -854,7 +854,7 @@
           challenge.answers.forEach(function (answer, index) {
             var button = document.createElement("button");
             button.type = "button";
-            button.className = "button button-outline";
+            button.className = "button button-outline content-choice";
             button.textContent = answer;
             button.disabled = !canAnswer || (challenge.eliminated || []).indexOf(index) !== -1;
             if (onAnswer) button.addEventListener("click", function () {

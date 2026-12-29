@@ -15,6 +15,8 @@
     "chess-studio": { href: "chess-host.html", label: "← Back to Chess Master Studio" },
     player: { href: "player.html", label: "← Back to player page" },
     "game-player": { href: "game-player.html", label: "← Back to the game" },
+    "chess-player": { href: "chess-player.html", label: "← Back to Chess" },
+    "chess-host-player": { href: "chess-player.html?host=1", label: "← Back to Chess" },
     "draw-studio": { href: "draw-host.html", label: "Back to Draw Master Studio" },
     "draw-player": { href: "draw-player.html", label: "Back to drawing" }
   };
@@ -29,7 +31,8 @@
   document.querySelectorAll(".reference-studio-link").forEach(function (link) {
     if (Object.prototype.hasOwnProperty.call(studios, mode)) link.href = studios[mode];
     if (source === "studio" || source === "game-studio" || source === "draw-studio" || source === "chess-studio" ||
-        source === "player" || source === "game-player" || source === "draw-player") link.classList.add("hidden");
+        source === "player" || source === "game-player" || source === "draw-player" ||
+        source === "chess-player" || source === "chess-host-player") link.classList.add("hidden");
   });
   document.querySelectorAll("a[data-guide-link]").forEach(function (link) {
     var url = new URL(link.href, window.location.href);

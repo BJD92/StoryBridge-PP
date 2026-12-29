@@ -492,7 +492,7 @@
     var hostPlayer = state && state.phase !== "setup" && readTokens(current.id)[0];
     $("game-play-as-host").classList.toggle("hidden", !hostPlayer || !hostPlayer.host);
     $("game-play-as-host").disabled = busy;
-    if (hostPlayer && hostPlayer.host) $("game-play-as-host").textContent = "Play as " + hostPlayer.name;
+    if (hostPlayer && hostPlayer.host) $("game-play-as-host").textContent = "Play As " + hostPlayer.name;
     $("game-skip").disabled = busy;
     $("game-end").disabled = busy;
     $("game-save-close").classList.toggle("hidden", !state || !["roll", "challenge", "card", "offer", "route"].includes(state.phase));

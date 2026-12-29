@@ -18,6 +18,8 @@ chat is included. The Studio and connected player page reuse Game mode's layouts
 theme, controls and invitation styling. Players using a code enter it on
 `player.html`; `story.html` preserves old URLs by redirecting with their query
 and fragment intact. The parent Studio remains authenticated and separate.
+Chess Studio and player screens open their Chess guide in a reference dialog;
+the main How to Play guide also includes Chess.
 In older deployment sections below, publish `player.html` wherever `story.html`
 is listed, and also retain the compatibility `story.html` redirect. Publish the
 updated shared scripts together and reload already-open pages.
@@ -26,9 +28,9 @@ The locally hosted Three.js 0.169.0 renderer provides real modeled pieces,
 a raised board, lighting and themed scenery. Piece letters help identify the
 models; a crown identifies the king and K identifies the knight. Grid letters are
 capitalized, and 3D coordinates follow the visible left and bottom edges. Every
-screen smoothly turns toward the active team's side. Pin view holds a chosen
-side; Flip board also pins it.
-Reduced motion turns instantly. Turn off 3D board for the accessible 2D square
+screen smoothly turns toward the active team's side. Pin View holds a chosen
+side; Flip Board also pins it.
+Reduced motion turns instantly. Turn off 3D Board for the accessible 2D square
 controls; entering them with keyboard focus switches to 2D automatically.
 Missing WebGL2, renderer loading failures and lost graphics contexts explicitly
 fall back to 2D. Captured white and black pieces appear beside both boards and
@@ -36,6 +38,14 @@ are restored from the move history. Animations pause in hidden tabs.
 Players can inspect pieces for movement guidance, see the previous move and
 the next player on each team, and confirm moves before submitting them.
 Move confirmation starts on and can be turned off on each screen.
+
+The host can share a guided lesson for any of the six piece types. Each player
+solves it independently on their own board; live moves are blocked on the server
+until the host ends practice, and the game position is preserved. After a game
+finishes, each screen can step backwards and forwards through its moves. The
+host can prepare a rematch with the same players and optionally swap the teams;
+connected players retain their connections and the host starts the new game
+once everyone is ready. Player screens announce each new turn.
 
 The host can save a game in progress for eight days and reactivate it from Chess
 Studio. Saving disconnects everyone and closes the old invitations; reactivation
@@ -81,6 +91,10 @@ checks below before publishing the Chess entry points.
    an older shared-join migration over it afterward.
    Apply the updated Chess schema before the background-only Edge Function:
    older open pages must be refreshed before generating new backgrounds.
+   Apply `supabase/chess-rematch.sql` and `supabase/chess-practice.sql` after
+   `supabase/chess-mode.sql` and before publishing the new pages. The practice
+   upgrade protects the game from live moves while a lesson is shared; do not
+   reapply an older version of the base schema afterward.
    The latter wraps existing host cleanup without replacing other modes' logic.
    With pg_cron enabled, apply `supabase/chess-retention.sql` and verify that
    `storybridge-chess-retention` is scheduled. It deletes expired/ended records
@@ -99,7 +113,7 @@ checks below before publishing the Chess entry points.
    Without an AI key, classic Chess works and artwork reports an explicit error.
 5. Upload these site files, preserving directories:
    `chess-host.html`, `chess-player.html`, `chess-mode.css`,
-   `js/chess-mode.mjs`, `js/chess-scene.mjs`, `js/chess-rules.mjs`, the complete
+   `js/chess-mode.mjs`, `js/chess-scene.mjs`, `js/chess-rules.mjs`, `js/chess-practice.mjs`, the complete
    `js/vendor/chess/` and `js/vendor/three/` directories (including licenses),
    `js/common.js`, `js/config.js`, `host.html`, `game-host.html`,
    `game-player.html`, `draw-host.html`, `draw-player.html`, `personal.html`,

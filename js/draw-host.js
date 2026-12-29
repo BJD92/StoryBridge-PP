@@ -268,7 +268,7 @@
     // Use one storage snapshot throughout this synchronous render.
     var savedPlayers = records(current.id), host = savedPlayers[0];
     $("draw-play").classList.toggle("hidden", embedded || setup || finished || !host || !host.host);
-    if (host && host.host) $("draw-play").textContent = "Play as " + state.players[0].name;
+    if (host && host.host) $("draw-play").textContent = "Play As " + state.players[0].name;
     if (state.artVersion) board.render(state, null);
     var palette = state.artVersion ? state.palette : [], key = JSON.stringify([current.id, palette]);
     if (paletteKey !== key) {

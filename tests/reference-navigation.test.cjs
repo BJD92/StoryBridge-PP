@@ -94,7 +94,7 @@ test("guide Terms links preserve the actual studio or player context", () => {
   for (const page of ["how-to-play.html", "game-player-help.html", "draw-player-help.html"]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
     const tags = [...html.matchAll(/<a\b[^>]*href="terms\.html[^"]*"[^>]*>/g)].map(match => match[0]);
-    for (const source of ["studio", "game-studio", "draw-studio", "chess-studio", "player", "game-player", "draw-player"]) {
+    for (const source of ["studio", "game-studio", "draw-studio", "chess-studio", "player", "game-player", "draw-player", "chess-player", "chess-host-player"]) {
       const links = tags.filter(tag => /\bdata-guide-link\b/.test(tag)).map(tag => ({
         href: new URL(tag.match(/href="([^"]+)"/)[1].replaceAll("&amp;", "&"), "https://example.test/").href
       }));
@@ -152,12 +152,14 @@ test("reference pages return to their source and reject unknown destinations", (
   assert.equal(run("?from=chess-studio", false).links[0].href, "chess-host.html");
   assert.equal(run("?from=chess-studio", false).links[0].textContent, "← Back to Chess Master Studio");
   assert.equal(run("?from=draw-player", false).links[0].href, "draw-player.html");
+  assert.equal(run("?from=chess-player", false).links[0].href, "chess-player.html");
+  assert.equal(run("?from=chess-host-player", false).links[0].href, "chess-player.html?host=1");
   const embedded = run("?from=studio&embedded=1", true);
   assert.equal(embedded.links[1].href, "host.html");
   assert.equal(embedded.links[1].textContent, "← Back to Story Master Studio");
   assert.equal(embedded.studio.classList.added, "hidden");
   assert.deepEqual(embedded.classes, ["reference-embedded"]);
-  for (const source of ["studio", "game-studio", "draw-studio", "chess-studio", "player", "game-player", "draw-player"]) {
+  for (const source of ["studio", "game-studio", "draw-studio", "chess-studio", "player", "game-player", "draw-player", "chess-player", "chess-host-player"]) {
     const result = run(`?from=${source}&embedded=1`, true);
     assert.equal(result.studio.classList.added, "hidden", source);
     for (const link of result.guides) {
@@ -181,7 +183,7 @@ test("reference pages return to their source and reject unknown destinations", (
 test("the game player opens combined help while retaining access to detailed game rules", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "game-player.html"), "utf8");
   const guide = fs.readFileSync(path.join(__dirname, "..", "game-player-help.html"), "utf8");
-  assert.match(html, /href="how-to-play\.html\?from=game-player&amp;v=next-step1" data-reference-title="How to Play"/);
+  assert.match(html, /href="how-to-play\.html\?from=game-player&amp;v=chess2" data-reference-title="How to Play"/);
   const header = html.slice(html.indexOf('<header class="topbar">'), html.indexOf('<dialog class="reference-dialog"'));
   assert.ok(header.indexOf('id="game-narration"') < header.indexOf('data-reference-title="How to Play"'));
   assert.ok(header.indexOf('data-reference-title="How to Play"') < header.indexOf('href="player.html?join=1"'));
@@ -194,6 +196,37 @@ test("the game player opens combined help while retaining access to detailed gam
   assert.doesNotMatch(guide, /Create and prepare game/);
   const combined = fs.readFileSync(path.join(__dirname, "..", "how-to-play.html"), "utf8");
   assert.match(combined, /href="game-player-help\.html[^"]*" data-guide-link/);
+});
+
+test("Chess help opens in the reference panel and the combined guide includes Chess", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "chess-player.html"), "utf8");
+  const tag = html.match(/<a\b[^>]*id="chess-help"[^>]*>/)[0];
+  assert.match(html, /js\/reference-viewer\.js\?v=2/);
+  assert.match(html, /id="reference-dialog"/);
+  assert.doesNotMatch(tag, /target="_blank"/);
+  const app = viewer();
+  app.link.href = new URL(tag.match(/href="([^"]+)"/)[1].replaceAll("&amp;", "&"), "https://example.test/").href;
+  app.link.click(click());
+  const url = new URL(app.frame.src);
+  assert.equal(app.dialog.open, true);
+  assert.equal(url.searchParams.get("mode"), "chess");
+  assert.equal(url.searchParams.get("from"), "chess-player");
+  assert.equal(url.searchParams.get("embedded"), "1");
+  app.back.click();
+  assert.equal(app.link.focused, true);
+  const chessModule = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const setup = chessModule.slice(chessModule.indexOf("const studio ="), chessModule.indexOf("const common ="));
+  for (const [search, expected] of [["", "chess-player"], ["?host=1", "chess-host-player"]]) {
+    const help = {href: app.link.href};
+    vm.runInNewContext(setup, {$: () => help, document: {body: {dataset: {chessRole: "player"}}},
+      window: {location: {search}}, URL, URLSearchParams});
+    assert.equal(new URL(help.href).searchParams.get("from"), expected);
+  }
+  const guide = fs.readFileSync(path.join(__dirname, "..", "how-to-play.html"), "utf8");
+  assert.match(guide, /href="#chess-mode" data-guide-section="chess"/);
+  assert.match(guide, /data-guide-section="chess">✦ Chess: 2, 4, 6, 8 or 10 players/);
+  assert.ok(guide.indexOf('id="chess-mode"') < guide.indexOf('class="guide-end"'));
+  assert.match(guide, /Generate Player Codes/);
 });
 
 test("every player opens unfiltered help without losing their return context", () => {
@@ -234,7 +267,7 @@ test("How to Play stays on Personal home rather than the edition chooser", () =>
   const entry = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const personal = fs.readFileSync(path.join(__dirname, "..", "personal.html"), "utf8");
   assert.doesNotMatch(entry, /href="how-to-play\.html/);
-  assert.ok(personal.includes('href="how-to-play.html?from=home&amp;v=next-step1" data-reference-title="How to Play"'));
+  assert.ok(personal.includes('href="how-to-play.html?from=home&amp;v=chess2" data-reference-title="How to Play"'));
   assert.match(personal, /js\/reference-viewer\.js\?v=2/);
   assert.match(personal, /id="reference-dialog"/);
 });
@@ -263,7 +296,7 @@ test("all Personal help entry points request the updated guide", () => {
     assert.ok(guide, page);
     const params = new URLSearchParams(guide[1].replaceAll("&amp;", "&"));
     assert.equal(params.get("from"), source, page);
-    assert.equal(params.get("v"), "next-step1", page);
+    assert.equal(params.get("v"), "chess2", page);
   }
 });
 
@@ -298,10 +331,10 @@ test("public edition entrance preserves Personal access and cannot launch Educat
 test("studio guides select their own mode while home and host login guides remain combined", () => {
   for (const [page, source, mode] of [["game-host.html", "game-studio", "game"], ["draw-host.html", "draw-studio", "draw"]]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
-    assert.ok(html.includes(`href="how-to-play.html?from=${source}&amp;mode=${mode}&amp;v=next-step1"`), page);
+    assert.ok(html.includes(`href="how-to-play.html?from=${source}&amp;mode=${mode}&amp;v=chess2"`), page);
   }
   const hostHtml = fs.readFileSync(path.join(__dirname, "..", "host.html"), "utf8");
-  assert.match(hostHtml, /id="host-how-to-play" href="how-to-play\.html\?from=studio&amp;v=next-step1" data-reference-title="How to Play"/);
+  assert.match(hostHtml, /id="host-how-to-play" href="how-to-play\.html\?from=studio&amp;v=chess2" data-reference-title="How to Play"/);
   function selectedMode(query) {
     const root = { dataset: {} };
     vm.runInNewContext(script("guide-mode.js"), {
@@ -312,6 +345,7 @@ test("studio guides select their own mode while home and host login guides remai
   assert.equal(selectedMode("?from=studio&mode=story&embedded=1"), "story");
   assert.equal(selectedMode("?from=game-studio&mode=game&embedded=1"), "game");
   assert.equal(selectedMode("?from=draw-studio&mode=draw&embedded=1"), "draw");
+  assert.equal(selectedMode("?from=chess-player&mode=chess&embedded=1"), "chess");
   assert.equal(selectedMode("?from=home"), undefined);
   assert.equal(selectedMode("?mode=unexpected"), undefined);
 });

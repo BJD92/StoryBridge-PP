@@ -1,9 +1,15 @@
-import { activeSlot, engineFor, nextTeamSlot } from "./chess-rules.mjs?v=2";
+import { activeSlot, engineFor, nextTeamSlot, replayEngine } from "./chess-rules.mjs?v=3";
+import { LESSONS, practiceEngine } from "./chess-practice.mjs?v=1";
 
 const $ = id => document.getElementById(id);
 const studio = document.body.dataset.chessRole === "host";
 const hostPlayer = !studio && new URLSearchParams(window.location.search).get("host") === "1";
 const host = studio || hostPlayer;
+if (hostPlayer) {
+  const help = $("chess-help"), url = new URL(help.href);
+  url.searchParams.set("from", "chess-host-player");
+  help.href = url.href;
+}
 const common = window.StoryBridge;
 let client;
 let current = null, userId = "", credentials = null, busy = false, syncing = false;
@@ -11,6 +17,8 @@ let selected = "", inspected = "", flipped = false, backgroundUrl = "", artKey =
 let disconnected = false;
 let scene = null, sceneFailed = false, sceneLoading = false;
 let invitationCreators = [], codeBusy = false;
+let replayIndex = null, turnAnnouncement = 0;
+let practiceId = "", practiceBoard = null, practiceFeedback = "", practiceSolved = false;
 const pieceNames = {k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn"};
 const pieceHelp = {
   k: "The king moves one square in any direction, but cannot move into check. Castling is a special king and rook move.",
@@ -56,6 +64,8 @@ function validateSnapshot(value) {
         [...state.teams.w, ...state.teams.b].some(slot => !Number.isInteger(slot) || slot < 0 || slot >= state.names.length) ||
         !Array.isArray(state.moves) || typeof state.fen !== "string") throw new Error("Invalid Chess position.");
     engineFor(state);
+    if (state.practice != null && (!state.practice || typeof state.practice.id !== "string" ||
+        !Object.hasOwn(LESSONS, state.practice.lesson))) throw new Error("Invalid Chess lesson.");
   }
   return value;
 }
@@ -84,6 +94,15 @@ async function refresh() {
       return;
     }
     const next = validateSnapshot(data);
+    if (!studio) updateTurnAnnouncement(current, next);
+    if (!current || current.id !== next.id || next.state.phase !== "finished" ||
+        current.state.phase !== "finished" || current.revision !== next.revision) replayIndex = null;
+    const newPracticeId = next.state.practice?.id || "";
+    if (newPracticeId !== practiceId) {
+      practiceId = newPracticeId;
+      practiceBoard = newPracticeId ? practiceEngine(next.state.practice.lesson) : null;
+      practiceFeedback = ""; practiceSolved = false; selected = ""; inspected = "";
+    }
     const invitationsChanged = studio && (!current || current.id !== next.id ||
       current.invitationVersion !== next.invitationVersion);
     if (!current || current.id !== next.id) {
@@ -145,7 +164,22 @@ async function refresh() {
   } finally { syncing = false; }
 }
 function canMove() { return Boolean(current && !current.ended && current.state.phase === "playing" &&
-  current.slot === activeSlot(current.state) && !busy && !disconnected); }
+  !current.state.practice && current.slot === activeSlot(current.state) && !busy && !disconnected); }
+function updateTurnAnnouncement(previous, next) {
+  if (next.ended || next.state.phase !== "playing" || next.state.practice) {
+    turnAnnouncement++;
+    $("chess-turn-announcement").classList.add("hidden");
+    return;
+  }
+  if (previous && previous.id === next.id && previous.state.phase === "playing" && !previous.state.practice &&
+      previous.state.moves.length === next.state.moves.length) return;
+  const turn = ++turnAnnouncement;
+  $("chess-turn-announcement-text").textContent = next.state.names[activeSlot(next.state)] + "'s Turn";
+  $("chess-turn-announcement").classList.remove("hidden");
+  window.setTimeout(() => {
+    if (turn === turnAnnouncement) $("chess-turn-announcement").classList.add("hidden");
+  }, 2000);
+}
 function playerConnection(index) {
   if (disconnected || !Array.isArray(current.connected)) return "Unknown";
   if (index === current.slot) return "Connected";
@@ -169,7 +203,7 @@ function renderTeams(state, active) {
       (state.teams[color].includes(current.slot) ? " (your team)" : "");
     if (!studio) list.className = "chess-team-players";
     state.teams[color].forEach(index => {
-      const item = document.createElement("li"), isActive = state.phase === "playing" && active === index;
+      const item = document.createElement("li"), isActive = state.phase === "playing" && !state.practice && active === index;
       if (studio) {
         item.textContent = state.names[index] + (current.slot === index ? " (you)" : "") +
           (current.connected ? (index === current.slot || current.connected[index]?.connected ? " - connected" : " - waiting") : "");
@@ -206,7 +240,7 @@ function renderTeams(state, active) {
       }
     }
     section.append(title, list);
-    if (state.phase === "playing") {
+    if (state.phase === "playing" && !state.practice) {
       const next = document.createElement("p");
       next.className = "tiny-note";
       next.textContent = "Next for " + colorName + ": " + state.names[nextTeamSlot(state, color)];
@@ -270,6 +304,9 @@ function render() {
     (current.artApproved || !host) ? `url("${backgroundUrl}")` : "";
   $("chess-game-title").textContent = current.ended ? "Game ended" : "Chess - " + current.theme;
   if (current.ended) {
+    $("chess-replay").classList.add("hidden");
+    $("chess-rematch-controls").classList.add("hidden");
+    $("chess-practice").classList.add("hidden");
     $("chess-turn").textContent = "Your host ended this game.";
     $("chess-board").replaceChildren();
     $("chess-captured-white").replaceChildren();
@@ -285,15 +322,33 @@ function render() {
     if (hostPlayer) renderHostPlayerStart();
     return;
   }
-  const engine = engineFor(state);
+  $("chess-practice").classList.remove("hidden");
+  const practice = state.practice && practiceBoard;
+  const lesson = practice ? LESSONS[state.practice.lesson] : null;
+  const replaying = state.phase === "finished" && !practice;
+  const position = replayIndex === null ? state.moves.length : Math.min(replayIndex, state.moves.length);
+  const engine = practice || (replaying ? replayEngine(state, position) : engineFor(state));
+  $("chess-practice-host").classList.toggle("hidden", !host || state.phase === "finished");
+  $("chess-practice-start").disabled = busy || disconnected;
+  $("chess-practice-stop").classList.toggle("hidden", !practice);
+  $("chess-practice-stop").disabled = busy || disconnected;
+  $("chess-practice-active").classList.toggle("hidden", !practice);
+  $("chess-practice-title").textContent = lesson ? lesson.title + " Practice" : "";
+  $("chess-practice-prompt").textContent = lesson ? lesson.prompt : "";
+  $("chess-practice-feedback").textContent = practiceFeedback;
+  $("chess-replay").classList.toggle("hidden", !replaying);
+  $("chess-replay-position").textContent = "Move " + position + " of " + state.moves.length;
+  $("chess-replay-previous").disabled = position === 0;
+  $("chess-replay-next").disabled = position === state.moves.length;
   const last = engine.history({verbose: true}).at(-1);
   const lastMove = last ? [last.from, last.to] : [];
   const inspectedPiece = inspected ? engine.get(inspected) : null;
   $("chess-piece-help").textContent = inspectedPiece ? pieceNames[inspectedPiece.type] + ": " + pieceHelp[inspectedPiece.type] :
     engine.isCheck() && state.phase === "playing" ? "Check! Protect your king by moving it, blocking the attack or capturing the attacker, if legal." : "";
-  if (!$("chess-pin").checked) flipped = engine.turn() === "b";
+  if (!$("chess-pin").checked) flipped = !practice && engine.turn() === "b";
   const slot = activeSlot(state);
   $("chess-turn").textContent = disconnected ? "Connection interrupted. Moves are disabled until the next successful refresh." :
+    practice ? "Practice time! Each player solves independently. The game is paused." :
     state.phase === "finished" ? state.result : state.phase === "lobby" ?
       (hostPlayer ? current.generating ? "Waiting for background generation." :
         allPlayersConnected() ? "All players connected. Start the game." : "Waiting for players to connect." :
@@ -306,7 +361,7 @@ function render() {
   renderCaptured(engine);
   const files = flipped ? "hgfedcba" : "abcdefgh";
   const ranks = flipped ? "12345678" : "87654321";
-  const legal = selected && canMove() ? engine.moves({square: selected, verbose: true}).map(move => move.to) : [];
+  const legal = selected && (canMove() || (practice && !practiceSolved)) ? engine.moves({square: selected, verbose: true}).map(move => move.to) : [];
   const squares = [];
   for (const rank of ranks) for (const file of files) {
     const square = file + rank, piece = engine.get(square), button = document.createElement("button");
@@ -357,6 +412,8 @@ function render() {
   $("chess-decline-draw").disabled = !canMove();
   $("chess-resign").disabled = !canMove();
   $("chess-themed").disabled = !artReady || (host && !current.artApproved);
+  $("chess-rematch-controls").classList.toggle("hidden", !host || state.phase !== "finished");
+  $("chess-rematch").disabled = busy || disconnected;
   if (hostPlayer) renderHostPlayerStart();
   if (studio) {
     $("chess-background-preview").alt = current.artApproved ? "Approved themed chess background" : "Unapproved themed chess background";
@@ -425,6 +482,21 @@ function confirmMove(move) {
 async function selectSquare(square) {
   if ($("chess-promotion").open) return;
   if (!current || current.ended) return;
+  if (current.state.practice && practiceBoard) {
+    if (disconnected || busy || practiceSolved) return;
+    const piece = practiceBoard.get(square), lesson = LESSONS[current.state.practice.lesson];
+    if (piece?.color === "w") {
+      selected = selected === square ? "" : square; inspected = selected; render(); return;
+    }
+    if (!selected) { practiceFeedback = "Choose the piece named in the lesson."; render(); return; }
+    if (selected === lesson.from && square === lesson.to) {
+      practiceBoard.move({from: selected, to: square});
+      practiceSolved = true; practiceFeedback = "Well done! You solved this lesson.";
+    } else {
+      practiceFeedback = "Try again. Follow the squares in the lesson.";
+    }
+    selected = ""; render(); return;
+  }
   const engine = engineFor(current.state), piece = engine.get(square);
   if (!canMove()) {
     inspected = piece ? square : "";
@@ -757,6 +829,36 @@ if (studio) {
   });
 }
 $("chess-hints").addEventListener("change", () => { if (current) render(); });
+$("chess-practice-start").addEventListener("click", () => {
+  if (!host || !current || current.ended || current.state.phase === "finished" || busy || disconnected) return;
+  perform(() => rpc("chess_set_practice", {p_id: current.id, p_revision: current.revision,
+    p_lesson: $("chess-practice-lesson").value}), "Lesson shared.");
+});
+$("chess-practice-stop").addEventListener("click", () => {
+  if (!host || !current?.state.practice || busy || disconnected) return;
+  perform(() => rpc("chess_set_practice", {p_id: current.id, p_revision: current.revision,
+    p_lesson: null}), "Practice ended. The game position is unchanged.");
+});
+$("chess-practice-reset").addEventListener("click", () => {
+  if (!current?.state.practice) return;
+  practiceBoard = practiceEngine(current.state.practice.lesson);
+  practiceFeedback = ""; practiceSolved = false; selected = ""; inspected = ""; render();
+});
+$("chess-rematch").addEventListener("click", () => {
+  if (!host || !current || current.ended || current.state.phase !== "finished" || busy || disconnected) return;
+  perform(() => rpc("chess_rematch", {p_id: current.id, p_revision: current.revision,
+    p_swap: $("chess-rematch-swap").checked}), "Rematch prepared. Start when players are ready.");
+});
+$("chess-replay-previous").addEventListener("click", () => {
+  if (!current || current.ended || current.state.phase !== "finished") return;
+  replayIndex = Math.max(0, (replayIndex ?? current.state.moves.length) - 1);
+  render();
+});
+$("chess-replay-next").addEventListener("click", () => {
+  if (!current || current.ended || current.state.phase !== "finished") return;
+  replayIndex = Math.min(current.state.moves.length, (replayIndex ?? current.state.moves.length) + 1);
+  render();
+});
 $("chess-themed").addEventListener("change", () => { if (current) render(); });
 $("chess-flip").addEventListener("click", () => {
   flipped = !flipped; $("chess-pin").checked = true; if (current) render();

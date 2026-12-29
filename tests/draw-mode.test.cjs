@@ -599,7 +599,7 @@ test("the host palette is read-only and preparation stays locked until the reque
   context.records=()=>{recordReads++;return [{slot:0,host:true,joinCode:"ABCDE-FGHJK"},{slot:1,host:false}];};
   context.invitationKey="";context.render();
   assert.equal(recordReads,1);
-  assert.equal($("draw-play").textContent,"Play as Pip");
+  assert.equal($("draw-play").textContent,"Play As Pip");
   assert.equal($("draw-invitations").children[0].children[1].children[0].textContent,"ABCDE-FGHJK");
   assert.equal($("draw-invitations").children[0].querySelectorAll("button")[0].disabled,false);
   assert.equal($("draw-invitations").children[1].querySelectorAll("button")[0].disabled,true);

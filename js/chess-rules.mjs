@@ -25,6 +25,15 @@ export function engineFor(state) {
   return engine;
 }
 
+export function replayEngine(state, moveCount) {
+  if (!Number.isInteger(moveCount) || moveCount < 0 || moveCount > state.moves.length) {
+    throw new Error("Invalid replay position.");
+  }
+  const engine = new Chess();
+  for (const move of state.moves.slice(0, moveCount)) engine.move(move);
+  return engine;
+}
+
 export function activeSlot(state) {
   const color = state.fen.split(" ")[1];
   const team = state.teams[color];

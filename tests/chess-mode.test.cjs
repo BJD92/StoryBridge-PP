@@ -155,6 +155,173 @@ test("team next players follow each side's fixed rotation", async () => {
   assert.equal(nextTeamSlot(state, "b"), state.teams.b[1]);
 });
 
+test("finished-game replay reconstructs positions without changing the game", async () => {
+  const {createGame, activeSlot, play, replayEngine} = await rules;
+  let state = createGame(["A", "B"], max => max - 1);
+  state.phase = "playing";
+  state = play(state, activeSlot(state), {type: "move", from: "e2", to: "e4"});
+  const afterWhite = state.fen;
+  state = play(state, activeSlot(state), {type: "move", from: "e7", to: "e5"});
+  state.phase = "finished";
+  const original = JSON.stringify(state);
+  assert.equal(replayEngine(state, 1).fen(), afterWhite);
+  assert.equal(replayEngine(state, 2).fen(), state.fen);
+  assert.equal(replayEngine(state, 0).history().length, 0);
+  assert.throws(() => replayEngine(state, -1), /Invalid replay/);
+  assert.throws(() => replayEngine(state, 3), /Invalid replay/);
+  assert.equal(JSON.stringify(state), original);
+});
+
+test("Chess turn announcements occur on turns, not repeated snapshots", async () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
+  const start = source.indexOf("function updateTurnAnnouncement("), end = source.indexOf("function playerConnection(", start);
+  const {createGame, activeSlot, play} = await rules;
+  const classes = new Set(["hidden"]), timers = [];
+  const nodes = {
+    "chess-turn-announcement": {classList: {add: value => classes.add(value), remove: value => classes.delete(value)}},
+    "chess-turn-announcement-text": {textContent: ""}
+  };
+  const context = {$: id => nodes[id], activeSlot, turnAnnouncement: 0, window: {setTimeout: fn => timers.push(fn)}};
+  vm.runInNewContext(source.slice(start, end), context);
+  let state = createGame(["A", "B"], max => max - 1);
+  state.phase = "playing";
+  const first = {id: "game", state};
+  context.updateTurnAnnouncement(null, first);
+  assert.equal(nodes["chess-turn-announcement-text"].textContent, "A's Turn");
+  context.updateTurnAnnouncement(first, first);
+  assert.equal(timers.length, 1);
+  state = play(state, activeSlot(state), {type: "move", from: "e2", to: "e4"});
+  const second = {id: "game", state};
+  context.updateTurnAnnouncement(first, second);
+  assert.equal(nodes["chess-turn-announcement-text"].textContent, "B's Turn");
+  timers[0]();
+  assert.equal(classes.has("hidden"), false);
+  timers[1]();
+  assert.equal(classes.has("hidden"), true);
+});
+
+test("rematches retain connections and atomically reset only a finished game", {
+  skip: !process.env.PGLITE_DIR && "Set PGLITE_DIR"
+}, async t => {
+  const {PGlite} = require(path.join(process.env.PGLITE_DIR, "dist", "index.cjs"));
+  const {pgcrypto} = require(path.join(process.env.PGLITE_DIR, "dist", "contrib", "pgcrypto.cjs"));
+  const db = new PGlite({extensions:{pgcrypto}});
+  t.after(() => db.close());
+  await db.exec(`create role anon;create role authenticated;create role service_role;
+    create schema auth;create schema extensions;create extension pgcrypto with schema extensions;
+    create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+    create function public.host_is_banned(uuid) returns boolean language sql as $$select false$$;`);
+  for (const name of ["chess-mode.sql", "chess-rematch.sql", "chess-rematch.sql"]) {
+    await db.exec(fs.readFileSync(path.join(__dirname, "..", "supabase", name), "utf8"));
+  }
+  const {createGame, activeSlot, play} = await rules;
+  const owner = crypto.randomUUID(), other = crypto.randomUUID();
+  await db.query("insert into auth.users values($1),($2)", [owner, other]);
+  let state = createGame(["A", "B"], max => max - 1);
+  state.phase = "playing";
+  state = play(state, activeSlot(state), {type: "move", from:"e2", to:"e4"});
+  state.phase = "finished"; state.result = "Black wins by resignation.";
+  const id = (await db.query("insert into public.chess_sessions(parent_id,state,host_slot,theme) values($1,$2,0,'Forest') returning id", [owner, state])).rows[0].id;
+  await db.query(`insert into public.chess_players(session_id,slot,token_hash,connection_hash,connection_until)
+    values($1,1,$2,$3,clock_timestamp()+interval '2 minutes')`, [id, "a".repeat(64), "b".repeat(64)]);
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [other]);
+  await db.exec("set role authenticated");
+  await assert.rejects(db.query("select public.chess_rematch($1,0,true)", [id]), /changed/);
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+  await db.exec("set role authenticated");
+  await assert.rejects(db.query("select public.chess_rematch($1,1,true)", [id]), /changed/);
+  await db.query("select public.chess_rematch($1,0,true)", [id]);
+  await assert.rejects(db.query("select public.chess_rematch($1,0,true)", [id]), /changed/);
+  await db.exec("reset role");
+  const updated = (await db.query("select state,revision from public.chess_sessions where id=$1", [id])).rows[0];
+  assert.equal(updated.state.phase, "lobby");
+  assert.deepEqual(updated.state.teams, {w:[1], b:[0]});
+  assert.deepEqual(updated.state.moves, []);
+  assert.equal(updated.state.fen, createGame(["A", "B"], max => max - 1).fen);
+  assert.equal(updated.revision, 1);
+  const player = (await db.query("select connection_hash,connection_until from public.chess_players where session_id=$1", [id])).rows[0];
+  assert.equal(player.connection_hash, "b".repeat(64));
+  assert.ok(player.connection_until);
+  await db.query("update public.chess_sessions set state=jsonb_set(state,'{phase}','\"finished\"') where id=$1", [id]);
+  await db.exec("set role authenticated");
+  await db.query("select public.chess_rematch($1,1,false)", [id]);
+  await db.exec("reset role");
+  assert.deepEqual((await db.query("select state->'teams' as teams from public.chess_sessions where id=$1", [id])).rows[0].teams,
+    {w:[1], b:[0]});
+  await db.exec("set role anon");
+  await assert.rejects(db.query("select public.chess_rematch($1,2,false)", [id]), /permission denied/);
+});
+
+test("each guided lesson has a legal solution and independent boards", async () => {
+  const {LESSONS, practiceEngine} = await import("../js/chess-practice.mjs");
+  assert.equal(Object.keys(LESSONS).length, 6);
+  for (const [key, lesson] of Object.entries(LESSONS)) {
+    const first = practiceEngine(key), second = practiceEngine(key);
+    const before = second.fen();
+    assert.ok(first.move({from: lesson.from, to: lesson.to}), key);
+    assert.equal(second.fen(), before, key);
+    assert.notEqual(first.fen(), before, key);
+  }
+  assert.throws(() => practiceEngine("unknown"), /Unknown/);
+});
+
+test("shared practice pauses server commits without changing the game position", {
+  skip: !process.env.PGLITE_DIR && "Set PGLITE_DIR"
+}, async t => {
+  const {PGlite} = require(path.join(process.env.PGLITE_DIR, "dist", "index.cjs"));
+  const {pgcrypto} = require(path.join(process.env.PGLITE_DIR, "dist", "contrib", "pgcrypto.cjs"));
+  const db = new PGlite({extensions:{pgcrypto}});
+  t.after(() => db.close());
+  await db.exec(`create role anon;create role authenticated;create role service_role;
+    create schema auth;create schema extensions;create extension pgcrypto with schema extensions;
+    create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+    create function public.host_is_banned(uuid) returns boolean language sql as $$select false$$;`);
+  for (const name of ["chess-mode.sql", "chess-practice.sql", "chess-practice.sql"]) {
+    await db.exec(fs.readFileSync(path.join(__dirname, "..", "supabase", name), "utf8"));
+  }
+  const {createGame, play} = await rules;
+  const owner = crypto.randomUUID(), other = crypto.randomUUID();
+  await db.query("insert into auth.users values($1),($2)", [owner, other]);
+  const state = createGame(["A", "B"], max => max - 1); state.phase = "playing";
+  const moved = play(state, 0, {type:"move", from:"e2", to:"e4"});
+  const id = (await db.query("insert into public.chess_sessions(parent_id,state,host_slot,theme) values($1,$2,0,'Forest') returning id", [owner, state])).rows[0].id;
+  const token = "c".repeat(64), connection = "d".repeat(64);
+  const hash = value => crypto.createHash("sha256").update(value).digest("hex");
+  await db.query("insert into public.chess_players(session_id,slot,token_hash) values($1,1,$2)", [id, hash(token)]);
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [other]);
+  await db.exec("set role authenticated");
+  await assert.rejects(db.query("select public.chess_set_practice($1,0,'pawn')", [id]), /changed/);
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+  await db.exec("set role authenticated");
+  await assert.rejects(db.query("select public.chess_set_practice($1,0,'invalid')", [id]), /Invalid/);
+  await db.query("select public.chess_set_practice($1,0,'pawn')", [id]);
+  await assert.rejects(db.query("select public.chess_set_practice($1,0,null)", [id]), /changed/);
+  await db.exec("reset role");
+  const during = (await db.query("select state,revision from public.chess_sessions where id=$1", [id])).rows[0];
+  assert.equal(during.state.practice.lesson, "pawn");
+  assert.equal(during.state.fen, state.fen);
+  assert.deepEqual(during.state.moves, state.moves);
+  await db.exec("set role anon");
+  const playerSnapshot = (await db.query("select public.chess_player_snapshot($1,$2) as value", [token, connection])).rows[0].value;
+  assert.deepEqual(playerSnapshot.state.practice, during.state.practice);
+  await db.exec("reset role");
+  await assert.rejects(db.query("select public.chess_commit($1,1,$2,$3,null,null)", [id, moved, owner]), /Finish Chess practice/);
+  await db.exec("set role authenticated");
+  await db.query("select public.chess_set_practice($1,1,null)", [id]);
+  await db.exec("reset role");
+  const resumed = (await db.query("select state,revision from public.chess_sessions where id=$1", [id])).rows[0];
+  assert.equal(resumed.state.practice, null);
+  assert.equal(resumed.state.fen, state.fen);
+  assert.equal((await db.query("select public.chess_commit($1,2,$2,$3,null,null) as revision", [id, moved, owner])).rows[0].revision, 3);
+  await db.exec("set role anon");
+  await assert.rejects(db.query("select public.chess_set_practice($1,3,'pawn')", [id]), /permission denied/);
+});
+
 test("move confirmation cancels or rejects stale moves before invoking the server", async () => {
   const vm = require("node:vm");
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "chess-mode.mjs"), "utf8");
@@ -217,11 +384,12 @@ test("Chess artwork defaults on for each game and keeps the player's choice duri
     assert.match(html, /<input id="chess-themed" type="checkbox" checked disabled/);
   }
   const start = source.indexOf("async function refresh()"), end = source.indexOf("function canMove()", start);
-  const controls = {"chess-themed": {checked:false}, "chess-retry": {classList:{add(){}}}};
+  const controls = {"chess-themed": {checked:false}, "chess-retry": {classList:{add(){}, remove(){}}}};
   let next = {id:"game-1", revision:1, state:{fen:"", phase:"lobby"}, hasArt:false};
   const context = {$: id => controls[id], host:true, studio:false, credentials:null, current:null, busy:false, syncing:false,
     disconnected:false, flipped:false, artUrl:"", backgroundUrl:"", artKey:"", selected:"", userId:"",
     URL:{revokeObjectURL(){}}, async rpc(){return next;}, validateSnapshot:value=>value,
+    replayIndex:null, practiceId:"", updateTurnAnnouncement(){},
     render(){}, message(){}, errorMessage(error){throw error;}};
   vm.runInNewContext(source.slice(start, end), context);
   await context.refresh();
@@ -322,6 +490,10 @@ test("Chess player team cards show five slots per team, preserving order and the
     context.renderTeams(state, activeSlot(state));
     assert.equal(container.children[0].children[1].children.filter(card => card.className.includes("is-current")).length, 0);
     assert.equal(container.children[1].children[1].children.filter(card => card.className.includes("is-current")).length, 1);
+    state.practice = {lesson: "pawn", id: "practice"};
+    context.renderTeams(state, activeSlot(state));
+    assert.equal(container.children.flatMap(team => team.children[1].children).filter(card => card.className.includes("is-current")).length, 0);
+    delete state.practice;
     state.phase = "finished";
     context.renderTeams(state, activeSlot(state));
     assert.equal(container.children.flatMap(team => team.children[1].children).filter(card => card.className.includes("is-current")).length, 0);

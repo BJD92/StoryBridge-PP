@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StoryBridge - Draw and Guess</title>
+  <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
+  <link rel="stylesheet" href="styles.css?v=compact-scale1">
+  <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
+  <link rel="stylesheet" href="draw-guess.css?v=1">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js?v=chess1"></script>
+  <script src="js/common.js?v=site-cleanup1" defer></script>
+  <script src="js/mode-interface.js?v=1" defer></script>
+  <script src="js/device-guard.js?v=compact-layout1" defer></script>
+  <script src="js/reference-viewer.js?v=2" defer></script>
+  <script src="js/draw-guess-player.mjs?v=1" type="module"></script>
+</head>
+<body class="dark-theme guess-player-page">
+  <header class="topbar">
+    <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt=""><span>StoryBridge<small>Draw And Guess</small></span></a>
+    <div class="top-actions">
+      <a class="button button-outline" href="how-to-play.html?from=draw-player&amp;mode=draw&amp;v=draw-guess1" data-reference-title="How to Play: Draw and Guess">How To Play</a>
+      <button class="button button-outline" id="guess-reconnect" type="button">Reconnect</button>
+      <button class="button button-outline" id="guess-leave" type="button">Leave Game</button>
+    </div>
+  </header>
+  <dialog class="reference-dialog" id="reference-dialog" aria-labelledby="reference-title">
+    <header class="reference-header"><h2 id="reference-title"></h2><button class="button button-outline" id="reference-back" type="button">Back To Game</button></header>
+    <iframe id="reference-frame" title="Reference page"></iframe>
+  </dialog>
+  <main class="guess-player-main">
+    <details class="panel guess-host-studio hidden" id="guess-host-studio">
+      <summary>Host Studio <small>Expand To Manage The Game</small></summary>
+      <a class="button button-outline" id="guess-studio-link" href="draw-guess-host.html">Open Studio Page</a>
+      <iframe id="guess-studio-frame" title="Authenticated Draw and Guess host studio" loading="lazy"></iframe>
+    </details>
+    <section class="panel guess-player-panel">
+      <div class="guess-player-heading"><h1 id="guess-round">Draw and Guess</h1><strong id="guess-own-player"></strong></div>
+      <p id="guess-turn" class="guess-turn"></p>
+      <p id="guess-status" role="status" aria-live="polite">Connecting to your game...</p>
+      <div class="guess-layout">
+        <aside class="guess-tools" aria-label="Drawing tools and host controls">
+          <div id="guess-artist-tools" class="hidden">
+            <strong id="guess-subject"></strong>
+            <button class="button button-primary hidden" id="guess-choose-open" type="button">Choose A Subject</button>
+            <div id="guess-colours" class="guess-colours" aria-label="Pen colours"></div>
+            <label for="guess-width">Pen Size</label>
+            <select id="guess-width"><option value="3">Fine</option><option value="6" selected>Medium</option><option value="12">Thick</option><option value="24">Extra Thick</option></select>
+            <button class="button button-outline" id="guess-undo" type="button">Undo Stroke</button>
+            <button class="button button-outline" id="guess-clear" type="button">Clear Canvas</button>
+            <button class="button button-outline hidden" id="guess-retry-strokes" type="button">Retry Sending</button>
+            <button class="button button-outline hidden" id="guess-discard-strokes" type="button">Discard Unsent Strokes</button>
+            <small id="guess-stroke-status"></small>
+          </div>
+          <p id="guess-waiting">Watch the picture and type your guess!</p>
+          <div id="guess-host-controls" class="hidden">
+            <h2>Host Controls</h2>
+            <button class="button button-primary" id="guess-start" type="button">Start Game</button>
+            <button class="button button-primary" id="guess-next" type="button">Next Round</button>
+            <button class="button button-outline" id="guess-reveal" type="button">Reveal And Skip</button>
+          </div>
+          <details><summary>How It Works</summary><p>Artists choose one secret subject and draw without letters or numbers. Everyone else guesses. Faster correct guesses earn more points. Rounds have no automatic time limit; ask the host for a hint or to reveal and skip if you get stuck.</p></details>
+        </aside>
+        <div class="guess-canvas-wrap"><canvas id="guess-canvas" aria-label="Shared drawing canvas. Only the current artist can draw, using a finger or mouse."></canvas></div>
+        <aside class="guess-sidebar" aria-label="Guesses, players and scores">
+          <form id="guess-form">
+            <label for="guess-input">Your Guess</label>
+            <input id="guess-input" type="text" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="What is the artist drawing?" required disabled>
+            <button class="button button-primary" id="guess-send" type="submit" disabled>Send Guess</button>
+          </form>
+          <button class="button button-outline hidden" id="guess-retry-guess" type="button">Retry My Guess</button>
+          <button class="button button-outline hidden" id="guess-change-guess" type="button">Change My Guess</button>
+          <p id="guess-feedback" role="status" aria-live="polite"></p>
+          <h2>Shared Guesses</h2><ol id="guess-feed" class="guess-feed" aria-live="polite" aria-relevant="additions text"></ol>
+          <details class="guess-score-panel" open><summary>Players And Scores</summary><ul id="guess-scores" class="guess-scores"></ul></details>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <dialog class="guess-dialog" id="guess-prompt-dialog" aria-labelledby="guess-prompt-title">
+    <h2 id="guess-prompt-title">Your turn to draw!</h2><p>Pick one secret subject. Only you can see these choices.</p>
+    <div id="guess-prompt-choices" class="guess-prompt-choices"></div>
+    <button class="button button-outline" id="guess-prompt-close" type="button">Look At Canvas</button>
+  </dialog>
+  <dialog class="guess-dialog" id="guess-round-dialog" aria-labelledby="guess-round-title">
+    <h2 id="guess-round-title">Round complete!</h2><p id="guess-round-answer"></p><p id="guess-round-description"></p>
+    <div class="guess-actions"><button class="button button-primary hidden" id="guess-round-next" type="button">Next Round</button><button class="button button-outline" id="guess-round-close" type="button">View Picture And Scores</button></div>
+  </dialog>
+</body>
+</html>

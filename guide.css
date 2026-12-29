@@ -41,9 +41,6 @@ html.how-to-play-document body::-webkit-scrollbar-thumb { background: #fff0a5; b
 .guide-copy ol, .guide-copy ul { padding-left: 20px; }
 .guide-copy li { margin-bottom: 9px; }
 .guide-copy strong { color: #fff; }
-.guide-step figure { min-width: 0; margin: 0; }
-.guide-step figure img { display: block; width: 100%; height: auto; border: 1px solid #ffffff30; border-radius: 15px; background: #171433; }
-.guide-step figcaption { margin-top: 9px; color: #c1bbdf; font-size: 12px; line-height: 1.5; }
 .guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
 .guide-callout { padding: 15px 18px; margin-top: 20px; border-left: 3px solid #6cebd6; border-radius: 8px; background: #ffffff0d; }
 .guide-end { margin-top: 30px; text-align: center; }

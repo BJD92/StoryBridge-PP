@@ -7,7 +7,7 @@
   <title>How to Play - StoryBridge</title>
   <script src="js/guide-mode.js?v=chess1"></script>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=buttons1-noto-sans1">
+  <link rel="stylesheet" href="styles.css?v=compact-scale1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <link rel="stylesheet" href="guide.css?v=chess1">
@@ -49,14 +49,13 @@
       <h1 class="guide-mode-intro" data-guide-section="game">How to play Game Master</h1>
       <h1 class="guide-mode-intro" data-guide-section="draw">How to play Draw Master</h1>
       <h1 class="guide-mode-intro" data-guide-section="chess">How to play Chess Master</h1>
-      <p data-guide-section="combined">Choose Story Master for an interactive story, Game Master for a themed board game, Draw Master for a shared picture, or Chess Master for rotating team chess.</p>
+      <p data-guide-section="combined">Choose Story Master for an interactive story, Game Master for a themed board game, Draw Master for Colour by Numbers or Draw and Guess, or Chess Master for rotating team chess.</p>
       <p class="guide-mode-intro" data-guide-section="story">One Story Master sets the scene. Players step into the story, make choices and discover what happens next—together.</p>
       <p class="guide-mode-intro" data-guide-section="game">One Game Master prepares a themed board. Players roll, face challenges and race to the finish.</p>
-      <p class="guide-mode-intro" data-guide-section="draw">One Draw Master prepares a picture. Players take turns rolling colours and filling every numbered area together.</p>
+      <p class="guide-mode-intro" data-guide-section="draw">Choose Colour by Numbers to fill a shared picture, or Draw and Guess to choose a secret subject, draw it and guess together.</p>
       <p class="guide-mode-intro" data-guide-section="chess">One Chess Master hosts a game. Players take turns moving pieces for their teams.</p>
       <p class="guide-note">Scroll down to read the full guide.</p>
       <div class="guide-pills"><span data-guide-section="story">✦ Story: 1–10 players</span><span data-guide-section="game">✦ Game: 2–10 players</span><span data-guide-section="draw">✦ Draw: 2–10 players</span><span data-guide-section="chess">✦ Chess: 2, 4, 6, 8 or 10 players</span><span>◷ Length varies by session</span><span>◇ Laptop, tablet or phone</span></div>
-      <p class="guide-note" data-guide-section="story">The screenshots use example details. Your story and choices will be different.</p>
     </header>
 
     <nav class="guide-nav panel" aria-label="Guide contents">
@@ -75,7 +74,7 @@
       <a href="#safe-play">Safe play &amp; help</a>
     </nav>
 
-    <section class="guide-step panel" id="get-started">
+    <section class="guide-step guide-wide panel" id="get-started">
       <div class="guide-copy">
         <p class="guide-number">01 · GET READY</p>
         <h2>Sign in as the host</h2>
@@ -84,7 +83,6 @@
         <p>In Story, Game and Draw Studios, choose <strong>Quick Start</strong> to hide optional setup sections. Your current settings still apply and are not reset; open a section or choose <strong>Show All Settings</strong> to review them. Quick Start does not create a session or make an AI request.</p>
         <p>Once an adventure is open, look for <strong>Next Step</strong> in those Studios for guidance that follows preparation and play. Continue to check any status or error messages before acting.</p>
       </div>
-      <figure><img src="images/guide-sign-in.png" alt="The host sign-in form with email and password fields." loading="lazy"><figcaption>The host sign-in screen</figcaption></figure>
     </section>
 
     <section class="guide-step guide-wide panel" id="story-mode" data-guide-section="story">
@@ -95,7 +93,7 @@
       </div>
     </section>
 
-    <section class="guide-step panel" id="create" data-guide-section="story">
+    <section class="guide-step guide-wide panel" id="create" data-guide-section="story">
       <div class="guide-copy">
         <p class="guide-number">02 · SET THE SCENE</p>
         <h2>Create your adventure</h2>
@@ -116,22 +114,20 @@
         <p>The adventure timer pauses while the next standard chapter is generated. If generation fails, check the story and have the Story Master resume the timer before retrying. If a request is interrupted, the hold can take up to five minutes to clear.</p>
         <p>Stories can be in English, Vietnamese, te reo Māori, French, Spanish or Italian. Non-English stories, choices and challenges include English translations, but translations may be incorrect and need checking; have te reo Māori content reviewed by a fluent speaker. The site's controls are provided in English; your browser may offer translation. Non-English word scrambles use a built-in vocabulary. Changing the language while an adventure is open asks for confirmation and ends it for everyone.</p>
       </div>
-      <figure><img src="images/guide-studio.png" alt="The player setup form with an example player name and illustration appearance." loading="lazy"><figcaption>Choose and confirm players in the Studio</figcaption></figure>
     </section>
 
-    <section class="guide-step panel" id="join" data-guide-section="story">
+    <section class="guide-step guide-wide panel" id="join" data-guide-section="story">
       <div class="guide-copy">
         <p class="guide-number">03 · GATHER YOUR PLAYERS</p>
         <h2>Share a private code</h2>
-        <p>In the active adventure, send each player their own code. They open <strong>Join with a player code</strong> on StoryBridge, enter it and select <strong>Join the adventure</strong>. The home page's <strong>Share join page</strong> button shares that general page; players still need their own codes. Alternatively, share each player's private adventure link from the Studio to open their adventure directly.</p>
+        <p>In the active adventure, send each player their own code. They open <strong>Join with a player code</strong> on StoryBridge, enter it and select <strong>Join the adventure</strong>. The home page's <strong>Share join page</strong> button shares that general page; players still need their own codes. Private adventure links are not supported by the current website.</p>
         <p>Codes work once and follow the active story until it ends. Stories expire after two hours without host or player interaction; leaving a page open does not count as activity. Story Master cannot be saved and closed. Use <strong>New code</strong> in the Studio if a player needs another. Keep codes and links private.</p>
         <p>In Story, Game or Draw, <strong>Copy all player codes</strong> copies the displayed player names, codes and join page into one message. Only share it with a trusted group: anyone who sees a code may use it as that player. Codes can already have been used or replaced even if displayed; create a new code if one no longer works. Individual sharing remains the more private option.</p>
         <p>If character creation is on, each player saves a name, appearance, strength and special item. Their details appear in the Studio. Once everyone has saved, the Story Master generates and approves the private plan before creating the opening.</p>
       </div>
-      <figure><img src="images/guide-join.png" alt="The player page asking for a private player code." loading="lazy"><figcaption>Players enter their own code on StoryBridge Play</figcaption></figure>
     </section>
 
-    <section class="guide-step panel" id="play" data-guide-section="story">
+    <section class="guide-step guide-wide panel" id="play" data-guide-section="story">
       <div class="guide-copy">
         <p class="guide-number">04 · THE ADVENTURE BEGINS</p>
         <h2>Read, discuss and choose</h2>
@@ -143,7 +139,6 @@
         <p>During the adventure, the Story Master and each player can choose <strong>Download story PDF</strong> and select a playful or classic style. It contains the published scenes and confirmed choices so far, with available English translations, but not pictures, private plans or notes. Missing choice history is marked rather than guessed. The PDF is created on your device; keep your downloaded copy private. The PDF font supports the available story languages but cannot display every character or emoji; an unsupported character stops the download and shows an error.</p>
         <p>If there is a challenge, solve or skip it first. The choices then unlock once the moment timer ends. In a group, the active player makes the choice, or the Story Master can choose on their behalf in the Live Player View; turns still rotate between players. The moment timer starts when the Story Master finishes the discussion: 3 minutes for a chapter with a challenge, 2 minutes without. It keeps running while the challenge is being solved. The Story Master can unlock the timer early, but this does not skip the challenge.</p>
       </div>
-      <figure><img src="images/guide-player-story.png" alt="Example player story with an illustration, read-aloud controls, a discussion question and two story choices." loading="lazy"><figcaption>An example story on the player page</figcaption></figure>
     </section>
 
     <section class="guide-step guide-wide panel" id="guide" data-guide-section="story">
@@ -216,7 +211,15 @@
     <section class="guide-step guide-wide panel" id="draw-mode" data-guide-section="draw">
       <div class="guide-copy">
         <p class="guide-number">DRAW MASTER</p>
-        <h2>Colour one picture together</h2>
+        <h2>Choose a Draw game</h2>
+        <p>After signing in, choose <strong>Draw Master</strong>, then <strong>Colour by Numbers</strong> or <strong>Draw and Guess</strong>. Each game has its own studio and player screen. Only one unsaved Draw game can be active per host.</p>
+        <h3>Draw and Guess: choose, draw and guess</h3>
+        <p>Add 2-10 different player nicknames. Player 1 can be the host, or the host can spectate. Choose Children for simpler built-in subjects, or Adults for a mixed selection. Read and acknowledge the safety and privacy notice, then select <strong>Create Game</strong>. No generated picture or paid prompt generation is needed. Share each private, one-use code through the usual <strong>Player Entry</strong>. Players can join the waiting room before the host selects <strong>Start Game</strong>; every player must be connected first.</p>
+        <p>The game shuffles the artist order and gives everyone one artist turn. The artist sees three private subjects in a floating dialog and chooses one. Only that artist can draw on the shared canvas with a finger or mouse. Use the colour buttons, <strong>Pen Size</strong>, <strong>Eraser</strong>, <strong>Undo Stroke</strong> and <strong>Clear Canvas</strong>. Do not draw letters or numbers. Everyone else types a guess and selects <strong>Send Guess</strong>. Guesses are safety-checked before sharing; checks can fail or miss unsuitable content. Use kind language and never type private information.</p>
+        <p>Answers ignore case, surrounding spaces and punctuation, and accept a small list of built-in synonyms. There is no fuzzy spelling correction. Incorrect guesses appear in the shared feed; guesses containing the subject are hidden to avoid spoilers. Correct guesses appear as <strong>guessed correctly</strong> without revealing the word. Once correct, that player cannot keep guessing. The server awards <strong>1,000 points minus 5 per whole elapsed second, minimum 100</strong>, measured from subject selection to guess submission, not safety-check completion. The artist earns <strong>100 points per correct guess</strong>.</p>
+        <p>A round ends when every other player guesses correctly, including players who disconnect. There is <strong>no automatic round time limit</strong>. The host can give spoken hints or select <strong>Reveal And Skip</strong> when someone is stuck; earned points remain, but unguessed players earn nothing. The answer is then revealed to everyone. The host selects <strong>Next Round</strong>, or <strong>Finish Game</strong> after the full artist rotation, to show the final scores. The host sees a live preview and connection status in the studio. A playing host uses <strong>Open Host Player</strong>; their authenticated studio is collapsed at the top, with Start, Reveal and Next controls in the side ribbon. Players cannot access these controls without the host account.</p>
+        <p><strong>Reconnect</strong> restores the server's sketch and scores. If strokes could not be sent, reconnect and use <strong>Retry Sending</strong> or explicitly <strong>Discard Unsent Strokes</strong>. Each canvas supports up to 250 strokes with 200 sampled points each; undo or clear to draw more. A released connection needs a new private code. Use <strong>Retry My Guess</strong> after a failed submission, or <strong>Change My Guess</strong> to edit it; an earlier request may still be checked and cannot award points twice. Guessing is rate-limited to 15 attempts per minute with at least one second between attempts, not capped per round. The feed keeps the latest 60 incorrect guesses and every correct-guess event. The host can <strong>End Game</strong> to disconnect everyone and delete sketches and guesses. Draw and Guess cannot be saved. Active games expire after five hours without interaction; scheduled cleanup removes expired data, and finished games close when all connections end.</p>
+        <h3>Colour by Numbers</h3>
         <h3>Choose the picture and players</h3>
         <p>Choose <strong>Draw Master</strong> after signing in. Select Children if anyone is under 16, or Adults for ages 16 and up. Add 2-10 different player nicknames; Player 1 can be the Draw Master. Choose an original theme, edit its starting idea or use <strong>Surprise Me</strong>. Describe the subject and setting in <strong>Picture idea</strong> and choose optional <strong>Mood</strong> beneath it. Simple, Standard and Detailed complexity change the scene detail, not the colour count.</p>
         <p>Choose any count from <strong>4-30 colours</strong>. AI can choose the palette, or Nature, Ocean, Soft Pastels, Bright &amp; Bold and Warm Earth presets adapt to the count. <strong>Custom palette</strong> opens a grid of <strong>255 colours</strong>: choose a numbered slot, then its shade. Adjust the count in the main settings, not the palette dialog. Reducing it retains hidden colours for later; increasing it adds distinct shades where needed. Apply saves edits and Cancel keeps the previous palette. Themes, Surprise Me and palette selection do not call AI.</p>
@@ -252,13 +255,14 @@
       <div class="guide-copy">
         <h2>Safe play and help</h2>
         <p>Studios scroll at a readable size on laptops and landscape tablets. Secondary header controls, including Sign Out, are under <strong>More</strong>; <strong>Clear Setup Text</strong> is inside setup and does not affect an active session. Chess Studio shows <strong>Next Step</strong> and player connection counts. Open <strong>Board Settings</strong> on the Chess board for hints, move confirmation and view controls. Chess <strong>Mode Selection</strong> offers Stay, Save and Switch for a game in progress, or End and Switch; it no longer leaves an unsaved game running when switching.</p>
-        <p>When session chat is made available, it starts off. After creating a Story, Game or Draw session, the Host can read the notice in <strong>Chat</strong> and enable it for that session. Connected players see chat appear automatically. The Host can turn it off again: players lose access, while the Host can review messages until the session ends or is saved. Changes normally reach players within a few seconds. Messages are checked by OpenAI, but checks can miss harmful content. The Host should supervise and use Chat safety review inside the chat panel for blocked messages during the session. After it ends, contact <a href="mailto:admin.storybridge@gmail.com">admin.storybridge@gmail.com</a> about any concerns. Avoid sharing private information.</p>
+        <p>When session chat is made available, it starts off. After creating a Story, Game or Colour by Numbers session, the Host can read the notice in <strong>Chat</strong> and enable it for that session. Connected players see chat appear automatically. The Host can turn it off again: players lose access, while the Host can review messages until the session ends or is saved. Changes normally reach players within a few seconds. Messages are checked by OpenAI, but checks can miss harmful content. The Host should supervise and use Chat safety review inside the chat panel for blocked messages during the session. After it ends, contact <a href="mailto:admin.storybridge@gmail.com">admin.storybridge@gmail.com</a> about any concerns. Avoid sharing private information.</p>
+        <p>Draw and Guess has its own safety-checked guess feed, not optional session chat. The host acknowledges its notice before creation. Guess text is sent to OpenAI, but sketches, player names and private codes are not sent by this game's safety check. Blocked guess text is replaced rather than being placed in the chat safety-review system. Supervise drawings and typed guesses; end the game and contact support about concerns without sending children's personal information.</p>
         <p>Host sign-out ends all unsaved sessions across all four modes. After 15 minutes without Host interaction, automatic sign-out is delayed while a started Story Master group, Game Master game or Draw Master drawing has a connected player who has interacted recently, a Draw picture preparation is still available, or a Chess game in progress has recent activity. If activity cannot be verified, sign-out is not completed; check the error and reconnect. A disconnected Story Master may still leave players' choices locked until the Studio reconnects. Use <strong>Save and Close</strong> in Game Master, Draw Master or Chess Master before signing out to continue later; Story Master cannot be saved and closed. If session cleanup fails, sign-out does not complete; check the error message and retry when your connection is working.</p>
         <p>Use non-identifying player nicknames and never enter sensitive personal information.</p>
         <p><strong>Copyright Disclaimer:</strong> Use original characters and unbranded scenes. Famous characters, logos, copied artwork and named-artist imitation may be blocked. AI output and automated checks can make mistakes and do not guarantee originality, ownership or legal clearance. The host should review the content and guide play.</p>
         <p>Story Master may send player names, character details and discussion notes to AI. Game Master and Draw Master generation do not send player names or private codes, but their ideas and scene details are sent to AI. Chess background generation sends the theme, not player names or private codes. Avoid personal details in every mode. Generation and review can incur charges even on failure; each mode has its own generation and retry rules. <a href="terms.html?v=2026-12-24.3&amp;from=home" data-guide-link target="_blank" rel="noopener noreferrer">Read the full Terms and Privacy Notice</a>.</p>
         <p>Use landscape orientation on iPads and larger tablets, or a sufficiently wide laptop window. Small or portrait tablet-sized windows can be blocked by the device check. <a href="language-device-help.html?from=home" data-guide-link>Language &amp; Devices</a> explains supported sizes, languages and browser translation.</p>
-        <p>Open How to Play from the current page to keep the session connected in its reference panel; close the panel to return. If a private code has already been used, ask the host for a new one. If a connection fails, follow the page's reconnect message rather than starting another session. Game Master, Draw Master and Chess Master offer Save and Close; Story Master does not.</p>
+        <p>Open How to Play from the current page to keep the session connected in its reference panel; close the panel to return. If a private code has already been used, ask the host for a new one. If a connection fails, follow the page's reconnect message rather than starting another session. Game Master, Colour by Numbers and Chess Master offer Save and Close; Story Master and Draw and Guess do not.</p>
       </div>
     </section>
     <div class="guide-end"><a class="button button-outline reference-return" href="index.html">← Back to main screen</a> <a class="button button-primary reference-studio-link" href="host.html">Open Studio →</a></div>

@@ -461,64 +461,20 @@ portrait is optimized for the web; its original attachment is unchanged. Include
 this JPEG when publishing the sign-off update, after reviewing the local preview.
 
 There is no database or Edge Function deployment for this release.
-**Do not publish `preview.html`, `education-preview.html` or
-`js/education-preview.mjs` with this coming-soon release.** Their sample workflows
-remain local. The educational prototype tests are local as well.
+The obsolete standalone Educational demo pages and their browser-only sample
+engine have been removed. The public `education/index.html` remains a coming-soon
+page, not a registration or classroom service.
 
-Copy `.gitignore` into the Git publishing folder before staging a whole-directory
-copy. It excludes the two local demo HTML pages, `js/education-preview.mjs`,
-`tests/education-preview.test.cjs` and `tests/education-foundation.test.cjs`, but
-keeps the production `education-preview.css` and `education/index.html`.
-The entire `education-dev/` folder and `supabase/education-*.sql` are also
-ignored. Put future Docker prototype code, assets, tests and configuration in
-`education-dev/`, and put local Educational SQL in `supabase/` with an
-`education-` prefix. The Docker Supabase stack currently lives outside this
-workspace in the Copilot session folder. When Education is ready for release,
-review and change the SQL ignore rule before adding production migrations.
+Keep the separate `education-dev/` prototype, its tests and
+`supabase/education-*.sql` local. `.gitignore` excludes them from publication;
+manual copies must exclude them as well. The prototype still shares
+`styles.css` and `education-preview.css` with the public entrance, so preserve
+those stylesheets. Copy `.gitignore` into the publishing checkout, review its
+tracked files separately, and keep a backup of ignored work. This workspace is
+not itself a Git repository. Continue deploying Supabase functions separately
+rather than copying backend sources into the website.
 
-Ignore rules prevent Git from automatically staging untracked files; they do not
-prevent manual copies or deployments, remove already tracked files, or isolate
-changes to shared production files. The prototype uses shared files including
-`styles.css` and `education-preview.css`: keep prototype-only changes in
-`education-dev/`, and review any shared-file changes before publishing. Ignored
-work is not backed up by Git; keep a separate backup. This workspace is not itself
-a Git repository, so verify ignored and already tracked files in the actual Git
-publishing repository before staging. For any already-tracked demo files, run
-this once **in the Git publishing repository**,
-then commit the index removals together with `.gitignore`:
-
-```powershell
-git rm --cached --ignore-unmatch -- preview.html education-preview.html js/education-preview.mjs tests/education-preview.test.cjs tests/education-foundation.test.cjs
-```
-
-This keeps the local files on disk. Continue excluding the Supabase folder from the
-manual publication copy; these rules do not change the backend publication workflow.
-
-## Local Educational design preview (In Development - Available Soon)
-
-Open [`preview.html`](preview.html) locally for the interactive sample entrance.
-[`education-preview.html`](education-preview.html) contains a
-self-contained visual prototype: sample school requests and administrator approval,
-sample host access, five host seats including the school administrator, invitation
-acceptance/removal, and a 30-player lobby with illustrative screens for all three modes.
-Pending invitations count towards the five seats. Hosts cannot start an empty lobby;
-joining closes when an activity starts. Players enter the demo code `CLASS30` and a
-fictional first name or nickname, wait for the host, and make a sample choice.
-
-Use fictional information only. Everything is held in memory within one browser tab
-and resets on refresh or **Reset educational demo**. Player joining does not work
-between tabs or devices. Leaving the interactive demo for either homepage also
-resets its sample state. These screens do not create accounts, authenticate users,
-send invitations, call AI, connect to Supabase or change production data. Their CSP
-blocks connection requests and form submissions. Visible sample administration
-navigation is not security; real organisation permissions and authentication remain
-unimplemented. No payment or subscription setup is included.
-To explore the complete workflow: submit a sample school request, approve it in
-**Admin review**, choose **School Admin** in **Host access**, then open a classroom
-from **School workspace**. Use **Player preview** to join in the same tab and return
-to **Classroom lobby** to start the sample activity.
-
-### Educational Docker prototype (development only)
+## Local Educational prototype (development only)
 
 `supabase/education-foundation.sql` defines private, RLS-enabled organisation,
 host membership and lobby tables. In the local prototype,
@@ -575,8 +531,11 @@ Navigation follows server confirmation and a check for remaining active sessions
 failed saving/ending keeps the host in the studio. Draw picture preparation must
 finish or be discarded before saving; download finished pictures before ending.
 
-Desktop pages use their normal readable scale rather than blanket zoom. Studios
-scroll naturally; player boards retain their responsive fitted layouts.
+Mouse/trackpad screens at least 1024 x 600 use the restored compact 59.4% scale
+described above. Touch-first devices stay unscaled; embedded pages inherit their
+parent's scale without applying it twice. Studios
+still scroll naturally; player boards retain their responsive fitted layouts,
+with viewport heights accounting for the compact scale.
 Secondary header actions are in **More**; **Clear Setup Text** is inside setup and
 does not end the session. Chess has Next Step/connection guidance, collapsed
 **Board Settings**, and the shared first-play tips. Game character discovery on
@@ -704,6 +663,74 @@ Device and cloud narration use a slightly slower pace; the result depends on the
 
 ## Draw Master
 
+### Draw and Guess
+
+The authenticated Draw entry now opens [`draw-games.html`](draw-games.html): choose the existing
+Colour by Numbers game or Draw and Guess. The new game has a separate
+[`draw-guess-host.html`](draw-guess-host.html) studio and
+[`draw-guess-player.html`](draw-guess-player.html) player screen. It retains `mode: "draw"`,
+the shared one-use code redemption, Draw connections, ownership, presence and cleanup.
+Existing Draw entry pages route a `state.game === "guess"` session to the new screens.
+
+Create 2-10 players and choose whether the host plays as Player 1 or spectates.
+The host must acknowledge `draw-guess-1` before creation. Codes are available in the lobby;
+the server requires every player to connect before starting. Each player draws once in shuffled
+order. Only the current artist receives three built-in prompt choices and chooses a subject.
+The host's private snapshot includes the chosen subject for supervision; other players do not.
+Prompt choices and pre-reveal answers live in restricted tables, never in shared drawing state.
+
+Freehand pointer input supports mouse and touch, coloured pens, four widths, a white eraser,
+undo and confirmed clear. Coordinates are normalized to 1000x650 and sampled to at most
+200 points per stroke; a round supports 250 strokes. Strokes have UUIDs for idempotent retries.
+Only the current artist can modify the current round. Live snapshots send the canvas/feed only
+when their revision changes; reconnections restore the complete current drawing.
+Unsent strokes remain visible and can be retried or explicitly discarded.
+
+Other players can keep guessing until correct, with a one-second minimum interval and
+a 15-attempts-per-minute rate limit, not a per-round cap.
+The `draw-guess` Edge Function claims an authorized request before using the shared
+OpenAI text-safety helper, then commits an allowed result through a service-only RPC.
+Failed or malformed safety checks fail closed. Correct answers are matched on the server
+using case/spacing/punctuation normalization, optional leading articles and curated aliases,
+not fuzzy spelling. Wrong guesses containing an answer alias are hidden to prevent spoilers.
+Correct guesses appear as a success event without their text until reveal.
+The feed keeps the latest 60 incorrect guesses and every correct event for the round.
+Requests cannot award points twice, and released/changed connections invalidate pending delivery.
+
+Correct guessers receive `max(100, 1000 - 5 * floor(elapsedSeconds))`, using the server's
+subject-selection and guess-claim timestamps, so moderation latency does not reduce points.
+The artist receives 100 points per correct guess. Every other player must guess correctly to
+end the round, including disconnected players. **There is no automatic round timer.**
+The host can confirm Reveal and Skip, preserving earned points, then choose Next Round.
+After the full rotation, Finish Game shows final scores.
+The host player has authenticated side-ribbon controls and a collapsed studio above the canvas.
+
+Draw and Guess cannot be saved; existing Colour by Numbers saves remain unchanged.
+Ending any guess session, including cross-mode sign-out cleanup, deletes its private rounds,
+guesses and sketches through the session trigger. Expired sessions use the existing
+`draw_cleanup()` schedule. The backend protections for active Draw groups include both games.
+
+### Deploy Draw and Guess
+
+This is **not** a frontend-only release. Keep it local until deployment is requested.
+Back up and pause Draw play, then apply [`supabase/draw-guess.sql`](supabase/draw-guess.sql)
+after all existing Draw upgrades and `chess-shared-join.sql`. It is safe to apply twice.
+It wraps existing Draw host/code actions and shared redemption without changing Colour by Numbers.
+If older migrations replacing those functions are reapplied, reapply this migration afterwards.
+Verify the existing `draw-mode-cleanup` schedule is enabled.
+
+Deploy `draw-guess` with JWT verification disabled as configured in
+[`supabase/config.toml`](supabase/config.toml). Redeploy `personal-chat` too: both functions now
+import [`supabase/functions/_shared/text-safety.mjs`](supabase/functions/_shared/text-safety.mjs).
+Use the existing `OPENAI_API_KEY`; no new generation credentials or prompt-generation calls are needed.
+Never publish backend source, private backups or service keys in the frontend checkout.
+
+Publish the three new Draw pages, `draw-guess.css`, the three `js/draw-guess*.mjs` modules,
+updated `host.html`, the existing Draw entry pages/controllers, `draw-player-help.html`, `how-to-play.html` and `terms.html`
+together, then refresh open pages. Shared-mode routing still uses the existing `draw` code token.
+Validate a real host and two separate player devices after backend/frontend deployment; local
+fixtures use fictional accounts and mocked moderation and do not prove physical-iPad or live-provider behavior.
+
 ### Draw options and original-artwork preview
 
 The host can choose six generic themes or a custom idea. Surprise Me selects another catalogue theme locally,
@@ -765,7 +792,7 @@ Do not deploy the new SQL alone while the old function is still being used to pr
 Publish `js/draw-settings.mjs` with the changed Draw studio/player HTML, host/board scripts, Draw CSS and help.
 No production deployment or paid generation is performed by the isolated local preview.
 
-Draw Master is a separate collaborative colour-by-numbers mode, reached from the authenticated mode chooser.
+Colour by Numbers is the collaborative colouring game within Draw Master, reached from the authenticated Draw game chooser.
 The host chooses one picture idea, an audience, 2-10 players and 4-30 colours (default 30).
 The studio uses full-width collapsible settings and Story Master-style player fields. The Host
 can play as Player 1 using the same checkbox as Game Master, directly below Player 1's name.
@@ -975,7 +1002,10 @@ These are administrator notifications, not confirmation emails to the submitter.
 
 See [Supabase Edge Function secrets](https://supabase.com/docs/guides/functions/secrets) and [Resend's test-domain restriction](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
 
-The initial Host preview uses the bundled `example-story.jpg` illustration. It does not generate a new image or incur an AI request at login; created adventures use their own generated illustrations.
+The Host preview starts with an empty state and shows only the created adventure's
+published content and illustrations. There is no bundled sample story or picture,
+and login does not request an AI image. A missing story moment is identified with
+an explicit message and no invented choices. Hosts must enter their own concept.
 
 ## Set up Supabase
 
@@ -994,11 +1024,33 @@ New Hosts must enter a date of birth and be 18 or older. Apply [`supabase/signup
 
 The sign-up page uses the same neutral confirmation message for new email addresses and known duplicate-account responses. This does not control Supabase's direct authentication API; verify its deployed responses, email-confirmation settings and rate limits separately before public launch.
 
-The welcome page and all three player pages open [`how-to-play.html`](how-to-play.html) with Story Master, Game Master and Draw Master instructions. Each studio selects its own mode while retaining shared getting-started, safety, privacy and device guidance. Detailed Game and Draw guides remain linked from the shared guide. Help opens in the existing in-page reference panel so the outer session stays connected. Links between guide pages preserve the originating page and embedded presentation; player sources hide studio-entry links. The Personal guide includes signup consent, general privacy guidance and the differences between saving and ending each mode; classroom-specific guidance is not included. Publish `how-to-play.html`, `game-player-help.html`, `draw-player-help.html`, `guide.css`, `js/guide-mode.js`, `js/reference-page.js` and all seven updated home/studio/player pages together. No backend, authentication or subscription changes are needed. Keep `js/reference-viewer.js` and the existing `images/guide-*.png` screenshots with the website.
+Home, Studio and player pages open [`how-to-play.html`](how-to-play.html) with
+Story Master, Game Master, both Draw Master games and Chess Master instructions.
+Each Studio selects its own mode while retaining shared getting-started, safety,
+privacy and device guidance. Detailed Game and Colour by Numbers guides remain
+linked from the shared guide. Help opens in a floating reference dialog so the
+outer session stays connected. Guide links preserve the originating page and
+embedded presentation; player sources hide Studio-entry links. The guide covers
+signup consent and the difference between saving and ending each mode.
+Sample screenshots have been removed. Publish the updated guide pages,
+`guide.css`, `js/guide-mode.js` and `js/reference-page.js` together, and retain
+`js/reference-viewer.js`. This content cleanup alone needs no backend changes;
+the separate Draw and Guess deployment prerequisites still apply.
 
-`index.html` is the welcome page, `host.html` is the authenticated Studio, and `story.html` is the shared code-entry and Story Master player page. Game Master opens its separate board after code entry. Each player receives their own code when the adventure is created. Send the code privately; the player opens **Join with a player code** and enters it. The welcome page's **Share join page** button shares the general join page; players also need their own codes. Codes can be used once and follow the active adventure until it ends. Story Master expires after two hours without interaction; Game Master expires after five hours without interaction, or closes when saved. **New code** replaces the previous code for that player. If a code expires, is used, or a connection fails after redemption, ask the Host for a new one. The Player page offers **Continue last adventure** on the same browser after joining by code; clearing browser storage removes this option.
+`index.html` chooses Personal or Educational Mode; `personal.html` is the Personal
+homepage and `host.html` provides authenticated sign-in and mode selection.
+`player.html` is the shared code-entry and Story Master player page; `story.html`
+only preserves old links through a redirect. Game, Draw and Chess open their own
+player screens after joining. Each player receives a private, one-use code.
+**Share join page** shares the general entry page, not a player credential.
+**New code** replaces that player's previous code. If redemption fails or the code
+has expired or already been used, ask the host for a new one. **Continue last
+adventure** works on the joining browser; clearing its storage removes that option.
 
-The welcome, Host sign-in and player code-entry screens share `images/storybridge-landscape.jpg` as their backdrop. Publish it with `styles.css`, `index.html`, `host.html` and `story.html`; the active Studio and player adventure retain their existing backgrounds.
+The Personal homepage, Host sign-in and player code-entry screens share
+`images/storybridge-landscape.jpg`. The experience chooser has its own background.
+Publish the shared backdrop with `styles.css`, `personal.html`, `host.html` and
+`player.html`; active Studios and adventures retain their own backgrounds.
 
 The updated website no longer offers or opens private player links, including previously issued links. This is a website-only change: existing credentials are not revoked on the server and may still work through older cached pages or direct API access. Players using the updated pages must join with a code once before resuming on that browser. Each player permits one active browser profile at a time; tabs in the same profile share a connection. After two minutes without a connection heartbeat (for example, when the page is closed or backgrounded), another device can connect. The Host can also release a player's connection from Player check-in. The disconnected player can use **Try connecting again** after a connection becomes available. Browser storage must be enabled for reconnecting.
 

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StoryBridge - Draw and Guess Studio</title>
+  <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
+  <link rel="stylesheet" href="styles.css?v=compact-scale1">
+  <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
+  <link rel="stylesheet" href="draw-guess.css?v=1">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js?v=chess1"></script>
+  <script src="js/common.js?v=site-cleanup1" defer></script>
+  <script src="js/mode-interface.js?v=1" defer></script>
+  <script src="js/device-guard.js?v=compact-layout1" defer></script>
+  <script src="js/reference-viewer.js?v=2" defer></script>
+  <script src="js/draw-guess-host.mjs?v=1" type="module"></script>
+</head>
+<body class="dark-theme guess-host-page">
+  <header class="topbar">
+    <a class="brand" href="index.html"><img class="brand-mark" src="storybridge-mark.svg?v=2" alt=""><span>StoryBridge<small>Draw And Guess Studio</small></span></a>
+    <div class="top-actions">
+      <a class="button button-outline" href="how-to-play.html?from=draw-studio&amp;mode=draw&amp;v=draw-guess1" data-reference-title="How to Play: Draw and Guess">How To Play</a>
+      <button class="button button-outline" id="guess-return" type="button">Mode Selection</button>
+      <button class="button button-outline" id="draw-sign-out" type="button">Sign Out</button>
+      <a class="button button-outline" href="language-device-help.html?from=draw-studio" data-reference-title="Language &amp; Device Help">Language &amp; Devices</a>
+    </div>
+  </header>
+  <dialog class="reference-dialog" id="reference-dialog" aria-labelledby="reference-title">
+    <header class="reference-header"><h2 id="reference-title"></h2><button class="button button-outline" id="reference-back" type="button">Back To Studio</button></header>
+    <iframe id="reference-frame" title="Reference page"></iframe>
+  </dialog>
+  <main class="guess-main">
+    <h1>Draw something. Guess together.</h1>
+    <p class="lead">Secret subjects, a shared sketchpad and points for speedy guesses. No automatic round timer.</p>
+    <p id="guess-status" role="status" aria-live="polite">Signing in...</p>
+    <section class="panel">
+      <h2>Your Draw games</h2>
+      <ul id="guess-sessions" class="active-session-list"></ul>
+      <p class="tiny-note">End the current Draw game before creating another. Draw and Guess cannot be saved; active games expire after five hours without interaction. <a href="draw-games.html">Choose a different Draw game.</a></p>
+    </section>
+    <details class="panel guess-setup" id="guess-setup" open>
+      <summary>Game Setup</summary>
+      <form id="guess-create-form">
+        <div class="field-grid">
+          <div class="field"><label for="guess-audience">Prompt difficulty</label><select id="guess-audience"><option value="children">Children (5-15): Simple Subjects</option><option value="adult">Adults (16+): Mixed Subjects</option></select></div>
+          <div class="field"><label for="guess-player-count">How many players? (2-10)</label><input id="guess-player-count" type="number" min="2" max="10" step="1" value="2" required></div>
+        </div>
+        <label class="guess-checkbox"><input id="guess-host-plays" type="checkbox" checked> I Will Play As Player 1</label>
+        <div id="guess-player-fields" class="field-grid"></div>
+        <p class="tiny-note">Everyone gets one artist turn. The artist privately chooses one of three built-in, age-appropriate subjects. Other players type guesses. Correct guesses earn 1,000 points minus 5 per second, minimum 100; the artist earns 100 per correct guess.</p>
+        <details><summary>Safety And Privacy</summary><p>Supervise children's play. Draw pictures without letters or numbers. Use first names or nicknames, not personal details. Typed guesses are sent to OpenAI for a safety check before sharing; checks can make mistakes. Incorrect guesses are shared with this group. Correct answers stay hidden until the turn ends. Guesses and sketches are deleted when the host ends the game or the session is cleaned up. The host can reveal and skip a stuck round or end an unsuitable game.</p><p><a href="terms.html" data-reference-title="Terms &amp; Privacy">Terms &amp; Privacy</a></p></details>
+        <label class="guess-checkbox"><input id="guess-safety-consent" type="checkbox" required> I Understand The Safety And Privacy Notice And Will Supervise Children's Play</label>
+        <div class="guess-actions"><button class="button button-primary" id="guess-create" type="submit" disabled>Create Game</button><button class="button button-outline hidden" id="guess-recover" type="button">Retry Creation</button><button class="button button-outline hidden" id="guess-discard" type="button">Discard Pending Creation</button></div>
+      </form>
+    </details>
+    <section id="guess-management" class="hidden">
+      <div class="guess-host-toolbar panel">
+        <div><h2 id="guess-round">Waiting Room</h2><p id="guess-next-step"></p></div>
+        <div class="guess-actions">
+          <button class="button button-primary" id="guess-start" type="button" disabled>Start Game</button>
+          <button class="button button-primary" id="guess-next" type="button" disabled>Next Round</button>
+          <button class="button button-outline" id="guess-reveal" type="button" disabled>Reveal And Skip</button>
+          <button class="button button-outline" id="guess-play" type="button" disabled>Open Host Player</button>
+          <button class="button button-outline" id="guess-refresh" type="button">Reconnect</button>
+          <button class="button button-outline" id="guess-end" type="button">End Game</button>
+        </div>
+      </div>
+      <div class="guess-host-layout">
+        <section class="panel guess-invitations-panel"><h2>Players And Private Codes</h2><p class="tiny-note">Players enter a one-use code at Player Entry. A disconnected player needs a new code to rejoin. Keep codes private.</p><div id="guess-invitations"></div></section>
+        <section class="panel guess-preview-panel"><h2>Player View</h2><p id="guess-subject" class="tiny-note"></p><div class="guess-canvas-wrap"><canvas id="guess-canvas" aria-label="Live player drawing preview"></canvas></div></section>
+        <section class="panel"><h2>Players And Scores</h2><ul id="guess-scores" class="guess-scores"></ul></section>
+        <section class="panel"><h2>Shared Guesses</h2><ol id="guess-feed" class="guess-feed"></ol></section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

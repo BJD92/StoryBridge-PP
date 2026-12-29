@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#171433">
   <title>StoryBridge - Host Studio</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=mode-polish1">
+  <link rel="stylesheet" href="styles.css?v=compact-scale1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
   <script src="js/service-status.js?v=5" defer></script>
   <script src="js/reference-viewer.js?v=2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chess1"></script>
-  <script src="js/common.js?v=mode-polish1" defer></script>
+  <script src="js/common.js?v=site-cleanup1" defer></script>
   <script src="js/mode-interface.js?v=1" defer></script>
   <script src="js/site-reviews.js?v=5" defer></script>
   <link rel="stylesheet" href="personal-chat.css?v=preview7">
@@ -23,7 +23,7 @@
   <script src="js/vendor/pdf-lib/pdf-lib.min.js?v=1.17.1" defer></script>
   <script src="js/vendor/pdf-lib/fontkit.umd.js?v=1.1.1" defer></script>
   <script src="js/story-keepsake.js?v=1" defer></script>
-  <script src="js/host.js?v=mode-polish1" defer></script>
+  <script src="js/host.js?v=site-cleanup1" defer></script>
 </head>
 <body class="dark-theme" id="parent-page">
   <header class="topbar">
@@ -114,8 +114,8 @@
       <p class="mode-description" id="story-mode-description">Create an interactive story together.</p>
       <a class="button button-outline button-wide auth-switch" aria-describedby="game-mode-description" href="game-host.html">Game Master</a>
       <p class="mode-description" id="game-mode-description">Play a themed board game together.</p>
-      <a class="button button-outline button-wide auth-switch" aria-describedby="draw-mode-description" href="draw-host.html">Draw Master</a>
-      <p class="mode-description" id="draw-mode-description">Colour a shared picture together.</p>
+      <a class="button button-outline button-wide auth-switch" aria-describedby="draw-mode-description" href="draw-games.html">Draw Master</a>
+      <p class="mode-description" id="draw-mode-description">Choose Colour by Numbers or Draw and Guess.</p>
       <a class="button button-outline button-wide auth-switch" aria-describedby="chess-mode-description" href="chess-host.html">Chess Master</a>
       <p class="mode-description" id="chess-mode-description">Play themed chess in two equal, rotating teams.</p>
     </section>
@@ -212,8 +212,8 @@
             <p class="setup-step-note">Give the AI a starting idea and choose the feeling of your adventure.</p>
             <div class="field">
               <label class="field-label" for="concept">What's the adventure about?<small>Up to 4,000 characters</small></label>
-              <textarea id="concept" maxlength="4000" aria-describedby="concept-count" required>A tiny dragon has lost the moonstone that lights up the forest.</textarea>
-              <p class="character-count" id="concept-count">63 / 4,000 characters</p>
+              <textarea id="concept" maxlength="4000" aria-describedby="concept-count" placeholder="Describe the adventure you want to create." required></textarea>
+              <p class="character-count" id="concept-count">0 / 4,000 characters</p>
               <details class="mode-settings"><summary>AI Use, Safety and Privacy</summary>
               <p class="tiny-note">Player and character names, character details, story ideas, discussion notes and scenes are sent to OpenAI to create the adventure. Use first names or nicknames; don't include surnames, schools, addresses, contact details, passwords or health information. Sensitive details are not automatically removed. AI usage and image-generation charges apply.</p>
               <p class="tiny-note">Standard adventure chapters receive an extra AI quality check and may be regenerated once. Each later chapter also creates an AI recap from shared scenes and choices. These requests add time and AI charges. AI can miss mistakes; please review the story.</p>
@@ -437,7 +437,7 @@
               <strong id="story-twist-title">Private next-chapter guidance</strong>
               <p>Write one optional idea for the next chapter, or ask AI for a suggestion and edit it. Save it before a player chooses. Players cannot see it beforehand, but it may appear in the story. AI may not follow it exactly.</p>
               <label for="story-instruction">Your idea for the next chapter</label>
-              <textarea id="story-instruction" rows="3" maxlength="500" placeholder="For example: Include a friendly dragon who needs help." aria-describedby="story-instruction-help"></textarea>
+              <textarea id="story-instruction" rows="3" maxlength="500" placeholder="Add a private direction for the next story moment." aria-describedby="story-instruction-help"></textarea>
               <p id="story-instruction-help">Up to 500 characters. Your saved idea is checked for safety when the next chapter is created. Avoid sensitive information. AI suggestions incur usage charges.</p>
               <p id="story-twist-candidate"></p>
               <p id="story-twist-applied"></p>
@@ -456,16 +456,16 @@
 
         <section class="preview-section" aria-label="Player story preview">
           <div class="preview-head"><h2>Live Player View</h2><span>Saved story updates as you play</span></div>
-          <p class="panel preview-waiting hidden" id="preview-waiting">Players are creating their characters. The shared story will appear here after the opening is created.</p>
-          <article class="storybook" id="preview-storybook">
+          <p class="panel preview-waiting" id="preview-waiting">Create an adventure to see the player view here.</p>
+          <article class="storybook hidden" id="preview-storybook">
             <div class="dice-overlay preview-generation-overlay hidden" id="preview-generation-overlay" role="status" aria-live="polite">
               <div class="dice-overlay-card"><div class="dice-overlay-die rolling" aria-hidden="true">✨</div><p class="dice-overlay-text">Writing the next part of your story…</p></div>
             </div>
-            <div class="scene-art has-generated-image"><img class="generated-scene-image" id="preview-image" src="example-story.jpg" data-image-url="example-story.jpg" alt="" aria-hidden="true"><span class="stars" aria-hidden="true">✦ · ✦</span><span class="scene-label" id="preview-label">THE FIRST CLUE</span><span class="storybook-emoji" id="preview-emoji" aria-hidden="true">🐉</span><div class="image-load-feedback hidden" data-image-feedback role="status" aria-live="polite"><span data-image-message></span><button type="button" class="button button-outline hidden" data-image-retry>Retry picture</button></div></div>
+            <div class="scene-art"><img class="generated-scene-image hidden" id="preview-image" alt="" aria-hidden="true"><span class="stars" aria-hidden="true">✦ · ✦</span><span class="scene-label" id="preview-label"></span><span class="storybook-emoji" id="preview-emoji" aria-hidden="true">📖</span><div class="image-load-feedback hidden" data-image-feedback role="status" aria-live="polite"><span data-image-message></span><button type="button" class="button button-outline hidden" data-image-retry>Retry picture</button></div></div>
             <div class="story-content">
-              <div class="story-meta"><span id="preview-step">CHAPTER 1 OF 10</span><span id="preview-clock">30:00 adventure</span></div>
-              <div class="story-progress"><span id="preview-progress" style="width:10%"></span></div>
-              <h3 id="preview-title">The Moonlit Forest</h3>
+              <div class="story-meta"><span id="preview-step"></span><span id="preview-clock"></span></div>
+              <div class="story-progress"><span id="preview-progress" style="width:0%"></span></div>
+              <h3 id="preview-title">Your adventure</h3>
               <p class="story-copy" id="preview-copy"></p>
               <p class="preview-generation-note hidden" id="preview-generation-note"></p>
               <div class="preview-activity" id="preview-activity-card">

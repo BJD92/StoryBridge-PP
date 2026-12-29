@@ -1,0 +1,81 @@
+.guess-main { width: min(1400px, 100%); margin: 0 auto; padding: 24px; }
+.guess-main > .panel, .guess-main > section, .guess-main > details { margin-bottom: 20px; }
+.guess-game-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.guess-game-choices .panel { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.guess-game-choices .button { margin-top: auto; }
+.guess-game-icon { width: 120px; height: 100px; }
+.guess-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.guess-setup summary, .guess-tools summary, .guess-score-panel summary, .guess-host-studio summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-weight: 600; }
+.guess-setup form { display: grid; gap: 18px; margin-top: 14px; }
+.guess-checkbox { display: flex; align-items: center; gap: 12px; }
+.guess-checkbox input { width: 22px; height: 22px; flex: 0 0 22px; }
+.guess-host-toolbar { display: grid; gap: 12px; margin-bottom: 20px; }
+.guess-host-toolbar h2, .guess-player-heading h1 { margin: 0; }
+.guess-host-layout { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 20px; }
+.guess-invitation { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid #8277b7; }
+.guess-invitation .join-code-value { display: block; overflow-wrap: anywhere; font-size: 20px; }
+.guess-invitation small, .guess-scores small { display: block; color: #d4cde9; }
+.guess-canvas-wrap { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; background: #39315d; border-radius: 16px; overflow: hidden; }
+.guess-canvas-wrap canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; touch-action: none; }
+.guess-can-draw { cursor: crosshair; }
+.guess-preview-panel .guess-canvas-wrap { aspect-ratio: 20 / 13; }
+.guess-scores, .guess-feed { list-style: none; margin: 0; padding: 0; }
+.guess-scores li { padding: 9px 10px; border-radius: 8px; border-bottom: 1px solid #8277b7; overflow-wrap: anywhere; }
+.guess-own { background: #443665; border-left: 4px solid #ffcf58; }
+.guess-feed { overflow-y: auto; overscroll-behavior: contain; max-height: 320px; min-height: 60px; }
+.guess-feed li { padding: 8px 10px; margin-bottom: 6px; border-radius: 10px; background: #39315d; overflow-wrap: anywhere; }
+.guess-feed .guess-correct { background: #244d47; color: #c7ffe0; }
+.guess-player-page { height: calc(100vh / var(--site-scale, 1)); height: calc(100dvh / var(--site-scale, 1)); overflow: hidden; }
+.guess-player-page .topbar { flex: 0 0 auto; min-height: 64px; padding: 8px 20px; }
+.guess-player-main { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 10px; padding: 12px; }
+.guess-player-panel { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; padding: 14px; gap: 8px; }
+.guess-player-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.guess-player-heading h1 { font-size: 22px; }
+.guess-turn { margin: 0; font-size: 18px; font-weight: 600; color: #ffcf58; }
+.guess-player-panel > [role="status"] { margin: 0; font-size: 14px; }
+.guess-layout { display: grid; flex: 1 1 0; min-height: 0; grid-template-columns: 164px minmax(0, 1fr) 270px; gap: 12px; }
+.guess-tools, .guess-sidebar { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.guess-tools { display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.guess-tools > div, #guess-artist-tools, #guess-host-controls { display: grid; gap: 10px; }
+.guess-tools .button { width: 100%; white-space: normal; }
+.guess-tools p, .guess-tools small { font-size: 13px; line-height: 1.5; margin: 0; }
+.guess-tools select { width: 100%; }
+.guess-colours { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.guess-colours button { min-height: 44px; min-width: 0; padding: 4px; border: 2px solid transparent; border-radius: 8px; background: #fff; }
+.guess-colours button[aria-pressed="true"] { border-color: #ffcf58; outline: 2px solid #fff; outline-offset: 1px; }
+.guess-colours button span { display: block; width: 28px; height: 28px; margin: auto; border-radius: 50%; border: 1px solid #aaa; }
+.guess-colours button:last-child span { border-style: dashed; }
+.guess-sidebar { display: flex; flex-direction: column; gap: 8px; }
+.guess-sidebar h2, #guess-host-controls h2 { margin: 0; font-size: 16px; }
+.guess-sidebar form { display: grid; gap: 7px; }
+.guess-sidebar input, .guess-tools select { min-height: 44px; font-size: 16px; }
+.guess-sidebar .guess-feed { flex: 1 1 80px; max-height: none; }
+.guess-sidebar #guess-feedback { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.guess-score-panel { flex: 0 0 auto; max-height: 42%; overflow-y: auto; }
+.guess-dialog { width: min(520px, calc(100% - 24px)); max-height: calc(100dvh - 32px); overflow-y: auto; border: 1px solid #8277b7; border-radius: 20px; background: #292450; color: #f5f0ff; padding: 24px; box-shadow: 0 20px 60px #080718aa; }
+.guess-dialog::backdrop { background: #090719b3; }
+.guess-prompt-choices { display: grid; gap: 12px; margin: 18px 0; }
+.guess-prompt-choices .button { min-height: 64px; font-size: 20px; }
+.guess-host-studio { flex: 0 0 auto; padding: 0 14px; }
+.guess-host-studio small { font-weight: 400; margin-left: 12px; }
+.guess-host-studio iframe { display: block; width: 100%; height: 420px; border: 0; margin: 12px 0; background: #171433; }
+.guess-host-studio:not([open]) iframe { display: none; }
+.guess-player-page.guess-studio-expanded { height: auto; overflow-y: auto; }
+.guess-studio-expanded .guess-player-panel { min-height: 540px; }
+@media (max-width: 1100px) {
+  .guess-layout { grid-template-columns: 164px minmax(0, 1fr) 245px; gap: 10px; }
+  .guess-player-page .brand small { display: none; }
+  .guess-player-page .topbar { padding-inline: 14px; }
+}
+@media (max-width: 750px), (max-height: 450px) {
+  .guess-player-page { height: auto; overflow-y: auto; }
+  .guess-player-panel { min-height: 500px; }
+  .guess-layout { grid-template-columns: 120px minmax(0, 1fr); }
+  .guess-colours { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .guess-sidebar { grid-column: 1 / -1; overflow: visible; }
+  .guess-sidebar .guess-feed { max-height: 180px; flex: none; }
+  .guess-score-panel { max-height: none; }
+  .guess-canvas-wrap { min-height: 200px; }
+  .guess-layout > .guess-canvas-wrap canvas { width: 100%; }
+  .guess-game-choices, .guess-host-layout { grid-template-columns: minmax(0, 1fr); }
+}

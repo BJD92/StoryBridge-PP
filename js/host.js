@@ -1375,14 +1375,6 @@
     element.classList.toggle("success", Boolean(success));
   }
 
-  function handleExampleImageError() {
-    var image = $("preview-image");
-    if (image.getAttribute("src") !== "example-story.jpg") return;
-    image.classList.add("hidden");
-    image.parentElement.classList.remove("has-generated-image");
-    setMessage("studio-message", "The example illustration couldn't load. Check that example-story.jpg was published.");
-  }
-
   var storyModeSelected = false;
 
   function setAuthenticated(isAuthenticated) {
@@ -1409,7 +1401,7 @@
       hero: participants[0].name,
       participants: participants,
       hero_gender: participants[0].gender,
-      concept: $("concept").value.trim() || window.StoryBridge.defaultConcept,
+      concept: $("concept").value.trim(),
       audience: $("story-audience").value,
       difficulty: $("story-difficulty").value,
       story_language: $("story-language").value,
@@ -1523,7 +1515,7 @@
       hero: currentSession.character_setup ? currentSession.hero : firstName || "Young hero",
       hero_gender: currentSession.character_setup ? currentSession.hero_gender :
         firstGenderInput ? firstGenderInput.value : currentSession.hero_gender,
-      concept: $("concept").value.trim() || window.StoryBridge.defaultConcept,
+      concept: $("concept").value.trim(),
       audience: $("story-audience").value,
       difficulty: $("story-difficulty").value,
       tone: $("story-tone").value,
@@ -3770,8 +3762,6 @@
   $("retry-story-instruction").addEventListener("click", loadStoryTwist);
   $("replace-challenge").addEventListener("click", function () { manageChallenge("replace"); });
   $("skip-challenge").addEventListener("click", function () { manageChallenge("skip"); });
-  $("preview-image").addEventListener("error", handleExampleImageError);
-  if ($("preview-image").complete && !$("preview-image").naturalWidth) handleExampleImageError();
   updateParticipantFields();
   updateDuration();
   updateAdvancedStorySummary();

@@ -51,12 +51,12 @@ test("Story and Game reset buttons refresh their idea counters", () => {
   }
 });
 
-test("each mode choice has an associated description without changing its destination", () => {
+test("each mode choice has an associated description and Draw opens its game chooser", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "host.html"), "utf8");
   for (const [control, id, description] of [
     [/id="choose-story-mode"[^>]*aria-describedby="story-mode-description"/, "story-mode-description", "Create an interactive story together."],
     [/aria-describedby="game-mode-description"[^>]*href="game-host\.html"/, "game-mode-description", "Play a themed board game together."],
-    [/aria-describedby="draw-mode-description"[^>]*href="draw-host\.html"/, "draw-mode-description", "Colour a shared picture together."],
+    [/aria-describedby="draw-mode-description"[^>]*href="draw-games\.html"/, "draw-mode-description", "Choose Colour by Numbers or Draw and Guess."],
   ]) {
     assert.match(html, control);
     assert.ok(html.includes(`id="${id}">${description}</p>`));
@@ -330,7 +330,7 @@ test("active Story Master adventures show the first chapter title without player
   assert.match(items[0].children[0].children[1].textContent, /Chapter 7 of 10 · In progress/);
   assert.equal(items[1].children[0].children[0].textContent, "Adventure awaiting its first chapter");
   assert.match(items[1].children[0].children[1].textContent, /Waiting for characters/);
-  assert.equal(items[2].children[0].children[0].textContent, "The First Clue");
+  assert.equal(items[2].children[0].children[0].textContent, "Story Moment 1");
   assert.equal(items[3].children[0].children[0].textContent, "Untitled adventure");
   assert.equal(items[0].children[1].children[0].disabled, true);
   items[1].children[1].children[0].click();

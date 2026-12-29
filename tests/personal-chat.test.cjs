@@ -5,6 +5,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const vm = require("node:vm");
 const {stripTypeScriptTypes} = require("node:module");
+const {moderateText, TextSafetyError} = require("../supabase/functions/_shared/text-safety.mjs");
 
 function chatService(options = {}) {
   const calls = [];
@@ -14,6 +15,7 @@ function chatService(options = {}) {
     "harassment": false, "hate": false, "self-harm": false};
   if (options.flagged) flags.sexual = true;
   const context = {
+    moderateText: (text, key) => moderateText(text, key, context.fetch), TextSafetyError,
     Deno: {serve(fn) { handler = fn; }, env: {get: key => ({
       SUPABASE_URL: "https://example.test", SUPABASE_ANON_KEY: "anon",
       SUPABASE_SERVICE_ROLE_KEY: "service", OPENAI_API_KEY: options.noKey ? undefined : "key"
@@ -49,7 +51,7 @@ function chatService(options = {}) {
     },
   };
   const source = fs.readFileSync(path.join(__dirname, "..", "supabase", "functions", "personal-chat", "index.ts"), "utf8");
-  vm.runInNewContext(stripTypeScriptTypes(source, {mode: "transform"}), context);
+  vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .+text-safety\.mjs";\r?\n/m, ""), {mode: "transform"}), context);
   return {
     calls,
     send: (extra = {}) => handler(new Request("https://example.test/personal-chat", {

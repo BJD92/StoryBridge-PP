@@ -75,7 +75,7 @@ test("bulk invitation copying includes every displayed name and code with the jo
   }
   assert.equal(copied.length, 3);
   for (const text of copied) {
-    assert.match(text, /https:\/\/example\.test\/story\.html\?join=1/);
+    assert.match(text, /https:\/\/example\.test\/player\.html\?join=1/);
     assert.match(text, /Ada: ABCDE-FGHJK\nPip: LMNPQ-RSTUV/);
     assert.match(text, /used once/);
     assert.match(text, /one active device connection/);

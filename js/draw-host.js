@@ -323,6 +323,9 @@
   async function open(id) {
     var result = await client.from("draw_sessions").select("id,state,revision,concept,colour_count,audience,ended,saved_until,expires_at").eq("id", id).single();
     if (result.error) throw result.error;
+    if (result.data.state.game === "guess") {
+      navigate("draw-guess-host.html?session=" + encodeURIComponent(id)); return;
+    }
     if (result.data.ended || result.data.saved_until || Date.parse(result.data.expires_at) <= Date.now()) {
       current = null; $("draw-management").classList.add("hidden"); $("draw-settings").open = true; await list();
       message("This drawing is no longer active. Choose another drawing or create a new one."); return;
@@ -382,6 +385,7 @@
       openButton.className = end.className = "button button-outline"; openButton.type = end.type = "button";
       openButton.textContent = item.saved_until ? "Reactivate" : "Open";
       openButton.addEventListener("click", function () { run(async function () {
+        if (item.state.game === "guess") { navigate("draw-guess-host.html?session=" + encodeURIComponent(item.id)); return; }
         if (item.saved_until) {
           if (!window.confirm("Reactivate with new player codes? Your picture and turn progress will be preserved.")) return;
           var result = await rpc("draw_host_action", { p_session_id: item.id, p_action: "reactivate" });

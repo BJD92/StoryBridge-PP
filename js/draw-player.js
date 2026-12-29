@@ -198,6 +198,9 @@
     try {
       var result = await client.rpc("draw_player_snapshot", { p_token: token, p_connection: connection });
       if (result.error) throw result.error;
+      if (result.data && result.data.state && result.data.state.game === "guess") {
+        window.location.assign("draw-guess-player.html"); return;
+      }
       if (!valid(result.data) || (current && (current.id !== result.data.id || current.slot !== result.data.slot))) {
         throw new Error("The drawing server returned invalid player data.");
       }

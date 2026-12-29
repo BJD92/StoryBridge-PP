@@ -21,6 +21,11 @@
   --reading-font: "Noto Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-family: var(--reading-font);
 }
+@supports (zoom: .594) {
+  @media (min-width: 1024px) and (min-height: 600px) and (hover: hover) and (pointer: fine) {
+    :root:not(.embedded-page) { --site-scale: .594; zoom: .594; }
+  }
+}
 * { box-sizing: border-box; }
 html { min-width: 0; scrollbar-width: auto; scroll-padding-top: 85px; }
 html::-webkit-scrollbar { display: block; width: 10px; }
@@ -744,7 +749,7 @@ body.landing .landing-footer { color: #e5e0ff; text-shadow: 0 1px 8px rgba(8, 7,
   .child-story .child-choices { margin-top: 14px; }
 }
 @media (min-width: 721px) {
-  #parent-page { height: auto; min-height: 100dvh; overflow-x: hidden; overflow-y: auto; }
+  #parent-page { height: auto; min-height: calc(100dvh / var(--site-scale, 1)); overflow-x: hidden; overflow-y: auto; }
   #parent-page .topbar { flex: 0 0 auto; min-height: clamp(52px, calc(8vh / var(--site-scale, 1)), 68px); padding: 6px clamp(14px, calc(2.5vw / var(--site-scale, 1)), 36px); }
   #parent-page .brand { gap: 8px; font-size: clamp(15px, calc(1.4vw / var(--site-scale, 1)), 19px); }
   #parent-page .brand-mark { width: clamp(32px, calc(5vh / var(--site-scale, 1)), 42px); height: clamp(32px, calc(5vh / var(--site-scale, 1)), 42px); flex-basis: clamp(32px, calc(5vh / var(--site-scale, 1)), 42px); }

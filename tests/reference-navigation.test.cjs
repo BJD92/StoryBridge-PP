@@ -289,14 +289,15 @@ test("all Personal help entry points request the updated guide", () => {
   for (const [page, source] of [
     ["personal.html", "home"], ["host.html", "studio"], ["player.html", "player"],
     ["game-host.html", "game-studio"], ["draw-host.html", "draw-studio"],
-    ["game-player.html", "game-player"], ["draw-player.html", "draw-player"]
+    ["game-player.html", "game-player"], ["draw-player.html", "draw-player"],
+    ["draw-guess-host.html", "draw-studio"], ["draw-guess-player.html", "draw-player"]
   ]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
     const guide = html.match(/href="how-to-play\.html\?([^"]+)"/);
     assert.ok(guide, page);
     const params = new URLSearchParams(guide[1].replaceAll("&amp;", "&"));
     assert.equal(params.get("from"), source, page);
-    assert.equal(params.get("v"), "chess2", page);
+    assert.equal(params.get("v"), page.startsWith("draw-") ? "draw-guess1" : "chess2", page);
   }
 });
 
@@ -329,9 +330,11 @@ test("public edition entrance preserves Personal access and cannot launch Educat
 });
 
 test("studio guides select their own mode while home and host login guides remain combined", () => {
-  for (const [page, source, mode] of [["game-host.html", "game-studio", "game"], ["draw-host.html", "draw-studio", "draw"]]) {
+  for (const [page, source, mode] of [["game-host.html", "game-studio", "game"], ["draw-host.html", "draw-studio", "draw"],
+    ["draw-guess-host.html", "draw-studio", "draw"]]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
-    assert.ok(html.includes(`href="how-to-play.html?from=${source}&amp;mode=${mode}&amp;v=chess2"`), page);
+    const version = mode === "draw" ? "draw-guess1" : "chess2";
+    assert.ok(html.includes(`href="how-to-play.html?from=${source}&amp;mode=${mode}&amp;v=${version}"`), page);
   }
   const hostHtml = fs.readFileSync(path.join(__dirname, "..", "host.html"), "utf8");
   assert.match(hostHtml, /id="host-how-to-play" href="how-to-play\.html\?from=studio&amp;v=chess2" data-reference-title="How to Play"/);

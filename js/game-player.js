@@ -699,10 +699,11 @@
       console.error("Could not record player activity", error);
       status("Couldn't record player activity. " + (error.message || "Check your connection."));
     });
+    window.addEventListener("online", refresh);
     refresh();
     window.setInterval(refresh, 3000);
     window.setInterval(function () {
-      if (current && !blocked && turnPaused) updateControls();
+      if (!document.hidden && current && !blocked && turnPaused) updateControls();
     }, 250);
   } catch (error) {
     console.error("Could not start game connection", error);

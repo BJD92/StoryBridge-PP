@@ -280,11 +280,16 @@
         swatch.append(dot, document.createTextNode(String(index + 1))); $("draw-palette").appendChild(swatch);
       });
     }
-    $("draw-scores").replaceChildren();
-    state.players.forEach(function (player, index) {
-      var row = document.createElement("li"); row.textContent = player.name + ": " + player.filled + " areas";
-      row.classList.toggle("is-current", index === state.turn && !setup && !finished); $("draw-scores").appendChild(row);
-    });
+    var scores = $("draw-scores"), scoresKey = JSON.stringify([current.id, state.turn, setup, finished,
+      state.players.map(function (player) { return [player.name, player.filled]; })]);
+    if (scores._scoreKey !== scoresKey) {
+      scores._scoreKey = null; scores.replaceChildren();
+      state.players.forEach(function (player, index) {
+        var row = document.createElement("li"); row.textContent = player.name + ": " + player.filled + " areas";
+        row.classList.toggle("is-current", index === state.turn && !setup && !finished); scores.appendChild(row);
+      });
+      scores._scoreKey = scoresKey;
+    }
     var nextKey = current.id + ":" + setup + ":" + finished;
     if (nextKey !== invitationKey) {
       invitationKey = nextKey; codes = {}; $("draw-invitations").replaceChildren();
@@ -676,6 +681,14 @@
     }
     navigate("host.html");
   }); });
+  async function refreshDrawing() {
+    if (signingOut || busy || loading || document.hidden || !current) return;
+    loading = true;
+    try { await open(current.id); }
+    catch (value) { error(value); }
+    finally { loading = false; }
+  }
+
   async function init() {
     document.body.classList.toggle("draw-embedded-studio", embedded);
     drawOptions = await import("./draw-settings.mjs?v=idea-limit4000");
@@ -705,11 +718,9 @@
     $("draw-recover").classList.toggle("hidden", !window.localStorage.getItem(draftKey));
     $("draw-discard-draft").classList.toggle("hidden", !window.localStorage.getItem(draftKey));
     await list(); message("Choose settings for your collaborative colouring picture."); await restoreDrawing();
-    window.setInterval(async function () {
-      if (signingOut) return;
-      if (busy || loading || document.hidden || !current) return;
-      loading = true; try { await open(current.id); } catch (value) { error(value); } finally { loading = false; }
-    }, 3000);
+    window.setInterval(refreshDrawing, 3000);
+    document.addEventListener("visibilitychange", refreshDrawing);
+    window.addEventListener("online", refreshDrawing);
     window.StoryBridge.watchSessionActivity(async function () {
       if (!current || current.state.phase === "finished") return;
       await rpc("draw_host_activity", { p_session_id: current.id });

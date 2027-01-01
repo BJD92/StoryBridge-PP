@@ -120,13 +120,18 @@
       "Picture complete!" : current.slot === state.turn ? "Roll the dice to reveal a colour" :
         "Waiting for " + state.players[state.turn].name + " to roll";
     $("draw-download").classList.toggle("hidden", state.phase !== "finished");
-    $("draw-scores").replaceChildren();
-    state.players.forEach(function (player, slot) {
-      var item = document.createElement("li");
-      item.textContent = player.name + ": " + player.filled + " areas";
-      item.classList.toggle("is-current", slot === state.turn && state.phase !== "finished");
-      item.classList.toggle("is-own", slot === current.slot); $("draw-scores").appendChild(item);
-    });
+    var scores = $("draw-scores"), scoresKey = JSON.stringify([current.id, current.slot, state.turn,
+      state.phase === "finished", state.players.map(function (player) { return [player.name, player.filled]; })]);
+    if (scores._scoreKey !== scoresKey) {
+      scores._scoreKey = null; scores.replaceChildren();
+      state.players.forEach(function (player, slot) {
+        var item = document.createElement("li");
+        item.textContent = player.name + ": " + player.filled + " areas";
+        item.classList.toggle("is-current", slot === state.turn && state.phase !== "finished");
+        item.classList.toggle("is-own", slot === current.slot); scores.appendChild(item);
+      });
+      scores._scoreKey = scoresKey;
+    }
     if (rolled) {
       var rollKey = current.id + ":" + state.turn + ":" + rolled;
       if (shownRoll !== rollKey) { shownRoll = rollKey; showDice(rolled); }
@@ -277,6 +282,7 @@
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) { renderTurn(); refresh(); }
     });
+    window.addEventListener("online", function () { if (!document.hidden) refresh(); });
     window.StoryBridge.watchSessionActivity(async function () {
       if (current && studioSession === current.id && studioOwner) {
         window.localStorage.setItem("storybridge.host-last-active", String(Date.now()));

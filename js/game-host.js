@@ -14,6 +14,7 @@
   var listedGameIds = [];
   var draftKey = "storybridge.game-creation-draft";
   var signingOut = false;
+  var refreshLoading = null;
   var openVersion = 0;
   var boardStateKey = null;
   var cardPreviewKey = "";
@@ -735,12 +736,17 @@
         state.difficulty + ". These settings are fixed for this game." :
       "This older game has no saved audience or difficulty. Choose them above before preparing it.";
     renderCardPreview();
-    $("game-host-players").replaceChildren();
-    state.players.forEach(function (player, index) {
-      var item = document.createElement("li");
-      item.textContent = window.StoryBridgeBoard.playerLabel(player, index, state.theme, state.characterSlots, state.tokenSet, state.tokenSlots) + " · Stone " + player.position + " · " + player.points + " points";
-      $("game-host-players").appendChild(item);
+    var scores = $("game-host-players"), labels = state.players.map(function (player, index) {
+      return window.StoryBridgeBoard.playerLabel(player, index, state.theme, state.characterSlots, state.tokenSet, state.tokenSlots) + " · Stone " + player.position + " · " + player.points + " points";
     });
+    var scoresKey = JSON.stringify([current.id, labels]);
+    if (scores._scoreKey !== scoresKey) {
+      scores._scoreKey = null; scores.replaceChildren();
+      labels.forEach(function (label) {
+        var item = document.createElement("li"); item.textContent = label; scores.appendChild(item);
+      });
+      scores._scoreKey = scoresKey;
+    }
     renderCharacterSelection(state);
     if (hasBoard && state.theme.characters) {
       characterArt.ensure(state, state.phase === "setup" ? allCharacters : state.characterSlots, current.id);
@@ -1299,6 +1305,13 @@
     $("game-challenge-count").value = String(suggested);
   });
 
+  function refreshGame() {
+    if (signingOut || !current || busy || document.hidden) return Promise.resolve();
+    if (refreshLoading) return refreshLoading;
+    refreshLoading = openGame(current.id).catch(showError).finally(function () { refreshLoading = null; });
+    return refreshLoading;
+  }
+
   async function init() {
     client = window.StoryBridge.getClient();
     var result = await window.StoryBridge.getHostSession(client);
@@ -1315,14 +1328,12 @@
       var result = await client.rpc("game_host_activity", { p_session_id: current.id });
       if (result.error) throw result.error;
     }, showError);
-    window.setInterval(function () {
-      if (signingOut) return;
-      if (current && !busy && !document.hidden) openGame(current.id).catch(showError);
-    }, 3000);
+    window.setInterval(refreshGame, 3000);
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) return;
-      if (current && !busy) openGame(current.id).catch(showError);
+      refreshGame();
     });
+    window.addEventListener("online", refreshGame);
     await loadList();
     await recoverDraft();
     await restoreGame();

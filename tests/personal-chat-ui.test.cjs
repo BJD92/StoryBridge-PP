@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function harness(role = "host", preview = true, header = null, reducedMotion = false) {
+function harness(role = "host", preview = true, header = null, reducedMotion = false, mode = "story") {
   class Node {
     constructor(tag) {
       this.tagName = tag;
@@ -35,6 +35,10 @@ function harness(role = "host", preview = true, header = null, reducedMotion = f
     setAttribute(name, value) { this.attributes[name] = value; }
     removeAttribute(name) { delete this.attributes[name]; }
     addEventListener(name, callback) { this.events[name] = callback; }
+    requestSubmit(submitter) {
+      this.submitter = submitter;
+      this.submission = this.events.submit({preventDefault() {}});
+    }
   }
   const body = new Node("body");
   const document = {
@@ -92,13 +96,70 @@ function harness(role = "host", preview = true, header = null, reducedMotion = f
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "personal-chat.js"), "utf8"),
     {window, document, console, Date: Clock, Response});
   window.StoryBridgePersonalChat.create({
-    mode: "story", role, getContext: () => active ? {id: "session", client, token: "token", connection: "connection"} : null
+    mode, role, getContext: () => active ? {id: "session", client, token: "token", connection: "connection"} : null
   });
   const descendants = node => [node, ...node.children.flatMap(descendants)];
   const find = predicate => descendants(body).find(predicate);
   return {state, body, document, find, window, tick: () => {now += 6000; interval();},
     leave: () => {active = false;}, finishExit: () => { if (leaveCallback) { const callback = leaveCallback; leaveCallback = null; callback(); } }};
 }
+
+test("Enter sends through the existing chat form for every supported mode and role", async () => {
+  for (const mode of ["story","game","draw"]) for (const role of ["host","player"]) {
+    const app = harness(role,true,null,false,mode);
+    await new Promise(setImmediate);
+    if (role === "host") await app.find(node => node.textContent === "I understand and enable chat").events.click();
+    else { app.state.enabled = true; app.tick(); await new Promise(setImmediate); }
+    const form = app.find(node => node.tagName === "form"), input = app.find(node => node.tagName === "textarea");
+    input.value = " Hello together ";
+    let prevented = false;
+    input.events.keydown({key:"Enter",preventDefault() { prevented = true; }});
+    await form.submission;
+    const sends = app.state.calls.filter(call => call.name === "send");
+    assert.equal(prevented,true);
+    assert.equal(sends.length,1); assert.equal(sends[0].request.text,"Hello together");
+    assert.equal(sends[0].request.mode,mode); assert.equal(sends[0].request.role,role);
+    assert.equal(form.submitter.textContent,"Send");
+    assert.equal(input.value,""); assert.ok(app.find(node => node.textContent === "Message sent."));
+    for (const invalid of ["  ","x".repeat(501)]) {
+      input.value = invalid;
+      input.events.keydown({key:"Enter",preventDefault() {}});
+      await form.submission;
+      assert.equal(app.state.calls.filter(call => call.name === "send").length,1);
+      assert.ok(app.find(node => node.textContent === "Enter a message of up to 500 characters."));
+    }
+  }
+});
+
+test("chat preserves Shift+Enter and composition and prevents repeated or unavailable sends", async () => {
+  const app = harness();
+  await new Promise(setImmediate);
+  await app.find(node => node.textContent === "I understand and enable chat").events.click();
+  const form = app.find(node => node.tagName === "form"), input = app.find(node => node.tagName === "textarea"),
+    send = app.find(node => node.textContent === "Send");
+  input.value = "Keep this draft";
+  for (const extra of [{shiftKey:true},{ctrlKey:true},{altKey:true},{metaKey:true},{isComposing:true},{keyCode:229},{key:"a"}]) {
+    let prevented = false;
+    input.events.keydown({key:"Enter",...extra,preventDefault() { prevented = true; }});
+    assert.equal(prevented,false); assert.equal(form.submission,undefined);
+  }
+  let repeatedPrevented = false;
+  input.events.keydown({key:"Enter",repeat:true,preventDefault() { repeatedPrevented = true; }});
+  assert.equal(repeatedPrevented,true); assert.equal(form.submission,undefined);
+  send.disabled = true; input.events.keydown({key:"Enter",preventDefault() {}});
+  send.disabled = false; form.hidden = true; input.events.keydown({key:"Enter",preventDefault() {}});
+  form.hidden = false; app.find(node => node.tagName === "aside").inert = true;
+  input.events.keydown({key:"Enter",preventDefault() {}});
+  assert.equal(form.submission,undefined); assert.equal(input.value,"Keep this draft");
+  app.find(node => node.tagName === "aside").inert = false;
+  let resolve;
+  app.state.delayedSend = new Promise(done => { resolve = done; });
+  input.events.keydown({key:"Enter",preventDefault() {}});
+  input.events.keydown({key:"Enter",preventDefault() {}});
+  assert.equal(app.state.calls.filter(call => call.name === "send").length,1);
+  resolve({data:{blocked:false}}); await form.submission;
+  assert.equal(input.value,"");
+});
 
 test("chat follows the header height when the layout changes", () => {
   const header = {offsetHeight: 72};

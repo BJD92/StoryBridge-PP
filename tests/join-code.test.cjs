@@ -6,9 +6,41 @@ const vm = require("node:vm");
 const { webcrypto } = require("node:crypto");
 const { TextEncoder, TextDecoder } = require("node:util");
 
-const context = { window: { crypto: webcrypto }, TextEncoder, TextDecoder };
+const context = { window: { crypto: webcrypto }, URL, TextEncoder, TextDecoder };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "common.js"), "utf8"), context);
 const storyBridge = context.window.StoryBridge;
+
+test("host player tabs receive private join context without credentials in their URL", () => {
+  const parent = new Map([["storybridge.host-join-code","ABCDE-FGHJK"],["storybridge.host-player","game"]]);
+  const child = new Map([["storybridge.code-player","stale"],["storybridge.draw-host-player","stale"]]);
+  const tab = {opener:context.window,sessionStorage:{
+    setItem:(key,value)=>child.set(key,value),removeItem:key=>child.delete(key)},
+    location:{replace(url){this.href=url;}},close(){this.closed=true;}};
+  context.window.location={href:"https://example.test/game-host.html"};
+  context.window.sessionStorage={getItem:key=>parent.get(key) ?? null};
+  context.window.open=(url,target)=>{assert.equal(url,"about:blank");assert.equal(target,"_blank");return tab;};
+  const playerTab=storyBridge.openHostPlayerTab();
+  assert.equal(tab.opener,null);
+  playerTab.navigate("player.html?join=1");
+  assert.equal(tab.location.href,"https://example.test/player.html?join=1");
+  assert.equal(child.get("storybridge.host-join-code"),"ABCDE-FGHJK");
+  assert.equal(child.get("storybridge.host-player"),"game");
+  assert.equal(child.has("storybridge.code-player"),false);
+  assert.equal(child.has("storybridge.draw-host-player"),false);
+  assert.equal(context.window.location.href,"https://example.test/game-host.html");
+  parent.set("storybridge.code-player",JSON.stringify({mode:"game",token:"ab".repeat(32)}));
+  parent.delete("storybridge.host-join-code");
+  playerTab.navigate("game-player.html");
+  assert.equal(child.get("storybridge.code-player"),parent.get("storybridge.code-player"));
+  assert.equal(child.has("storybridge.host-join-code"),false);
+  playerTab.close();
+  assert.throws(()=>playerTab.navigate("game-player.html"),/player tab was closed/);
+});
+
+test("a blocked host player popup reports recovery instead of leaving the studio", () => {
+  context.window.open=()=>null;
+  assert.throws(()=>storyBridge.openHostPlayerTab(),/Allow pop-ups for StoryBridge/);
+});
 
 test("player codes are readable and normalize pasted formatting", () => {
   const code = storyBridge.makeJoinCode();

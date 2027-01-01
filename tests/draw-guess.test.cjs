@@ -92,6 +92,32 @@ function studio() {
   return {$,storage,copied,calls,games,history,preparations,failAI:()=>{failPreparation = true;},location:context.location,...context.controls};
 }
 
+test("Draw and Guess opens the host tab before redeeming a code and closes it on failure", async () => {
+  const source=fs.readFileSync(path.join(__dirname,"..","js","draw-guess-host.mjs"),"utf8"),token="ab".repeat(32);
+  for(const saved of [null,{mode:"draw",token}]) {
+    const tabs=[],activated=[],calls=[],player={host:true,token},context={
+      current:{id:"game"},records:()=>[player],
+      common:{
+        openHostPlayerTab(){const tab={navigate(page){this.destination=page;},close(){this.closed=true;}};tabs.push(tab);return tab;},
+        readCodePlayer:()=>saved,activateCodePlayer:player=>activated.push(player),
+        normalizeJoinCode:code=>code.replace(/-/g,""),decryptJoinToken:async()=>token
+      },
+      async createCode(slot){assert.equal(tabs.length,1);assert.equal(slot,0);player.joinCode="ABCDE-FGHJK";},
+      async rpc(name,args){calls.push({name,args});return {status:"ok",mode:"draw",encrypted_token:"ab",token_iv:"cd"};},
+      navigate(){throw new Error("The studio must not navigate");}
+    };
+    vm.runInNewContext(source.slice(source.indexOf("async function play()"),source.indexOf("function touch()")),context);
+    await context.play();
+    assert.equal(tabs[0].destination,"draw-guess-player.html");
+    assert.equal(activated[0].token,token);assert.equal(calls.length,saved?0:1);
+    if(!saved) assert.equal(calls[0].args.p_code,"ABCDEFGHJK");
+    context.common.readCodePlayer=()=>null;
+    context.createCode=async()=>{throw new Error("Code unavailable");};
+    await assert.rejects(context.play(),/Code unavailable/);
+    assert.equal(tabs[1].closed,true);assert.equal(tabs[1].destination,undefined);
+  }
+});
+
 test("AI creation keeps its private draft on failure and recovers without changing source or issuing early codes", async () => {
   const app = studio(); app.playerFields();
   app.$("guess-name-0").value = "Ada"; app.$("guess-name-1").value = "Pip";

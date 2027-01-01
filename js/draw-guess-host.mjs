@@ -273,18 +273,21 @@ async function end(sessionId = current.id) {
 async function play() {
   const player = records(current.id)[0];
   if (!player?.host) throw new Error("This game was created with the host spectating.");
-  const saved = common.readCodePlayer(true) || common.readCodePlayer(false);
-  if (saved?.mode === "draw" && saved.token === player.token) {
-    common.activateCodePlayer(saved); navigate("draw-guess-player.html"); return;
-  }
-  await createCode(0);
-  const code = common.normalizeJoinCode(records(current.id)[0].joinCode);
-  const joined = await rpc("redeem_storybridge_join_code",{p_code:code});
-  if (!joined || joined.status !== "ok" || joined.mode !== "draw") throw new Error("The host code could not be redeemed. Try opening the host player again.");
-  const token = await common.decryptJoinToken(code,joined.encrypted_token,joined.token_iv);
-  if (token !== player.token) throw new Error("The host player credentials did not match.");
-  common.activateCodePlayer({mode:"draw",token});
-  navigate("draw-guess-player.html");
+  const playerTab = common.openHostPlayerTab();
+  try {
+    const saved = common.readCodePlayer(true) || common.readCodePlayer(false);
+    if (saved?.mode === "draw" && saved.token === player.token) {
+      common.activateCodePlayer(saved); playerTab.navigate("draw-guess-player.html"); return;
+    }
+    await createCode(0);
+    const code = common.normalizeJoinCode(records(current.id)[0].joinCode);
+    const joined = await rpc("redeem_storybridge_join_code",{p_code:code});
+    if (!joined || joined.status !== "ok" || joined.mode !== "draw") throw new Error("The host code could not be redeemed. Try opening the host player again.");
+    const token = await common.decryptJoinToken(code,joined.encrypted_token,joined.token_iv);
+    if (token !== player.token) throw new Error("The host player credentials did not match.");
+    common.activateCodePlayer({mode:"draw",token});
+    playerTab.navigate("draw-guess-player.html");
+  } catch (error) { playerTab.close(); throw error; }
 }
 function touch() {
   if (Date.now()-lastTouch < 15000) return;

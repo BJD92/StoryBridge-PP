@@ -6,7 +6,7 @@ Chess is a separate host/player mode. It supports 2, 4, 6, 8 or 10 players,
 randomly split into equal White/Black teams with a fixed random order per team.
 Standard chess sides alternate; each team's players rotate in that team's order.
 The host can spectate or play as player 1, counted in the total, and can open
-their own authenticated player screen from Chess Studio in the same tab and
+their own authenticated player screen from Chess Studio in a new tab and
 return using the button at the top. In the host player screen, team cards show
 connection status and Start game appears once everyone required has connected.
 Generate player codes
@@ -264,6 +264,15 @@ Run `node --test tests\ai-reliability.test.cjs tests\session-lifecycle.test.cjs 
 with `PGLITE_DIR` set to the existing PGlite package. These mocked and local
 database tests do not establish production readiness.
 
+## Playing as the host
+
+Host **Play As** actions open a new tab without leaving the Studio. Game and
+Colour by Numbers prefill the host's private code on Player Entry, or resume
+their matching player session. Draw and Guess redeems the host code and joins
+directly. Chess retains its authenticated host-player route in a new tab.
+Private codes and tokens stay out of the player tab's URL. Blocked pop-ups and
+failed joins are reported rather than navigating the Studio.
+
 ## Session chat
 
 The Personal Story, Game and Draw chat implementation is experimental.
@@ -278,6 +287,10 @@ Chat starts off for every session. Once the activity is created, the signed-in H
 can read the notice in Chat and choose **I understand and enable
 chat**. Connected players can then participate in that host's session. The old
 preview-host allowlist is retained for rollback but no longer controls access.
+
+Press **Enter** to send a session chat message, or **Shift+Enter** to add a new
+line. Keyboard sends use the same validation and safety checks as **Send**.
+
 The Host can turn chat off
 again: players lose access, but the Host can review messages until the session
 ends or is saved. Re-enabling requires the notice again. Game

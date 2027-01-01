@@ -167,12 +167,13 @@ test("the separate Chess host-player screen requires host sign-in and handles no
   assert.equal(messages.at(-1), "Sign in through mode selection to use Chess Studio.");
 });
 
-test("the Chess host opens and returns from player view in the same tab", () => {
+test("the Chess host opens player view in a new tab and keeps its studio return link", () => {
   const host = fs.readFileSync(path.join(__dirname, "..", "chess-host.html"), "utf8");
   const player = fs.readFileSync(path.join(__dirname, "..", "chess-player.html"), "utf8");
   const link = host.match(/<a\b[^>]*href="chess-player\.html\?host=1"[^>]*>/);
   assert.ok(link);
-  assert.doesNotMatch(link[0], /target=/);
+  assert.match(link[0], /target="_blank"/);
+  assert.match(link[0], /rel="noopener"/);
   assert.match(player, /<a id="chess-return-studio"[^>]*href="chess-host\.html"/);
 });
 

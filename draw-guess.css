@@ -44,7 +44,7 @@
 .guess-tools > div, #guess-artist-tools, #guess-host-controls { display: grid; gap: 10px; }
 .guess-tools .button { width: 100%; white-space: normal; }
 .guess-tools p, .guess-tools small { font-size: 13px; line-height: 1.5; margin: 0; }
-.guess-tools select { width: 100%; }
+.guess-tools select { width: 100%; height: auto; padding: 8px 24px 8px 8px; line-height: 1.4; }
 .guess-colours { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .guess-colours button { min-height: 44px; min-width: 0; padding: 4px; border: 2px solid transparent; border-radius: 8px; background: #fff; }
 .guess-colours button[aria-pressed="true"] { border-color: #ffcf58; outline: 2px solid #fff; outline-offset: 1px; }
@@ -82,7 +82,7 @@
 @media (max-width: 750px), (max-height: 450px) {
   .guess-player-page { height: auto; overflow-y: auto; }
   .guess-player-panel { min-height: 500px; }
-  .guess-layout { grid-template-columns: 120px minmax(0, 1fr); }
+  .guess-layout { grid-template-columns: 136px minmax(0, 1fr); }
   .guess-colours { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .guess-sidebar { grid-column: 1 / -1; overflow: visible; }
   .guess-sidebar .guess-feed { max-height: 180px; flex: none; }

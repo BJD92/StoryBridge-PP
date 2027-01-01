@@ -1169,10 +1169,12 @@ test("the drawing camera uses layout dimensions rather than scaled screen coordi
 test("playing as the Draw host resumes only their matching Draw connection or prefills a grouped code",async()=>{
   const source=fs.readFileSync(path.join(__dirname,"..","js","draw-host.js"),"utf8"),token="a".repeat(64);
   for(const saved of [{mode:"draw",token},{mode:"game",token},{mode:"draw",token:"b".repeat(64)},null]) {
-    const values=new Map([["storybridge.host-join-code","old"]]),activated=[],context={current:{id:"drawing"},codes:{},
-      records:()=>[{host:true,token}],async createCode(){context.codes[0]="ABCDE-FGHJK";},
+    const values=new Map([["storybridge.host-join-code","old"]]),activated=[],tabs=[],context={current:{id:"drawing"},codes:{},
+      records:()=>[{host:true,token}],async createCode(){assert.equal(tabs.length,1);context.codes[0]="ABCDE-FGHJK";},
       window:{sessionStorage:{setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)},
-        StoryBridge:{readCodePlayer:active=>{assert.equal(active,false);return saved;},activateCodePlayer:player=>activated.push(player)},
+        StoryBridge:{readCodePlayer:active=>{assert.equal(active,false);return saved;},activateCodePlayer:player=>activated.push(player),
+          openHostPlayerTab(){const tab={navigate:destination=>{context.destination=destination;},close(){this.closed=true;}};
+            tabs.push(tab);return tab;}},
         location:{assign:destination=>{context.destination=destination;}}}};
     context.embedded=false;
     vm.runInNewContext(source.slice(source.indexOf("  function navigate("),source.indexOf("  function message("))+
@@ -1182,7 +1184,14 @@ test("playing as the Draw host resumes only their matching Draw connection or pr
     assert.equal(context.destination,matches?"draw-player.html":"player.html?join=1");
     assert.equal(activated.length,matches?1:0);
     assert.equal(values.get("storybridge.host-join-code"),matches?undefined:"ABCDE-FGHJK");
+    assert.equal(context.window.location.destination,undefined);
     context.records=()=>[{host:false,token}];await assert.rejects(context.playAsHost(),/host player is not available/);
+    assert.equal(tabs.length,1);
+    context.records=()=>[{host:true,token}];context.codes={};
+    context.window.StoryBridge.readCodePlayer=()=>null;
+    context.createCode=async()=>{throw new Error("Code unavailable");};
+    await assert.rejects(context.playAsHost(),/Code unavailable/);
+    assert.equal(tabs[1].closed,true);
   }
 });
 

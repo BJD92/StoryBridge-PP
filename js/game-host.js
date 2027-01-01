@@ -1011,23 +1011,28 @@
   });
   $("game-play-as-host").addEventListener("click", function () {
     if (busy || !current || current.state.phase === "setup") return;
+    var playerTab = null;
     try {
       var player = readTokens(current.id)[0];
       if (!player || !player.host) throw new Error("The host player is not available in this browser.");
+      playerTab = window.StoryBridge.openHostPlayerTab();
       window.sessionStorage.setItem("storybridge.host-player", current.id);
       var saved = window.StoryBridge.readCodePlayer(false);
       if (saved && saved.mode === "game" && saved.token === player.token) {
         window.sessionStorage.removeItem("storybridge.host-join-code");
         window.StoryBridge.activateCodePlayer(saved);
-        window.location.assign("game-player.html");
+        playerTab.navigate("game-player.html");
         return;
       }
       if (hostPlayerCode) {
         window.sessionStorage.setItem("storybridge.host-join-code", hostPlayerCode);
       }
-      else window.sessionStorage.removeItem("storybridge.host-join-code");
-      window.location.assign("player.html?join=1");
-    } catch (error) { showError(error); }
+      else throw new Error("Create a private code for the host player, then choose Play As again.");
+      playerTab.navigate("player.html?join=1");
+    } catch (error) {
+      if (playerTab) playerTab.close();
+      showError(error);
+    }
   });
   $("host-map-retry").addEventListener("click", function () {
     mapFailedFor = "";

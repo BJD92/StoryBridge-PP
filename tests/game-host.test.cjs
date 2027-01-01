@@ -615,11 +615,12 @@ test("player check-in and live activity update without duplicating unchanged eve
   assert.equal(element("game-activity-list").children[0].children[1].textContent, "Ada is no longer connected.");
 });
 
-test("playing as host opens the shared code screen and can resume a code-joined player", () => {
+test("playing as host opens a new tab with their code or resumes their matching player", () => {
   let handler;
   const storage = new Map();
   const token = "ab".repeat(32);
   let saved = null;
+  const tabs = [];
   const context = {
     $: () => ({ addEventListener(_name, fn) { handler = fn; } }),
     busy: false, current: { id: "game", state: { phase: "roll" } },
@@ -631,24 +632,33 @@ test("playing as host opens the shared code screen and can resume a code-joined 
         setItem: (key, value) => storage.set(key, value),
         removeItem: key => storage.delete(key),
       },
-      StoryBridge: { readCodePlayer: () => saved, activateCodePlayer: player => storage.set("active", JSON.stringify(player)) },
+      StoryBridge: { readCodePlayer: () => saved, activateCodePlayer: player => storage.set("active", JSON.stringify(player)),
+        openHostPlayerTab() {
+          const tab = {navigate(url) { this.destination = url; },close() { this.closed = true; }};
+          tabs.push(tab); return tab;
+        } },
       location: { assign(url) { this.destination = url; } },
     },
   };
   vm.runInNewContext(extract('  $("game-play-as-host").addEventListener', '  $("host-map-retry").addEventListener'), context);
   handler();
-  assert.equal(context.window.location.destination, "player.html?join=1");
+  assert.equal(tabs[0].destination, "player.html?join=1");
+  assert.equal(context.window.location.destination, undefined);
   assert.equal(storage.get("storybridge.host-player"), "game");
   assert.equal(storage.get("storybridge.host-join-code"), "ABCDE-FGHJK");
   saved = { mode: "game", token };
   handler();
   assert.equal(storage.has("storybridge.host-join-code"), false);
-  assert.equal(context.window.location.destination, "game-player.html");
+  assert.equal(tabs[1].destination, "game-player.html");
   assert.equal(JSON.parse(storage.get("active")).token, token);
   saved = { mode: "game", token: "cd".repeat(32) };
   handler();
-  assert.equal(context.window.location.destination, "player.html?join=1");
+  assert.equal(tabs[2].destination, "player.html?join=1");
   assert.equal(storage.get("storybridge.host-join-code"), "ABCDE-FGHJK");
+  context.hostPlayerCode = "";
+  assert.throws(handler,/Create a private code/);
+  assert.equal(tabs[3].closed,true);
+  assert.equal(tabs[3].destination,undefined);
 });
 
 test("game confirmation dialog accepts or cancels without changing the page", async () => {

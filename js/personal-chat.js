@@ -48,6 +48,7 @@
     input.id = "personal-chat-input";
     input.rows = 2;
     input.maxLength = 1000;
+    input.placeholder = "Enter to send; Shift+Enter for a new line";
     label.htmlFor = input.id;
     var send = element("button", "personal-chat-button personal-chat-primary", "Send");
     send.type = "submit";
@@ -462,6 +463,13 @@
       } finally {
         if (currentVersion(current)) { sending = false; send.disabled = false; }
       }
+    });
+    input.addEventListener("keydown", function (event) {
+      if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey ||
+          event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      if (event.repeat || sending || send.disabled || input.disabled || form.hidden || panel.hidden || panel.inert || !context) return;
+      form.requestSubmit(send);
     });
     window.setInterval(updateContext, 1000);
     document.addEventListener("visibilitychange", function () {

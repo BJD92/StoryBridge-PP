@@ -445,16 +445,19 @@
   async function playAsHost() {
     var player = records(current.id)[0];
     if (!player || !player.host) throw new Error("The host player is not available in this browser.");
-    window.sessionStorage.setItem("storybridge.draw-host-player", current.id);
-    var saved = window.StoryBridge.readCodePlayer(false);
-    if (saved && saved.mode === "draw" && saved.token === player.token) {
-      window.sessionStorage.removeItem("storybridge.host-join-code");
-      window.StoryBridge.activateCodePlayer(saved);
-      navigate("draw-player.html"); return;
-    }
-    if (!codes[0]) await createCode(0);
-    window.sessionStorage.setItem("storybridge.host-join-code", codes[0]);
-    navigate("player.html?join=1");
+    var playerTab = window.StoryBridge.openHostPlayerTab();
+    try {
+      window.sessionStorage.setItem("storybridge.draw-host-player", current.id);
+      var saved = window.StoryBridge.readCodePlayer(false);
+      if (saved && saved.mode === "draw" && saved.token === player.token) {
+        window.sessionStorage.removeItem("storybridge.host-join-code");
+        window.StoryBridge.activateCodePlayer(saved);
+        playerTab.navigate("draw-player.html"); return;
+      }
+      if (!codes[0]) await createCode(0);
+      window.sessionStorage.setItem("storybridge.host-join-code", codes[0]);
+      playerTab.navigate("player.html?join=1");
+    } catch (value) { playerTab.close(); throw value; }
   }
   async function prepare(resume) {
     if (!current || current.state.phase !== "setup") return;

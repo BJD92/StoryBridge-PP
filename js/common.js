@@ -385,6 +385,25 @@
     window.sessionStorage.setItem("storybridge.code-player", value);
   }
 
+  function openHostPlayerTab() {
+    var tab = window.open("about:blank", "_blank");
+    if (!tab) throw new Error("Allow pop-ups for StoryBridge, then choose Play As again.");
+    tab.opener = null;
+    return {
+      navigate: function (page) {
+        if (tab.closed) throw new Error("The player tab was closed. Choose Play As again.");
+        ["storybridge.code-player", "storybridge.host-player", "storybridge.draw-host-player",
+          "storybridge.host-join-code"].forEach(function (key) {
+          var value = window.sessionStorage.getItem(key);
+          if (value === null) tab.sessionStorage.removeItem(key);
+          else tab.sessionStorage.setItem(key, value);
+        });
+        tab.location.replace(new URL(page, window.location.href).href);
+      },
+      close: function () { tab.close(); }
+    };
+  }
+
   function clearCodePlayer(token) {
     [window.sessionStorage, window.localStorage].forEach(function (storage) {
       var value = storage.getItem("storybridge.code-player");
@@ -716,6 +735,7 @@
     encryptJoinToken: encryptJoinToken,
     readCodePlayer: readCodePlayer,
     activateCodePlayer: activateCodePlayer,
+    openHostPlayerTab: openHostPlayerTab,
     clearCodePlayer: clearCodePlayer,
     rejectPrivatePlayerLink: rejectPrivatePlayerLink,
     hashToken: hashToken,

@@ -1,4 +1,4 @@
-import {adoptSnapshot,colours,createBoard,renderScores,renderFeed} from "./draw-guess.mjs?v=2";
+import {adoptSnapshot,colours,createBoard,createPoller,renderScores,renderFeed} from "./draw-guess.mjs?v=polling1";
 
 const $ = id => document.getElementById(id), common = window.StoryBridge;
 let client, token, connection, current = null, connected = false, busy = false, loading = false;
@@ -165,18 +165,19 @@ async function load() {
   common.updateHostIdleNotice(client,"draw",token,connection);
   try { await verifyStudio(); }
   catch (error) { clearStudio(); console.error("Could not verify Draw and Guess studio access",error); status("Studio access could not be verified. You can keep playing; check the host sign-in."); }
-  render();
 }
 async function refresh() {
-  if (!token || loading) return;
+  if (!token || busy || loading) return;
   loading = true;
   try {
     const wasConnected = connected; await load();
     if (!wasConnected) status("Connected. Sketches and scores are checked by the server.");
+    return true;
   } catch (error) {
     if (error.message === "This is a Colour by Numbers game") { location.assign("draw-player.html"); return; }
     if (closed(error)) return;
     connected = false; report(error);
+    return false;
   } finally { loading = false; render(); }
 }
 async function run(action) {
@@ -285,7 +286,7 @@ $("guess-choose-open").addEventListener("click",showPrompt);
 for (const type of ["undo","clear"]) $("guess-"+type).addEventListener("click",()=>run(()=>edit(type)));
 for (const type of ["start","next","reveal"]) $("guess-"+type).addEventListener("click",()=>run(()=>hostAction(type)));
 $("guess-round-next").addEventListener("click",()=>run(()=>hostAction("next")));
-$("guess-reconnect").addEventListener("click",refresh);
+$("guess-reconnect").addEventListener("click",()=>poller.wake());
 $("guess-leave").addEventListener("click",()=>run(leave));
 $("guess-prompt-close").addEventListener("click",()=>$("guess-prompt-dialog").close());
 $("guess-round-close").addEventListener("click",()=>$("guess-round-dialog").close());
@@ -298,6 +299,7 @@ $("guess-host-studio").addEventListener("toggle",()=>{
   if (open && !$("guess-studio-frame").getAttribute("src"))
     $("guess-studio-frame").src = "draw-guess-host.html?session="+encodeURIComponent(studioId)+"&embedded=1";
 });
+const poller = createPoller(refresh,()=>current?.state.phase,report);
 async function init() {
   client = common.getClient();
   if (common.rejectPrivatePlayerLink()) { status("Join using a private code, not a token link."); return; }
@@ -311,8 +313,7 @@ async function init() {
     if (!session || session.user.id !== studioOwner) clearStudio();
   });
   await refresh();
-  setInterval(()=>{ if (!document.hidden) refresh(); },1000);
-  document.addEventListener("visibilitychange",()=>{ if (!document.hidden) refresh(); });
+  poller.start();
   common.watchSessionActivity(async ()=>{
     if (!current || !connected || current.state.phase === "finished") return;
     if (studioOwner) localStorage.setItem("storybridge.host-last-active",String(Date.now()));

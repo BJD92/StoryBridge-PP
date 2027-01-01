@@ -60,6 +60,57 @@ export function adoptSnapshot(previous, value, role = "player") {
   return previous && value.revision < previous.revision ? previous : value;
 }
 
+export function createPoller(refresh, phase, onProblem) {
+  let timer = null, running = false, stopped = true, pending = false, failures = 0;
+  function clear() {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  }
+  function schedule() {
+    if (stopped || document.hidden || running) return;
+    const delay = failures ? Math.min(10000,3000 * 2 ** (failures-1)) :
+      ["choosing","drawing"].includes(phase()) ? 1000 : 3000;
+    timer = setTimeout(tick,delay);
+  }
+  async function tick() {
+    clear();
+    if (stopped || document.hidden || running) return;
+    running = true;
+    try {
+      const result = await refresh();
+      if (result === true) failures = 0;
+      else if (result === false) failures = Math.min(3,failures+1);
+    } catch (error) {
+      failures = Math.min(3,failures+1); onProblem(error);
+    } finally {
+      running = false;
+      if (pending && !stopped && !document.hidden) { pending = false; tick(); }
+      else schedule();
+    }
+  }
+  function wake() {
+    clear(); failures = 0;
+    if (stopped || document.hidden) { pending = false; return; }
+    if (running) pending = true;
+    else tick();
+  }
+  return {
+    start() {
+      if (!stopped) return;
+      stopped = false;
+      document.addEventListener("visibilitychange",wake);
+      window.addEventListener("online",wake);
+      schedule();
+    },
+    stop() {
+      stopped = true; pending = false; clear();
+      document.removeEventListener("visibilitychange",wake);
+      window.removeEventListener("online",wake);
+    },
+    wake,
+  };
+}
+
 export function samplePoints(points, limit = 200) {
   if (points.length <= limit) return points.map(point => point.slice());
   return Array.from({length:limit}, (_, index) => points[Math.floor(index * (points.length - 1) / (limit - 1))].slice());
@@ -76,6 +127,7 @@ export function createBoard(canvas, onStroke, onProblem = error => { throw error
   if (!ctx) throw new Error("This browser could not open the drawing canvas.");
   canvas.width = 1000; canvas.height = 650;
   let enabled = false, pointer = null, draft = [], strokes = [], pending = [], colour = colours[0].hex, width = 6;
+  let drawingKey = JSON.stringify([strokes,pending]);
   function paintStroke(stroke) {
     ctx.strokeStyle = ctx.fillStyle = stroke.colour;
     ctx.lineWidth = stroke.width; ctx.lineCap = ctx.lineJoin = "round";
@@ -140,8 +192,15 @@ export function createBoard(canvas, onStroke, onProblem = error => { throw error
   canvas.addEventListener("lostpointercapture", event => { if (event.pointerId === pointer) cancel(); });
   paint();
   return {
-    render(next, unsent = []) { strokes = next; pending = unsent; paint(); },
-    setEnabled(value) { enabled = value; canvas.classList.toggle("guess-can-draw",enabled); if (!enabled) cancel(); },
+    render(next, unsent = []) {
+      const key = JSON.stringify([next,unsent]);
+      if (drawingKey === key) return;
+      drawingKey = key; strokes = next; pending = unsent; paint();
+    },
+    setEnabled(value) {
+      if (enabled === value) return;
+      enabled = value; canvas.classList.toggle("guess-can-draw",enabled); if (!enabled) cancel();
+    },
     setTool(nextColour, nextWidth) {
       if (!colours.some(value => value.hex === nextColour) || !widths.includes(nextWidth))
         throw new Error("Choose a valid pen colour and size.");
@@ -154,6 +213,11 @@ export function createBoard(canvas, onStroke, onProblem = error => { throw error
 
 export function renderScores(container, snapshot) {
   const state = snapshot.state;
+  const key = JSON.stringify([snapshot.id,snapshot.slot,state.phase,state.artist,
+    state.players.map((player,slot) => [player.name,player.points,
+      state.guesses.some(guess => guess.slot === slot && guess.correct),snapshot.checkin[slot].connected])]);
+  if (container.dataset.scoresKey === key) return;
+  container.dataset.scoresKey = key;
   container.replaceChildren();
   state.players.forEach((player, slot) => {
     const item = document.createElement("li");
@@ -168,7 +232,7 @@ export function renderScores(container, snapshot) {
 }
 
 export function renderFeed(container, state) {
-  const key = JSON.stringify([state.phase,state.guesses]);
+  const key = JSON.stringify([state.phase,state.players.map(player=>player.name),state.guesses]);
   if (container.dataset.feedKey === key) return;
   container.dataset.feedKey = key;
   container.replaceChildren();

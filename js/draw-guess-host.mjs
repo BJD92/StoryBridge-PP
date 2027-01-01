@@ -1,4 +1,4 @@
-import {adoptSnapshot,createBoard,renderScores,renderFeed} from "./draw-guess.mjs?v=2";
+import {adoptSnapshot,createBoard,createPoller,renderScores,renderFeed} from "./draw-guess.mjs?v=polling1";
 
 const $ = id => document.getElementById(id);
 const common = window.StoryBridge;
@@ -141,6 +141,7 @@ async function load(id) {
   const changed = current?.id !== id;
   const value = await rpc("draw_guess_host_snapshot",{p_session_id:id});
   current = adoptSnapshot(current?.id === id ? current : null,value,"host");
+  if (changed) paintedRevision = -1;
   connected = true; render();
   if (changed) $("guess-setup").open = false;
   const query = new URLSearchParams(location.search);
@@ -157,7 +158,8 @@ async function refresh() {
     const wasConnected = connected;
     current = adoptSnapshot(current,value,"host"); connected = true;
     if (!wasConnected) message("Reconnected. The server's scores and canvas are restored.");
-  } catch (error) { connected = false; report(error); }
+    return true;
+  } catch (error) { connected = false; report(error); return false; }
   finally { loading = false; render(); }
 }
 async function list() {
@@ -332,6 +334,7 @@ $("guess-play").addEventListener("click",()=>run(play));
 $("guess-end").addEventListener("click",()=>run(end));
 $("guess-return").addEventListener("click",()=>run(switchMode));
 $("draw-sign-out").addEventListener("click",()=>run(async ()=>{ if (common.confirmHostSignOut()) await signOut(); }));
+const poller = createPoller(refresh,()=>current?.state.phase,report);
 async function init() {
   if (embedded) document.body.classList.add("draw-embedded-studio");
   playerFields(); client = common.getClient();
@@ -348,6 +351,6 @@ async function init() {
     sessions.some(session=>!session.saved_until) ? "Open your active Colour by Numbers game and save or end it before creating Draw and Guess." :
     "Choose your players, create a game, then share their private codes.");
   common.watchSessionActivity(async ()=>{ if (current && connected) await rpc("draw_host_activity",{p_session_id:current.id}); },report);
-  setInterval(refresh,1000);
+  poller.start();
 }
 init().catch(report);

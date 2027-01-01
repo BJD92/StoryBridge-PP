@@ -13,11 +13,7 @@
   var initialCodeCreators = [];
   var listedGameIds = [];
   var draftKey = "storybridge.game-creation-draft";
-  var activityKey = "storybridge.host-last-active";
-  var idleLimit = 15 * 60 * 1000;
-  var lastActivityWrite = 0;
   var signingOut = false;
-  var lastIdleCheck = 0;
   var openVersion = 0;
   var boardStateKey = null;
   var cardPreviewKey = "";
@@ -1245,12 +1241,6 @@
     } catch (error) { showError(error); }
   });
 
-  function touchActivity(force) {
-    var now = Date.now();
-    if (!force && now - lastActivityWrite < 15000) return;
-    window.localStorage.setItem(activityKey, String(now));
-    lastActivityWrite = now;
-  }
   window.addEventListener("resize", function () {
     if (current && current.state.theme && window.StoryBridgeBoard.validTheme(current.state.theme)) {
       playback.redraw();
@@ -1258,22 +1248,10 @@
   });
   async function signOut(timedOut) {
     if (signingOut) return false;
-    if (timedOut && Date.now() - lastIdleCheck < 30000) return false;
-    if (timedOut) lastIdleCheck = Date.now();
     signingOut = true;
     setBusy(true);
     try {
-      var completed = await window.StoryBridge.signOutHost(client, timedOut ? function () {
-        var last = Number(window.localStorage.getItem(activityKey)) || 0;
-        return Boolean(last && Date.now() - last > idleLimit);
-      } : null);
-      if (!completed) {
-        touchActivity(true);
-        signingOut = false;
-        return false;
-      }
-      window.localStorage.removeItem(activityKey);
-      if (timedOut) window.localStorage.setItem("storybridge.host-timed-out", "1");
+      await window.StoryBridge.signOutHost(client);
       window.location.assign("host.html");
       return true;
     } catch (error) {
@@ -1323,24 +1301,14 @@
 
   async function init() {
     client = window.StoryBridge.getClient();
-    var result = await client.auth.getSession();
+    var result = await window.StoryBridge.getHostSession(client);
     if (result.error) throw result.error;
     if (!result.data.session) { window.location.assign("host.html"); return; }
     user = result.data.session.user;
-    var last = Number(window.localStorage.getItem(activityKey)) || 0;
-    var idleError = null;
-    var timedOutAtStart = Boolean(last && Date.now() - last > idleLimit);
-    if (timedOutAtStart) {
-      try { if (await signOut(true)) return; } catch (error) { idleError = error; }
-    }
     window.StoryBridge.updateConnectionStatus(true);
-    if (!timedOutAtStart) touchActivity(true);
     client.auth.onAuthStateChange(function (_event, session) {
       window.StoryBridge.updateConnectionStatus(Boolean(session && session.user.id === user.id));
       if (!session || session.user.id !== user.id) window.location.assign("host.html");
-    });
-    ["pointerdown", "keydown", "touchstart"].forEach(function (name) {
-      document.addEventListener(name, function () { touchActivity(false); }, { passive: true });
     });
     window.StoryBridge.watchSessionActivity(async function () {
       if (!current || current.state.phase === "finished") return;
@@ -1349,21 +1317,16 @@
     }, showError);
     window.setInterval(function () {
       if (signingOut) return;
-      var time = Number(window.localStorage.getItem(activityKey)) || 0;
-      if (time && Date.now() - time > idleLimit) signOut(true).catch(showError);
       if (current && !busy && !document.hidden) openGame(current.id).catch(showError);
     }, 3000);
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) return;
-      var time = Number(window.localStorage.getItem(activityKey)) || 0;
-      if (time && Date.now() - time > idleLimit) signOut(true).catch(showError);
-      else if (current && !busy) openGame(current.id).catch(showError);
+      if (current && !busy) openGame(current.id).catch(showError);
     });
     await loadList();
     await recoverDraft();
     await restoreGame();
     setBusy(false);
-    if (idleError) showError(idleError);
   }
   if (window.StoryBridgePersonalChat) window.StoryBridgePersonalChat.create({
     mode: "game", role: "host", getContext: function () {

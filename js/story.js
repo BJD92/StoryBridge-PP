@@ -740,6 +740,7 @@
         returnToJoin();
         return true;
       }
+      window.StoryBridge.updateHostIdleNotice(client, "story", token, requestConnection);
       maybeGenerateChallenge(incoming);
       if (story && challengeVersion !== challengeWriteVersion &&
           incoming.chapter === story.chapter && incoming.challenge && story.challenge &&

@@ -475,6 +475,7 @@
         throw new Error("The game server returned an invalid board.");
       }
       var wasConnected = connected;
+      window.StoryBridge.updateHostIdleNotice(client, "game", token, connection);
       connected = true;
       if (!current || result.data.revision > current.revision) {
         current = result.data;

@@ -5,10 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StoryBridge - Draw Games</title>
   <link rel="icon" type="image/svg+xml" href="storybridge-mark.svg?v=2">
-  <link rel="stylesheet" href="styles.css?v=compact-scale2">
+  <link rel="stylesheet" href="styles.css?v=font-woff2-1">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <link rel="stylesheet" href="draw-guess.css?v=guess-studio1">
   <script src="js/device-guard.js?v=compact-layout1" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
+  <script src="js/config.js?v=chess1"></script>
+  <script src="js/common.js?v=host-idle1" defer></script>
+  <script src="js/draw-games.js?v=host-idle1" defer></script>
 </head>
 <body class="dark-theme">
   <header class="topbar">
@@ -18,7 +22,8 @@
   <main class="guess-main">
     <h1>Choose your drawing game.</h1>
     <p class="lead">Two ways to create, play and have fun together. Players join with their own private codes.</p>
-    <div class="guess-game-choices">
+    <p id="draw-selection-status" role="status"></p>
+    <div class="guess-game-choices hidden" hidden>
       <section class="panel">
         <svg class="guess-game-icon" viewBox="0 0 100 80" aria-hidden="true"><rect x="8" y="8" width="84" height="64" rx="12" fill="#fff"/><path d="M10 50 35 25 60 50 85 25v43H10Z" fill="#8bd4ac"/><circle cx="72" cy="23" r="10" fill="#ffcf58"/><text x="31" y="48" fill="#28523f" font-size="18">1</text><text x="68" y="58" fill="#28523f" font-size="18">2</text></svg>
         <h2>Colour by Numbers</h2>

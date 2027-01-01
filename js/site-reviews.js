@@ -393,7 +393,7 @@
       var version = ++authVersion;
       window.setTimeout(function () { if (version === authVersion) updateAuth(session); }, 0);
     });
-    client.auth.getSession().then(function (result) {
+    ($("review-admin") ? window.StoryBridge.getHostSession(client) : client.auth.getSession()).then(function (result) {
       if (result.error) throw result.error;
       if (initialVersion !== authVersion) return;
       return updateAuth(result.data.session);

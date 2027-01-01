@@ -1,6 +1,39 @@
 (function () {
   "use strict";
 
+  var libraryLoads = {};
+  function loadLibrary(src, globalName) {
+    if (window[globalName]) return Promise.resolve();
+    if (libraryLoads[globalName]) return libraryLoads[globalName];
+    libraryLoads[globalName] = new Promise(function (resolve, reject) {
+      var script = document.createElement("script");
+      script.src = src;
+      script.onload = function () {
+        if (window[globalName]) resolve();
+        else {
+          script.remove();
+          reject(new Error("A PDF tool did not initialise. Please try the download again."));
+        }
+      };
+      script.onerror = function () {
+        script.remove();
+        reject(new Error("The PDF tools could not load. Check your connection and try the download again."));
+      };
+      document.head.appendChild(script);
+    }).catch(function (error) {
+      delete libraryLoads[globalName];
+      throw error;
+    });
+    return libraryLoads[globalName];
+  }
+
+  function loadPdfTools() {
+    return Promise.all([
+      loadLibrary("js/vendor/pdf-lib/pdf-lib.min.js?v=1.17.1", "PDFLib"),
+      loadLibrary("js/vendor/pdf-lib/fontkit.umd.js?v=1.1.1", "fontkit")
+    ]);
+  }
+
   function model(story) {
     var data = story && story.generated_story;
     var current = story && story.chapter;
@@ -146,6 +179,7 @@
 
   async function download(story, style) {
     var snapshot = model(story);
+    await loadPdfTools();
     var response = await fetch("fonts/noto-sans/noto-sans-variable.ttf");
     if (!response.ok) throw new Error("The PDF font could not load. Check your connection and try again.");
     var bytes = await createPdfFromModel(snapshot, style, await response.arrayBuffer());

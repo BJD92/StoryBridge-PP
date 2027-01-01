@@ -24,7 +24,201 @@
         !config.supabaseAnonKey || config.supabaseAnonKey.indexOf("YOUR_") === 0) {
       throw new Error("Connect a Supabase project first. Follow the setup steps in README.md.");
     }
-    return window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey);
+    var client = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey);
+    if (/\/(?:host|game-host|draw-host|draw-guess-host|draw-games|chess-host|admin|chat-review|personal)\.html$/.test(window.location.pathname) ||
+        /\/chess-player\.html$/.test(window.location.pathname) && new URLSearchParams(window.location.search).get("host") === "1") {
+      client.auth.onAuthStateChange(function (event, session) {
+        if (event === "SIGNED_OUT" && hostIdle) { hostIdle.stop(); hostIdle = null; }
+        if ((event === "SIGNED_IN" || event === "INITIAL_SESSION") && session) window.setTimeout(function () {
+          startHostIdle(client, session).catch(function (error) { console.error("Host inactivity protection failed", error); });
+        }, 0);
+      });
+    }
+    return client;
+  }
+
+  var hostIdle = null;
+  function idleBanner() {
+    var banner = document.getElementById("host-idle-notice");
+    if (!banner) {
+      banner = document.createElement("section");
+      banner.id = "host-idle-notice";
+      banner.setAttribute("role", "alert");
+      banner.style.cssText = "position:fixed;z-index:100000;top:12px;left:5%;width:90%;box-sizing:border-box;padding:20px;background:#fff4d1;color:#20302b;border:3px solid #c88712;border-radius:16px;";
+      banner.idleText = document.createElement("p");
+      banner.appendChild(banner.idleText);
+      document.body.appendChild(banner);
+    }
+    return banner;
+  }
+  function idleButton(banner, label, action) {
+    if (banner.idleAction && banner.idleAction.textContent === label) return;
+    if (banner.idleAction) banner.idleAction.remove();
+    var button = document.createElement("button");
+    button.type = "button"; button.className = "button button-primary"; button.textContent = label;
+    button.addEventListener("click", action);
+    banner.appendChild(button); banner.idleAction = button;
+  }
+  function idleMessage(remaining, player) {
+    return (player ? "Tell your host: " : "") + "Host sign-out in " + formatTime(Math.max(0, Math.ceil(remaining / 1000))) +
+      " because the host has been inactive. Eligible Game, Colour by Numbers and Chess progress will be saved for eight days. " +
+      "Other active sessions will end and all players will disconnect. " +
+      (player ? "Ask the adult to use their studio to stay signed in." : "Use your studio or select Keep me signed in to continue.");
+  }
+  function validateIdle(data) {
+    if (!data || typeof data.expired !== "boolean" || !Number.isFinite(Date.parse(data.now)) ||
+        !Number.isFinite(Date.parse(data.expires_at))) throw new Error("The host inactivity deadline could not be verified.");
+    return Date.now() + Date.parse(data.expires_at) - Date.parse(data.now);
+  }
+  async function startHostIdle(client, session) {
+    var identity = session.user.id + ":" + session.user.last_sign_in_at;
+    if (hostIdle && hostIdle.identity === identity) return hostIdle.check(false);
+    if (hostIdle) hostIdle.stop();
+    var state = {identity: identity, deadline: Infinity, pending: false, lastTouch: 0, stopped: false, locked: false};
+    hostIdle = state;
+    var originals = new Map();
+    function unlock() {
+      originals.forEach(function (original, node) { node.inert = original.inert; node.style.visibility = original.visibility; });
+      originals.clear(); state.locked = false;
+    }
+    function lock(message) {
+      var banner = idleBanner();
+      document.querySelectorAll("dialog[open]").forEach(function (dialog) { dialog.close(); });
+      Array.from(document.body.children).forEach(function (node) {
+        if (node !== banner && !originals.has(node)) {
+          originals.set(node, {inert: node.inert, visibility: node.style.visibility});
+          node.inert = true; node.style.visibility = "hidden";
+        }
+      });
+      state.locked = true;
+      banner.idleText.textContent = message;
+      idleButton(banner, "Retry sign-out check", function () { check(false); });
+    }
+    function render() {
+      if (state.stopped || state.locked) return;
+      var remaining = state.deadline - Date.now();
+      if (remaining <= 0) {
+        lock("Your host account has timed out. Checking saved progress and signing out...");
+        check(false);
+      } else if (remaining <= 5 * 60 * 1000) {
+        var banner = idleBanner();
+        banner.idleText.textContent = idleMessage(remaining, false);
+        idleButton(banner, "Keep me signed in", function () { check(true); });
+      } else {
+        var existing = document.getElementById("host-idle-notice");
+        if (existing) existing.remove();
+      }
+    }
+    async function check(activity) {
+      if (state.pending || state.stopped) return !state.locked;
+      state.pending = true;
+      try {
+        var result = await client.rpc("host_idle_check", {p_activity: activity});
+        if (result.error) throw result.error;
+        var deadline = validateIdle(result.data);
+        if (state.stopped) return false;
+        state.deadline = deadline;
+        if (result.data.expired) {
+          lock("Your host account timed out. Eligible progress is saved; other active sessions have ended. Signing out...");
+          var signedOut = await client.auth.signOut();
+          if (signedOut.error) throw signedOut.error;
+          try { window.localStorage.setItem("storybridge.host-timed-out", "1"); }
+          catch (error) { console.error("Could not store the host timeout notice", error); }
+          state.stop();
+          window.location.replace("host.html");
+          return false;
+        }
+        if (state.needsReload) { window.location.reload(); return false; }
+        unlock(); render();
+        return true;
+      } catch (error) {
+        console.error("Host inactivity check failed", error);
+        lock("Host controls are locked because inactivity protection could not be confirmed. Check your connection and retry. " + friendlyError(error.message));
+        return false;
+      } finally { state.pending = false; }
+    }
+    function interacted(event) {
+      if (!event.isTrusted || document.hidden || state.stopped) return;
+      if (Date.now() >= state.deadline || state.locked) {
+        if (!state.locked) lock("Your host account has timed out. Checking saved progress and signing out...");
+        if (!idleBanner().contains(event.target)) { event.preventDefault(); event.stopImmediatePropagation(); }
+        check(false); return;
+      }
+      if (Date.now() - state.lastTouch >= 15000) { state.lastTouch = Date.now(); check(true); }
+    }
+    function resumed() {
+      if (!document.hidden) {
+        lock("Checking the host account before continuing...");
+        check(false);
+      }
+    }
+    ["pointerdown", "keydown", "touchstart"].forEach(function (name) { document.addEventListener(name, interacted, true); });
+    document.addEventListener("visibilitychange", resumed);
+    window.addEventListener("pageshow", resumed);
+    var timer = window.setInterval(function () {
+      render();
+      if (!document.hidden && Date.now() - lastPoll >= 30000) check(false);
+    }, 1000);
+    var lastPoll = 0;
+    var rawCheck = check;
+    check = function (activity) {
+      if (state.inflight) {
+        if (activity) state.queuedActivity = true;
+        return state.inflight;
+      }
+      lastPoll = Date.now();
+      state.inflight = rawCheck(activity).finally(function () {
+        state.inflight = null;
+        if (state.queuedActivity && !state.stopped && !state.locked) {
+          state.queuedActivity = false; check(true);
+        }
+      });
+      return state.inflight;
+    };
+    state.stop = function () {
+      state.stopped = true; window.clearInterval(timer);
+      unlock();
+      var existing = document.getElementById("host-idle-notice");
+      if (existing) existing.remove();
+      ["pointerdown", "keydown", "touchstart"].forEach(function (name) { document.removeEventListener(name, interacted, true); });
+      document.removeEventListener("visibilitychange", resumed); window.removeEventListener("pageshow", resumed);
+    };
+    state.check = check;
+    lock("Checking host inactivity protection...");
+    state.ready = check(false);
+    return state.ready;
+  }
+  async function getHostSession(client) {
+    var result = await client.auth.getSession();
+    if (result.error || !result.data.session) return result;
+    if (!await startHostIdle(client, result.data.session)) {
+      if (hostIdle && !hostIdle.stopped) hostIdle.needsReload = true;
+      return {data: {session: null}, error: new Error("Host session locked or expired. Sign in again after the inactivity check completes.")};
+    }
+    return result;
+  }
+  var playerIdle = {key: "", checked: 0, deadline: Infinity, pending: false};
+  function updateHostIdleNotice(client, mode, token, connection) {
+    var key = mode + ":" + token + ":" + connection;
+    if (playerIdle.key !== key) playerIdle = {key: key, checked: 0, deadline: Infinity, pending: false};
+    var state = playerIdle;
+    var remaining = state.deadline - Date.now();
+    var banner = document.getElementById("host-idle-notice");
+    if (remaining <= 5 * 60 * 1000) idleBanner().idleText.textContent = idleMessage(remaining, true);
+    else if (banner && !hostIdle) banner.remove();
+    if (state.pending || Date.now() - state.checked < 30000) return;
+    state.pending = true; state.checked = Date.now();
+    client.rpc("player_host_idle_notice", {p_mode: mode, p_token: token, p_connection: connection}).then(function (result) {
+      if (result.error) throw result.error;
+      if (playerIdle !== state) return;
+      state.deadline = result.data === null ? Infinity : validateIdle(result.data);
+      if (state.deadline - Date.now() <= 5 * 60 * 1000) idleBanner().idleText.textContent = idleMessage(state.deadline - Date.now(), true);
+      else if (!hostIdle) { var existing = document.getElementById("host-idle-notice"); if (existing) existing.remove(); }
+    }).catch(function (error) {
+      console.error("Player host-inactivity warning failed", error);
+      if (playerIdle !== state) return;
+      idleBanner().idleText.textContent = "The host inactivity warning could not be checked. Ask your host to check their studio. " + friendlyError(error.message);
+    }).finally(function () { state.pending = false; });
   }
 
   function friendlyError(message) {
@@ -697,6 +891,8 @@
   }
 
   window.StoryBridge = {
+    getHostSession: getHostSession,
+    updateHostIdleNotice: updateHostIdleNotice,
     chooseModeAction: chooseModeAction,
     chooseModeSwitch: chooseModeSwitch,
     bindCharacterCounter: bindCharacterCounter,

@@ -109,7 +109,7 @@
       window.setTimeout(function () { authChanged(session); }, 0);
     });
     var current = version;
-    var result = await client.auth.getSession();
+    var result = await window.StoryBridge.getHostSession(client);
     if (result.error) throw result.error;
     if (current === version) await authChanged(result.data.session);
   }

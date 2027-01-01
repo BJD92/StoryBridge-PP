@@ -162,6 +162,7 @@ function closed(error) {
 async function load() {
   const value = await rpc("draw_guess_player_snapshot",{p_token:token,p_connection:connection,p_revision:current?.revision ?? null});
   accept(value);
+  common.updateHostIdleNotice(client,"draw",token,connection);
   try { await verifyStudio(); }
   catch (error) { clearStudio(); console.error("Could not verify Draw and Guess studio access",error); status("Studio access could not be verified. You can keep playing; check the host sign-in."); }
   render();

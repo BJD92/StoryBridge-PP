@@ -3477,26 +3477,7 @@
     loadActiveSessions();
   }
 
-  var IDLE_LIMIT_MS = 15 * 60 * 1000;
-  var activityKey = "storybridge.host-last-active";
   var timeoutNoticeKey = "storybridge.host-timed-out";
-  var lastActivityWrite = 0;
-
-  function readLastActivity() {
-    try { return Number(window.localStorage.getItem(activityKey)) || 0; } catch (error) { return 0; }
-  }
-
-  function touchSignIn(force) {
-    var now = Date.now();
-    if (!force && now - lastActivityWrite < 15000) return;
-    lastActivityWrite = now;
-    try { window.localStorage.setItem(activityKey, String(now)); } catch (error) { /* storage unavailable */ }
-  }
-
-  function sessionTimedOut() {
-    var last = readLastActivity();
-    return Boolean(last && Date.now() - last > IDLE_LIMIT_MS);
-  }
 
   async function signOut(timedOut) {
     if (signingOut) return false;
@@ -3510,14 +3491,7 @@
     if (currentSession) renderDiscussionNotes(currentSession);
     try {
       if (!await flushDiscussionNotes()) throw new Error("Save the discussion notes before signing out.");
-      var signedOut = await window.StoryBridge.signOutHost(client, timedOut ? sessionTimedOut : null);
-      if (!signedOut) {
-        touchSignIn(true);
-        signingOut = false;
-        return false;
-      }
-      window.localStorage.removeItem(activityKey);
-      if (timedOut) window.localStorage.setItem(timeoutNoticeKey, "1");
+      await window.StoryBridge.signOutHost(client);
       window.location.reload();
       return true;
     } catch (error) {
@@ -3529,9 +3503,6 @@
     } finally { $("sign-out").disabled = false; }
   }
 
-  async function expireSignIn() {
-    return await signOut(true);
-  }
 
   async function init() {    try {
       client = window.StoryBridge.getClient();
@@ -3545,19 +3516,16 @@
       $("sign-in").disabled = false;
       $("auth-switch").disabled = false;
       $("auth-script-status").classList.add("hidden");
-      var result = await client.auth.getSession();
+      var result = await window.StoryBridge.getHostSession(client);
       if (result.error) throw result.error;
       try {
         if (window.localStorage.getItem(timeoutNoticeKey)) {
           window.localStorage.removeItem(timeoutNoticeKey);
-          setMessage("auth-message", "You were signed out after 15 minutes of inactivity. Please sign in again.");
+          setMessage("auth-message", "You were signed out after 60 minutes of host inactivity. Eligible games were saved; other active sessions ended. Please sign in again.");
         }
       } catch (error) { /* storage unavailable */ }
-      var timedOutAtStart = Boolean(result.data.session && sessionTimedOut());
       if (result.data.session) user = result.data.session.user;
-      if (timedOutAtStart && await expireSignIn()) return;
       if (result.data.session) {
-        if (!timedOutAtStart) touchSignIn(true);
         setAuthenticated(true);
         loadActiveSessions();
       }
@@ -3575,17 +3543,10 @@
         } else if (pollTimer === null) {
           pollTimer = window.setInterval(pollSession, 3000);
         }
-        if (user) { if (!sessionTimedOut()) touchSignIn(true); loadActiveSessions(); }
+        if (user) loadActiveSessions();
       });
       if (user && pollTimer === null) pollTimer = window.setInterval(pollSession, 3000);
-      ["pointerdown", "keydown", "touchstart"].forEach(function (name) {
-        document.addEventListener(name, function () { if (user) touchSignIn(false); }, { passive: true });
-      });
-      window.setInterval(function () { if (user && sessionTimedOut()) expireSignIn(); }, 30000);
       window.setInterval(sendHostPresence, 30000);
-      document.addEventListener("visibilitychange", function () {
-        if (!document.hidden && user && sessionTimedOut()) expireSignIn();
-      });
     } catch (error) {
       setMessage("auth-message", error.message);
     }

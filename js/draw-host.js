@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var client, user, current = null, busy = false, loading = false, artVersion = "", paletteKey = "", invitationKey = "";
-  var codes = {}, draftKey = "storybridge.draw-draft", activityKey = "storybridge.host-last-active", lastWrite = 0, signingOut = false, lastIdleCheck = 0;
+  var codes = {}, draftKey = "storybridge.draw-draft", signingOut = false;
   var drawOptions;
   var customColours = [], paletteDraft = [], selectedColour = 0;
   var ideaReview = null, previewing = false, preparationStatus = null;
@@ -640,23 +640,12 @@
   });
   $("draw-download").addEventListener("click", function () { try { board.download(); } catch (value) { error(value); } });
   $("draw-play").addEventListener("click", function () { run(playAsHost); });
-  function touch() {
-    if (Date.now() - lastWrite >= 15000) { window.localStorage.setItem(activityKey, String(Date.now())); lastWrite = Date.now(); }
-  }
   async function signOut(timedOut) {
     if (signingOut) return false;
-    if (timedOut && Date.now() - lastIdleCheck < 30000) return false;
-    if (timedOut) lastIdleCheck = Date.now();
     signingOut = true;
     setBusy(true);
     try {
-      var completed = await window.StoryBridge.signOutHost(client, timedOut ? function () {
-        var last = Number(window.localStorage.getItem(activityKey)) || 0;
-        return Boolean(last && Date.now() - last > 15 * 60 * 1000);
-      } : null);
-      if (!completed) { touch(); signingOut = false; return false; }
-      window.localStorage.removeItem(activityKey);
-      if (timedOut) window.localStorage.setItem("storybridge.host-timed-out", "1");
+      await window.StoryBridge.signOutHost(client);
       navigate("host.html");
       return true;
     } catch (value) { signingOut = false; throw value; }
@@ -705,30 +694,19 @@
     });
     $("draw-theme").disabled = false; $("draw-surprise").disabled = false;
     playerFields(); client = window.StoryBridge.getClient();
-    var auth = await client.auth.getSession(); if (auth.error) throw auth.error;
+    var auth = await window.StoryBridge.getHostSession(client); if (auth.error) throw auth.error;
     if (!auth.data.session) { navigate("host.html"); return; } user = auth.data.session.user;
-    var last = Number(window.localStorage.getItem(activityKey));
-    var idleError = null;
-    var timedOutAtStart = Boolean(last && Date.now() - last > 15 * 60 * 1000);
-    if (timedOutAtStart) {
-      try { if (await signOut(true)) return; } catch (value) { idleError = value; }
-    }
     window.StoryBridge.updateConnectionStatus(true);
-    if (!timedOutAtStart) touch();
     client.auth.onAuthStateChange(function (_event, session) {
       window.StoryBridge.updateConnectionStatus(Boolean(session && session.user.id === user.id));
       if (!session || session.user.id !== user.id) navigate("host.html");
     });
-    document.addEventListener("pointerdown", touch, { passive: true }); document.addEventListener("keydown", touch);
     $("draw-create").disabled = false;
     $("draw-recover").classList.toggle("hidden", !window.localStorage.getItem(draftKey));
     $("draw-discard-draft").classList.toggle("hidden", !window.localStorage.getItem(draftKey));
     await list(); message("Choose settings for your collaborative colouring picture."); await restoreDrawing();
-    if (idleError) error(idleError);
     window.setInterval(async function () {
       if (signingOut) return;
-      var last = Number(window.localStorage.getItem(activityKey));
-      if (last && Date.now() - last > 15 * 60 * 1000) signOut(true).catch(error);
       if (busy || loading || document.hidden || !current) return;
       loading = true; try { await open(current.id); } catch (value) { error(value); } finally { loading = false; }
     }, 3000);

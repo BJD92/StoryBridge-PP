@@ -205,6 +205,7 @@
         throw new Error("The drawing server returned invalid player data.");
       }
       if (!current || result.data.revision >= current.revision) current = result.data;
+      window.StoryBridge.updateHostIdleNotice(client, "draw", token, connection);
       if (artVersion !== current.state.artVersion) {
         connected = false; render();
         var art = await client.rpc("draw_player_art", { p_token: token, p_connection: connection });

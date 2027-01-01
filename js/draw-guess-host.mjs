@@ -2,10 +2,10 @@ import {adoptSnapshot,createBoard,renderScores,renderFeed} from "./draw-guess.mj
 
 const $ = id => document.getElementById(id);
 const common = window.StoryBridge;
-const draftKey = "storybridge.draw-guess-draft", activityKey = "storybridge.host-last-active";
+const draftKey = "storybridge.draw-guess-draft";
 const embedded = window.parent !== window && new URLSearchParams(location.search).get("embedded") === "1";
 let client, user, current = null, busy = false, loading = false, connected = false, signingOut = false;
-let invitationKey = "", paintedRevision = -1, lastTouch = 0, sessions = [];
+let invitationKey = "", paintedRevision = -1, sessions = [];
 const board = createBoard($("guess-canvas"),null,error => message(error.message));
 const navigate = page => (embedded ? window.parent : window).location.assign(page);
 function message(text) { $("guess-status").textContent = text; }
@@ -289,16 +289,11 @@ async function play() {
     playerTab.navigate("draw-guess-player.html");
   } catch (error) { playerTab.close(); throw error; }
 }
-function touch() {
-  if (Date.now()-lastTouch < 15000) return;
-  try { localStorage.setItem(activityKey,String(Date.now())); lastTouch = Date.now(); }
-  catch (error) { report(error); }
-}
 async function signOut(idle = false) {
   if (signingOut) return;
   signingOut = true;
   try {
-    if (!await common.signOutHost(client,idle ? ()=>Date.now()-Number(localStorage.getItem(activityKey)) > 15*60*1000 : null)) return;
+    await common.signOutHost(client);
     navigate("host.html");
   } finally { signingOut = false; }
 }
@@ -340,7 +335,7 @@ $("draw-sign-out").addEventListener("click",()=>run(async ()=>{ if (common.confi
 async function init() {
   if (embedded) document.body.classList.add("draw-embedded-studio");
   playerFields(); client = common.getClient();
-  const auth = await client.auth.getSession();
+  const auth = await common.getHostSession(client);
   if (auth.error) throw auth.error;
   if (!auth.data.session) { navigate("host.html"); return; }
   user = auth.data.session.user;
@@ -349,14 +344,10 @@ async function init() {
   await list();
   const requested = new URLSearchParams(location.search).get("session") || sessions.find(session=>session.state.game==="guess" && !session.saved_until)?.id;
   if (requested) { await load(requested); $("guess-setup").open = false; }
-  touch(); render(); message(current ? "Your active game is open. Share codes or continue the round." :
+  render(); message(current ? "Your active game is open. Share codes or continue the round." :
     sessions.some(session=>!session.saved_until) ? "Open your active Colour by Numbers game and save or end it before creating Draw and Guess." :
     "Choose your players, create a game, then share their private codes.");
-  document.addEventListener("pointerdown",touch,{passive:true}); document.addEventListener("keydown",touch);
   common.watchSessionActivity(async ()=>{ if (current && connected) await rpc("draw_host_activity",{p_session_id:current.id}); },report);
   setInterval(refresh,1000);
-  setInterval(()=>{
-    if (!busy && !loading && !signingOut && Date.now()-Number(localStorage.getItem(activityKey)) > 15*60*1000) run(()=>signOut(true));
-  },30000);
 }
 init().catch(report);

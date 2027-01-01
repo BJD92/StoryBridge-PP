@@ -94,6 +94,7 @@ async function refresh() {
       return;
     }
     const next = validateSnapshot(data);
+    if (!host) common.updateHostIdleNotice(client, "chess", credentials.token, credentials.connection);
     if (!studio) window.StoryBridgePlayerTips?.update(!next.ended);
     if (!studio) updateTurnAnnouncement(current, next);
     if (!current || current.id !== next.id || next.state.phase !== "finished" ||
@@ -957,6 +958,9 @@ async function initialize() {
     $("chess-return-studio").classList.remove("hidden");
   }
   if (host) {
+    const session = await common.getHostSession(client);
+    if (session.error) throw session.error;
+    if (!session.data.session) { message("Sign in through mode selection to use Chess Studio."); return; }
     const result = await client.auth.getUser();
     if (result.error || !result.data.user) {
       message("Sign in through mode selection to use Chess Studio."); return;

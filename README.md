@@ -1,5 +1,22 @@
 # StoryBridge Studio
 
+## Current publication
+
+This repository contains the generated public website. The complete source,
+automated tests, database migrations and maintenance scripts are maintained
+separately and are not published here. Historical manual deployment instructions
+below are superseded: publish only the verified public build.
+
+Host accounts now time out after 60 minutes of inactivity, with a five-minute
+warning and a Keep me signed in option. Eligible Game, Chess and Colour by
+Numbers sessions are saved for eight days; other sessions end, and players are
+disconnected. Background polling and player actions do not extend host activity.
+Server cleanup runs every minute, including when the host browser is closed.
+
+Screen fonts now use WOFF2, while PDF libraries load only when exporting a
+keepsake. The laptop and iPad layouts and existing zoom scale are unchanged.
+Reload existing host and player tabs after deployment.
+
 ## Chess Mode
 
 Chess is a separate host/player mode. It supports 2, 4, 6, 8 or 10 players,

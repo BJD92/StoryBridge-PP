@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="styles.css?v=compact-scale2">
   <link rel="stylesheet" href="device-guard.css?v=soft-weights1">
   <link rel="stylesheet" href="draw-mode.css?v=guess-studio1">
-  <link rel="stylesheet" href="draw-guess.css?v=guess-studio1">
+  <link rel="stylesheet" href="draw-guess.css?v=dropdown-alignment1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=chess1"></script>
   <script src="js/common.js?v=site-cleanup1" defer></script>
@@ -49,13 +49,15 @@
         <button class="button button-outline" id="guess-reset-fields" type="button">Clear Setup Text</button>
         <h2 class="setup-step-heading">1. Choose your audience</h2>
         <p class="setup-step-note">Choose who the game is for.</p>
-        <div class="field-grid draw-audience-colours">
-          <div class="field"><label class="field-label" for="guess-audience">Who is the game for?</label><select id="guess-audience"><option value="children">Children (5-15)</option><option value="adult">Adults (16+)</option></select></div>
-          <p class="setup-step-note">Children receive simple subjects; adults receive a mix of simple and more detailed subjects.</p>
+        <div class="field-grid draw-audience-colours guess-setting-row">
+          <label class="field-label" for="guess-audience">Who is the game for?</label>
+          <select id="guess-audience" aria-describedby="guess-audience-help"><option value="children">Children (5-15)</option><option value="adult">Adults (16+)</option></select>
+          <p class="setup-step-note" id="guess-audience-help">Children receive simple subjects; adults receive a mix of simple and more detailed subjects.</p>
         </div>
-        <div class="field-grid draw-audience-colours">
-          <div class="field"><label class="field-label" for="guess-subject-source">Drawing subjects</label><select id="guess-subject-source"><option value="builtin">Built-in subjects</option><option value="ai">AI-generated subjects</option></select></div>
-          <p class="setup-step-note">AI prepares three private choices per artist turn when you create the game. It takes longer and may add charges, even if preparation fails. No automatic paid retries.</p>
+        <div class="field-grid draw-audience-colours guess-setting-row">
+          <label class="field-label" for="guess-subject-source">Drawing subjects</label>
+          <select id="guess-subject-source" aria-describedby="guess-subject-source-help"><option value="builtin">Built-in subjects</option><option value="ai">AI-generated subjects</option></select>
+          <p class="setup-step-note" id="guess-subject-source-help">AI prepares three private choices per artist turn when you create the game. It takes longer and may add charges, even if preparation fails. No automatic paid retries.</p>
         </div>
         <h2 class="setup-step-heading">2. Add your players</h2>
         <p class="setup-step-note">Enter a different name for every player. To play along, select the Draw Master option under Player 1.</p>

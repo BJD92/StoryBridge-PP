@@ -675,6 +675,7 @@ Existing Draw entry pages route a `state.game === "guess"` session to the new sc
 Create 2-10 players and choose whether the host plays as Player 1 or spectates.
 The studio shares Colour by Numbers' collapsible settings, numbered setup steps,
 dropdown and player-name sizing, and the Draw Master option under Player 1.
+Audience and subject guidance is vertically centred beside its dropdown, stacking below on narrow screens.
 Active games appear above setup, ahead of saved drawings. Private invitations use
 the shared code-row layout and **Copy All Player Codes** control. Players use
 `player.html?join=1`; the shared Draw entry routes them to their game after redemption.

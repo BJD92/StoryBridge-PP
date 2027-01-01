@@ -12,6 +12,10 @@
 .guess-checkbox input { width: 22px; height: 22px; flex: 0 0 22px; }
 .guess-host-toolbar { display: grid; gap: 12px; margin-bottom: 20px; }
 .guess-host-toolbar h2, .guess-player-heading h1 { margin: 0; }
+.guess-host-page .draw-settings form > .guess-setting-row { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 0; }
+.guess-setting-row > .field-label { grid-column: 1; grid-row: 1; }
+.guess-setting-row > select { grid-column: 1; grid-row: 2; align-self: center; }
+.guess-setting-row > .setup-step-note { grid-column: 2; grid-row: 2; align-self: center; margin: 0; }
 .guess-host-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: 20px; }
 .guess-host-layout > section { min-width: 0; }
 .guess-scores small { display: block; color: #d4cde9; }
@@ -70,6 +74,10 @@
   .guess-layout { grid-template-columns: 164px minmax(0, 1fr) 245px; gap: 10px; }
   .guess-player-page .brand small { display: none; }
   .guess-player-page .topbar { padding-inline: 14px; }
+}
+@media (max-width: 600px) {
+  .guess-host-page .draw-settings form > .guess-setting-row { grid-template-columns: minmax(0, 1fr); }
+  .guess-setting-row > .setup-step-note { grid-column: 1; grid-row: 3; margin-top: 8px; }
 }
 @media (max-width: 750px), (max-height: 450px) {
   .guess-player-page { height: auto; overflow-y: auto; }
